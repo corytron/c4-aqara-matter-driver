@@ -1,0 +1,46 @@
+# The docs folder
+
+What each file is for. [`status.md`](status.md) is the single page of the
+present; where another note disagrees with it about the present, `status.md`
+and the code win.
+
+The owner's manual is not here but in the driver, as its Documentation tab in
+Composer:
+[`src/aqara_matter/www/documentation.html`](../src/aqara_matter/www/documentation.html).
+What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md).
+
+## Start here
+
+- [`status.md`](status.md): what exists, what has been seen on hardware, and
+  what comes next.
+- [`design.md`](design.md): the design contract of the first version. Not
+  written yet; it lists what is decided.
+
+## Runbooks
+
+How the work is done; kept in step with the tools. The hardware passes are
+skeletons until the design contract.
+
+- [`release-checklist.md`](release-checklist.md): what a build must pass before
+  it is called good, how a release is named and cut, and how it reaches the
+  house.
+- [`dev-loop.md`](dev-loop.md): a development build that fetches its Lua from
+  `tools/devserver.py`, runs queued actions and ships its log back, everything
+  signed with the developer's key.
+- [`composer-remote.md`](composer-remote.md): driving Composer Pro through a
+  Claude Code session on the Windows machine, and the rules every brief carries.
+- [`composer-checklist.md`](composer-checklist.md): the steps only Composer, a
+  Navigator or the sensor can show, with a "Done" line per step.
+
+## Process contracts
+
+What the tools and workflows were built against.
+
+- [`scaffold-design.md`](scaffold-design.md): the names, ports and placeholders,
+  and what was taken from the author's other drivers.
+- [`cicd-gitops-design.md`](cicd-gitops-design.md): the checks, the four
+  required jobs, attested releases, and installs on the house.
+- [`changelog-design.md`](changelog-design.md): the changelog's format, the
+  release notes made from it, and the codename files.
+- [`prerelease-design.md`](prerelease-design.md): betas for testers, before and
+  after 1.0.

@@ -1,0 +1,3 @@
+# Every file: the maintainer reviews everything.
+# Ported from corytron/c4-appletv-companion@3b8734d .github/CODEOWNERS.
+* @corytron
