@@ -1,0 +1,120 @@
+# Edge cases: the FP400, its zones and Thread
+
+What the sensor itself does that a Control4 programmer would not expect, and
+what the driver should make of it. Written 2026-12-25 for
+[#4](https://github.com/corytron/c4-aqara-matter-driver/issues/4). The
+decisions are in [`design.md`](design.md); where the two disagree,
+`design.md` wins.
+
+Marks: **[sensor]**, **[lab]**, **[server code]**, **[reported]** and
+**[assumed]** as in
+[`edge-cases-matter-server.md`](edge-cases-matter-server.md); **[manual]** is
+Aqara's user manual for the FP400 and **[guide]** its Matter pairing guide,
+both paraphrased.
+
+All sensor facts are from one FP400 with firmware 1.2.0.6, paired over Thread
+without an Aqara hub, watched for about 45 minutes with people in the room.
+
+## 1. What it offers over Matter
+
+| Value | Whole room | Each zone | Notes |
+| --- | --- | --- | --- |
+| Occupied | yes | yes | The standard occupancy value |
+| People | yes | yes | Aqara's own value. It may be empty when counting is off |
+| Light level | yes | no | Logarithmic: lux = 10^((value − 1) / 10000) |
+| Activity: active or still | yes | **no** | Aqara's own value |
+| Enter and leave, approach and depart | yes | yes | Events, not states |
+| Zone type (bed, desk, sofa and so on) | – | yes | The zone's **name is not sent** |
+| Positions of people | on request | on request | See P1 to P3 |
+| Mounting status and tilt | yes | – | Changes when the sensor is moved |
+
+[sensor]; the meaning of the numbers [server code]. Aqara's guide lists the
+people count among the things it does not offer to other platforms [guide], so
+a firmware update could remove it. The driver must work without it.
+
+The current firmware does not offer posture (sitting, lying) or fall detection
+over Matter: those values are missing on the sensor, although the server knows
+them [sensor].
+
+## 2. Presence
+
+| # | Case | What happens | What the driver should do |
+| --- | --- | --- | --- |
+| F1 | Someone leaves | The people count fell to 0 at once, and occupancy cleared 9.8 seconds later: the sensor's own waiting time. [sensor] | Occupancy is the state to program on. The count is extra. |
+| F2 | The waiting time | Room: 10 to 300 seconds, default 10. Zone: 0 to 300 seconds, default 1; this zone had 10. [sensor] It is the Absence Confirmation Period in the Aqara app. [guide] | One setting in one place: the app. The driver shows it. |
+| F3 | The room says empty while a zone says occupied | Possible when the room's waiting time is shorter than the zone's. [manual] | Report both as they are. The manual advises equal times. |
+| F4 | Someone sleeps or sits very still | The sensor sees breathing, but can miss a person in deep sleep, far away or at the edge. [manual] | Nothing in the driver. The manual advises a longer waiting time for a bed, and against switching things off on one "empty" at night. |
+| F5 | A fan, curtain or mirror | Can look like a person, or keep a room occupied. [manual] | Nothing in the driver. The app marks such areas. |
+| F6 | The person is detected late | With AI person detection on, a new target takes 2 to 3 seconds to confirm. [manual] | Mention it. An "enter" event can come earlier than "occupied" then. |
+| F7 | The whole room goes empty | **Not seen yet**: someone was there all through the tests. | First check when the room can be empty. |
+
+## 3. People count and activity
+
+| # | Case | What happens | What the driver should do |
+| --- | --- | --- | --- |
+| F8 | The count is wrong | Aqara calls a deviation of 1 to 3 people normal with several people present. [manual] With two people in the room it moved between 2 and 3 seven times in 17 minutes. [sensor] | Pass it on as it is (decided). The manual says to compare with "more than", not with an exact number. |
+| F9 | The count changes briefly | 2, 1 and 2 within 10 seconds in a zone. [sensor] | As F8. Smoothing waits for real use of a 1.0 beta. |
+| F10 | Counting is switched off in the app | The value is empty or missing. [assumed; it may be empty by its definition, server code] | Show "Off in the Aqara app". Never show 0. |
+| F11 | Activity flips often | About 58 changes in 45 minutes. [sensor] It turns active above about 50 cm of movement. [manual] | A state and two events. The manual warns that they fire often. |
+
+## 4. Enter and leave
+
+The manual gives the rule, and it is not what the words suggest:
+
+- **Enter** is reported only when the **first** person comes into an empty room
+  or zone.
+- **Leave** is reported only when the **last** person goes.
+
+| # | Case | What happens | What the driver should do |
+| --- | --- | --- | --- |
+| F12 | A second person walks in | No enter event. [manual] | Say so in the event's text and in the manual. The count is the only sign. |
+| F13 | Leave comes early | It came 9.9 seconds before the zone cleared. [sensor] The person can turn round, and then an enter event follows. | Good for a quick reaction, wrong for "everybody has gone". The manual says so. |
+| F14 | Leave and enter without a change of occupancy | If the person is back within the waiting time, occupancy never clears. [assumed] | Events and state are independent. Neither is made from the other. |
+| F15 | Left and right | With left-right monitoring on, the room reports four other events instead. Zones never do. [manual] | Fire Enter or Leave as well as the one with the side, so programming does not break when the setting changes. |
+| F16 | Approach and depart | Reported for the room and for the zone, several in a minute. [sensor] | Offer them as events. |
+| F17 | An event is lost | Events can be dropped on the way ([M16](edge-cases-matter-server.md)). | Never build a state from events. |
+
+## 5. Zones
+
+| # | Case | What happens | What the driver should do |
+| --- | --- | --- | --- |
+| Z1 | Which zone is it? | Each zone carries a zone number of its own beside its endpoint number. [sensor] | The identity is the sensor's serial number and the zone number. |
+| Z2 | A zone without a name | Only the type is sent. [sensor] [guide] | Suggest a name from the type ("Bed", "Desk"), else "Zone 2". The owner renames it in Composer. |
+| Z3 | A zone is drawn but never appears over Matter | [Reported](https://forum.aqara.com/t/fp400-one-zone-not-showing-up-in-home-assistant/365555) on firmware 1.2.0.0 for two sensors. A reset and pairing again did not help. | The sensor lists its zones separately from their endpoints. Compare the two and name the missing one, so nobody searches in Control4. |
+| Z4 | A zone is moved or resized | The list of zones changes. The zone number is the same or not. [assumed; to test] | If the number stays, nothing to do. |
+| Z5 | A zone is deleted | [M19](edge-cases-matter-server.md): no "cleared" is sent. | Wait a minute in case the app is only saving. Then end its presence once and mark the device. Never delete the Control4 device. |
+| Z6 | A deleted zone's number is used for a new one | Likely, since there are only 8. [assumed; to test] | The device would follow the new zone. Tell the owner when the type changed. |
+| Z7 | A new zone is drawn | It appears within seconds, without pairing again. [sensor] | List it as new. Add a device only when the owner clicks. |
+| Z8 | Zones exist only after the Aqara app has set them up | Paired directly, without the app first, the sensor offers the room and the light only. [guide] | The manual's first step. A sensor without zones is not an error. |
+
+## 6. Positions
+
+| # | Case | What happens | What the driver should do |
+| --- | --- | --- | --- |
+| P1 | Who gets positions | The sensor sends them only after a request with a time limit of up to an hour. Then they reach every connected client. [sensor] | Off by default. Ask only for a set-up action, for a short time. |
+| P2 | The Aqara app is open | It asks as well. A request of 0 seconds ended the reports at once. [sensor] App and driver can probably stop each other's. [assumed] | Never send 0. Let the time run out. |
+| P3 | They end late | A window of 20 seconds ended after 18, one of 30 gave its last report after 42. [sensor] | Ignore positions nobody asked for. |
+
+## 7. Power, Thread and firmware
+
+| # | Case | What happens | What the driver should do |
+| --- | --- | --- | --- |
+| T1 | The sensor is unplugged | Up to 5 min 50 s before anyone knows ([M13](edge-cases-matter-server.md)). | Keep the last state, then show offline. |
+| T2 | The only Thread border router restarts or is unplugged | The sensor keeps working by itself, but nothing reaches the server. A short restart may pass unnoticed within the 5 min 38 s. [assumed; to test] | As T1. The manual recommends two border routers. |
+| T3 | The server's machine loses its route into the Thread network | [Reported](https://community.home-assistant.io/t/matter-over-thread-devices-periodically-go-unavailable-host-has-no-ipv6-route-to-thread-subnet-homepod-mini-tbr-apple-home-unaffected/1011614): devices drop 20 to 30 minutes after each reboot while Apple Home goes on working. | Looks like T1 for all sensors at once. The driver says "all sensors offline: check the server's route to Thread". |
+| T4 | A sensor drops some minutes after each server start | [Reported](https://community.home-assistant.io/t/aqara-fp300-goes-offline-in-ha-after-15-minutes-but-still-active-in-apple-home/1022347) for the FP300, a battery model. Not seen with the FP400 in its first 45 minutes, on a server that had not been restarted since. | Watch for it in the first beta. |
+| T5 | A firmware update | Values may appear, disappear or change their meaning. [assumed] | Take each value only when it is there and has the expected form. Show the firmware version. |
+| T6 | The sensor is reset and paired again | New node number, same serial number. [assumed for the serial number] | The devices follow the serial number by themselves. |
+| T7 | The sensor is replaced by another one | New serial number, own zones. | A click re-links a device, so its programming stays. |
+| T8 | The sensor is knocked or turned | Its mounting status and tilt change. [sensor] The zones then cover the wrong places. | Show both. A warning can come later. |
+| T9 | How many systems can listen | The sensor has room for 5 systems; 3 were in use here. [sensor] | Mention it in the manual. |
+
+## 8. Checks that need the real sensor
+
+In this order, each about a minute:
+
+1. The room empties: does the whole-room value clear, and after how long (F7)?
+2. A zone is resized: does its number stay (Z4)?
+3. A zone is deleted and a new one drawn: is the number used again (Z6)?
+4. The sensor is unplugged for 7 minutes: when does the server notice (T1)?
+5. The Thread border router restarts: does the server notice at all (T2)?
