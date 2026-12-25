@@ -25,7 +25,6 @@ FP400 ── Thread ── border router ── Matter server ── WebSocket �
 
 | # | Question | Proposed | The other way |
 | --- | --- | --- | --- |
-| Q2 | Programming by where people are | **Zones first** (up to 8, in squares of half a metre), plus an action that logs positions for 60 seconds. Continuous tracking with areas of our own only if that is not enough. | Track positions all the time from the first version on (P4 to P7). |
 | Q3 | A waiting time of our own before "empty" | **None.** The Aqara app already has one per room and zone, up to 5 minutes. | A second setting in Composer, as the Hue driver has, for longer times. |
 
 ## 3. Decided
@@ -34,7 +33,7 @@ FP400 ── Thread ── border router ── Matter server ── WebSocket �
 | --- | --- | --- |
 | D1 | Two packages: the bridge `aqara_matter.c4z` ("Aqara Matter") and `aqara_presence.c4z` ("Aqara Presence Sensor"). The second serves rooms and zones as two kinds of one driver. | Maintainer: one bridge and a device per room or zone. One driver with two kinds is Hue's way (C1). |
 | D2 | The presence device's only proxy is `contactsingle_motionsensor`: occupied is `OPENED`, empty is `CLOSED`. **It can never change** (C2). | Stock icon, programming, Locks & Sensors and history without any binding by hand. |
-| D3 | Zones are drawn in the Aqara app. The driver never writes to the sensor. The one exception is the request for positions (Q2). | Maintainer. One place for each setting. |
+| D3 | Zones are drawn in the Aqara app. The driver never writes to the sensor. The one exception is the request for positions (D13), which changes no setting. | Maintainer. One place for each setting. |
 | D4 | The people count is passed on as reported, without smoothing, until a 1.0 beta has been used in a real room. | Maintainer. |
 | D5 | A device is added, re-linked or forgotten only by a click. | C14, C19. |
 | D6 | A sensor's identity is its serial number, a zone's is the serial number and the zone number. Node and endpoint numbers are looked up afresh. | M20, M21, Z1. |
@@ -44,6 +43,7 @@ FP400 ── Thread ── border router ── Matter server ── WebSocket �
 | D10 | Lowest OS: 3.3.0. | The same as the author's other drivers. Nothing here needs more. |
 | D11 | Tests are GPU first: rules are simulated before their code is written, as far as a GPU can test them. | Maintainer. What is worth it and what is not: [`simulation.md`](simulation.md). |
 | D12 | When the sensor or the server cannot be reached, a device **keeps its last state**, turns Online off and fires Offline. It never reports "empty" because of a failure. | Maintainer (was Q1). Lights may stay on in an empty room until the sensor is back; the other way they go off over someone's head ([simulated](simulation.md)). |
+| D13 | Programming by where people are uses the zones first. Positions are available to Control4 programming as well: commands, variables and an event on the room's device (§5.6). | Maintainer (was Q2). The sensor has mains power, so asking often costs no battery. |
 
 ## 4. The bridge: Aqara Matter
 
@@ -70,7 +70,8 @@ FP400 ── Thread ── border router ── Matter server ── WebSocket �
 - **Re-link Device:** pick a device and the sensor or zone it should follow.
 - **Forget Device:** the driver lets go of it. The owner deletes it in
   Composer.
-- **Log Positions (60 s):** Q2.
+- **Log Positions (60 s):** writes them to the log, to check mounting and
+  zones.
 - **Log Diagnostics:** the server's version, each sensor's values and the
   connection's counters. Serial numbers, names and addresses are left out, so
   that the text can go into an issue.
@@ -142,6 +143,8 @@ address", "Matter server too old: schema 9, needs 11".
 | Light Level | yes | – | "123 lux" |
 | Absence Confirmation | yes | yes | The app's waiting time, "10 s" |
 | Mounting | yes | – | Status and tilt |
+| Track Positions | yes | – | Off (default), On: all the time (§5.6) |
+| Positions | yes | – | "2 people: 332, 97; 221, 280", or "Not tracking" |
 | Model, Firmware | yes | yes | |
 | Last Action, Debug Mode | yes | yes | |
 
@@ -157,6 +160,10 @@ Created in this order. The numbers stay for ever (C3).
 | 2 | People Count | INT | −1 while the sensor gives none (F10) |
 | 3 | Light Level | INT | lux; room only |
 | 4 | Moving | BOOL | room only |
+| 5 | Tracking Positions | BOOL | room only; positions are being asked for |
+| 6 | People Tracked | INT | room only; −1 without a current reading |
+| 7 | Positions | STRING | room only; "332,97;221,280", nearest first |
+| 8 to 15 | Person 1 X, Person 1 Y, … Person 4 Y | INT | room only; centimetres, Person 1 is the nearest to the sensor; −9999 when there is none |
 
 While a device is offline its variables keep their last value.
 
@@ -181,8 +188,10 @@ The proxy brings "senses motion" (occupied) and "stops sensing motion"
 | 12 | Left To Right | room | |
 | 13 | Offline | both | |
 | 14 | Online | both | |
+| 15 | Positions Updated | room | a new reading, at most once a second (§5.6) |
 
-Conditionals: Online, Moving, People Count and Light Level.
+Conditionals: Online, Moving, People Count, Light Level, Tracking Positions and
+People Tracked. Composer can compare the other variables as they are.
 
 ### 5.5 Behaviour
 
@@ -214,6 +223,31 @@ Conditionals: Online, Moving, People Count and Light Level.
 - **Test Programming** (action): sends the opposite of the current state and
   puts the real one back after 30 s.
 
+### 5.6 Positions
+
+X and Y in centimetres, seen from the sensor (P4 of
+[`edge-cases-fp400.md`](edge-cases-fp400.md)). Room device only.
+
+| Command | What it does |
+| --- | --- |
+| Get Positions | one reading: the variables change, then Positions Updated fires. No answer within 5 s: People Tracked turns −1 and nothing fires |
+| Track Positions | for a time in seconds, 1 to 3600 |
+| Stop Tracking Positions | the driver stops asking; tracking ends by itself within two minutes, and what still arrives is ignored |
+
+- **Track Positions On** asks for 120 seconds and asks again every 60, so
+  tracking comes back by itself when the Aqara app has ended it (P2). Each
+  request also brings a reading, even when nobody moves. The setting is kept
+  over restarts.
+- All variables of a reading are set before Positions Updated fires. The event
+  comes at most once a second, always with the newest reading, so that programming
+  on it does not load Director.
+- "Someone is between X 100 and 200 and Y 50 and 150" is four comparisons on
+  the variables of a person. A Control4 condition holds one value only, so there
+  is no single condition for an area. For areas, zones are the better tool.
+- **Person 1 is a place in the list, not a person** (P7). Reflections can add
+  people who are not there. Nothing is filtered in the first version.
+- Positions never change the contact, the people count or a zone.
+
 ## 6. Between the bridge and a device
 
 Through `C4:SendToDevice` with text values. Every message carries `key`.
@@ -224,6 +258,8 @@ Through `C4:SendToDevice` with text values. Every message carries `key`.
 | `AQARA_CONFIGURE` | bridge → device | kind, zone number and type, model, firmware |
 | `AQARA_STATE` | bridge → device | reason, online, and any of occupied, people, lux, activity, absence time, mounting; or the deliberate end and why |
 | `AQARA_EVENT` | bridge → device | one of the sensor's events |
+| `AQARA_TRACK` | device → bridge | once, for a time, always, or stop |
+| `AQARA_POSITIONS` | bridge → device | a reading |
 | `AQARA_LINK` | bridge → device | server online or offline, since when, why |
 | `AQARA_FORGOTTEN` | bridge → device | |
 | `AQARA_GOODBYE` | device → bridge | removed from the project |
@@ -257,8 +293,9 @@ Each is one issue and one pull request, tested before the next starts.
 | 2 | the bridge connects and lists sensors and zones | the controller reaches the real server (C27), survives its restart and an unplugged cable; how long the FP400 takes to be available again is measured |
 | 3 | the presence device, adding, occupied and Online | the recorded histories, zonesim (G3) for adding and first values; walking in and out; restart of the controller without a false event |
 | 4 | people count, light, activity, events | late events in linksim (G4); the Aqara app and Composer side by side |
-| 5 | re-link, forget, deleted zones, Attention, positions, diagnostics | zonesim (G3) in full; the checks of [`edge-cases-fp400.md`](edge-cases-fp400.md) §8 |
-| 6 | the manual in Composer, then the first beta | installed in the house |
+| 5 | positions (§5.6) | a day of tracking without a gap or a slower sensor (P6); the Aqara app opened in between |
+| 6 | re-link, forget, deleted zones, Attention, diagnostics | zonesim (G3) in full; the checks of [`edge-cases-fp400.md`](edge-cases-fp400.md) §8 |
+| 7 | the manual in Composer, then the first beta | installed in the house |
 
 G1 to G4 are described in [`simulation.md`](simulation.md). At most two rounds
 of simulation per stage; then the driver goes on.
@@ -266,7 +303,7 @@ of simulation per stage; then the driver goes on.
 ## 9. Not in the first version
 
 Posture and falls (the sensor does not offer them), drawing zones from
-Control4, visitor statistics, smoothing of the people count, history entries of
+Control4, areas of our own finer than the sensor's zones, visitor statistics, smoothing of the people count, history entries of
 our own, warnings when the sensor is moved, and Aqara devices other than the
 FP400. Another Aqara presence sensor over Matter may work for its room; that is
 not promised.
@@ -275,5 +312,7 @@ not promised.
 
 - Whether a zone keeps its number when it is resized, and whether a deleted
   number is used again (Z4, Z6). If numbers move, D6 needs another answer.
+- Whether the sensor stands being asked for positions all day (P6), and what
+  that does to the Thread network.
 - Whether the controller reaches the server (C27).
 - Whether a short restart of the only border router is noticed (T2).
