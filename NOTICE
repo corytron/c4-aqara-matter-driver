@@ -1,0 +1,10 @@
+c4-aqara-matter-driver: Control4 drivers for Aqara devices that use Matter
+Copyright 2026 Cory Fair
+
+Licensed under the Apache License, Version 2.0; see the LICENSE file.
+
+Aqara is a trademark of its respective owner. Matter is a trademark of the
+Connectivity Standards Alliance. Thread is a trademark of the Thread Group,
+Inc. Apple TV is a trademark of Apple Inc. Control4, Composer and DriverWorks
+are trademarks of Snap One, LLC. This project is not affiliated with, endorsed
+by or supported by any of them.
