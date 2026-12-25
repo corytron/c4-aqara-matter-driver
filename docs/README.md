@@ -16,6 +16,18 @@ What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md).
 - [`design.md`](design.md): the design contract of the first version. Not
   written yet; it lists what is decided.
 
+## Edge cases
+
+What can go wrong or surprise on each side, and what the driver should make of
+it. Written before the design contract, which decides.
+
+- [`edge-cases-matter-server.md`](edge-cases-matter-server.md): the connection
+  to the server, restarts, stale and missed values.
+- [`edge-cases-fp400.md`](edge-cases-fp400.md): presence, people count, enter
+  and leave, zones, positions, power and Thread.
+- [`edge-cases-control4.md`](edge-cases-control4.md): the motion sensor proxy,
+  Director, Composer and the controller's network.
+
 ## Runbooks
 
 How the work is done; kept in step with the tools. The hardware passes are

@@ -15,7 +15,6 @@ issues and in [`CHANGELOG.md`](../CHANGELOG.md).
 
 ## Next
 
-1. The edge cases of the sensor, Thread, the server and Control4, written down
-   in `docs/`.
-2. The design contract ([`design.md`](design.md)), for the maintainer's review.
-3. The driver, in stages.
+1. The design contract ([`design.md`](design.md)), for the maintainer's review.
+   The edge cases behind it are written ([`docs/README.md`](README.md#edge-cases)).
+2. The driver, in stages.
