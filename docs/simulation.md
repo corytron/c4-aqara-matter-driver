@@ -92,7 +92,7 @@ In a run without it, over 25 times as many histories sent "empty" for an
 occupied zone from old values. A server that is stopped properly while the
 sensor is on was not looked at in this detail; the model treats it the same.
 
-**For Q1.** If the driver reported "empty" when it lost contact, 12 % of these
+**For D12.** If the driver reported "empty" when it lost contact, 12 % of these
 histories would have cleared a zone with someone in it, against 0.007 %.
 
 **Deliberate mistakes.** Five were put in, and each was caught: trusting values

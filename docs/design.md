@@ -25,7 +25,6 @@ FP400 ── Thread ── border router ── Matter server ── WebSocket �
 
 | # | Question | Proposed | The other way |
 | --- | --- | --- | --- |
-| Q1 | The sensor or the server cannot be reached while a room shows "occupied" | **Keep the last state**, turn Online off and fire Offline. A failure then does not switch lights off over someone's head ([simulated](simulation.md)). | Report "empty" after a while. Lights go off, also over someone's head. |
 | Q2 | Positions of people | **Off.** An action asks for them for 60 seconds, to check mounting and zones, and writes them to the log. | Leave them out of the first version. |
 | Q3 | A waiting time of our own before "empty" | **None.** The Aqara app already has one per room and zone, up to 5 minutes. | A second setting in Composer, as the Hue driver has, for longer times. |
 
@@ -44,6 +43,7 @@ FP400 ── Thread ── border router ── Matter server ── WebSocket �
 | D9 | The server is found by the address the owner enters. No search. | M8. |
 | D10 | Lowest OS: 3.3.0. | The same as the author's other drivers. Nothing here needs more. |
 | D11 | Tests are GPU first: rules are simulated before their code is written, as far as a GPU can test them. | Maintainer. What is worth it and what is not: [`simulation.md`](simulation.md). |
+| D12 | When the sensor or the server cannot be reached, a device **keeps its last state**, turns Online off and fires Offline. It never reports "empty" because of a failure. | Maintainer (was Q1). Lights may stay on in an empty room until the sensor is back; the other way they go off over someone's head ([simulated](simulation.md)). |
 
 ## 4. The bridge: Aqara Matter
 
@@ -196,7 +196,7 @@ Conditionals: Online, Moving, People Count and Light Level.
   clearing an occupied room.
 - **Failure** (offline by the clock of D8): the contact and
   the values stay, Online turns off, Offline fires once, and Status says since
-  when and which of the two is missing (Q1, C11). The bridge says it once for
+  when and which of the two is missing (D12, C11). The bridge says it once for
   all of a sensor's devices.
 - **Recovery:** Online turns on, Online fires once, and a changed state goes
   out as a change. Online is stored like the last state, so a restart of the
