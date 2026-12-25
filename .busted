@@ -1,0 +1,11 @@
+-- Ported from corytron/c4-appletv-companion@3b8734d .busted, with this
+-- project's driver directory on the search path.
+return {
+	_all = {
+		lpath = "src/?.lua;src/aqara_matter/?.lua;tests/?.lua",
+	},
+	default = {
+		ROOT = { "tests/spec" },
+		pattern = "_spec",
+	},
+}

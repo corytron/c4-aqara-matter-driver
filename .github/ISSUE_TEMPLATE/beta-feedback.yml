@@ -1,0 +1,89 @@
+# Ported from corytron/c4-appletv-companion@3b8734d .github/ISSUE_TEMPLATE/beta-feedback.yml.
+name: Beta feedback
+description: What you saw while testing a prerelease of the driver (a version such as 1.0-beta.1)
+labels: [beta-feedback]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing a prerelease. Before you paste anything, **replace your LAN
+        addresses (the Matter server's, the controller's) and the sensor's
+        identifiers with placeholders**, for example `10.0.2.180` for the server,
+        `10.0.2.10` for the controller and `00000000000000A1` for a fabric or unique id,
+        and **never paste a Matter pairing code, a Thread key or a Thread dataset**. If
+        you think you have found a security problem, do not open an issue: see
+        `SECURITY.md`.
+
+        To go back, to the stable release or, before 1.0, to no driver at all, follow "Going back" on the prerelease's page.
+  - type: input
+    id: version
+    attributes:
+      label: Prerelease version
+      description: The version the prerelease's page names (its tag without the v), and the **Driver Version** of the Aqara Matter device.
+      placeholder: "1.0-beta.1, Driver Version 57"
+    validations:
+      required: true
+  - type: input
+    id: c4-os
+    attributes:
+      label: Control4 OS version
+      description: The controller's OS version as Composer Pro reports it.
+      placeholder: "3.4.3"
+    validations:
+      required: true
+  - type: input
+    id: composer
+    attributes:
+      label: Composer Pro version
+      placeholder: "3.4.2"
+    validations:
+      required: true
+  - type: input
+    id: sensor
+    attributes:
+      label: Sensor model and firmware
+      description: The model, and the firmware version the Aqara app shows for it.
+      placeholder: "Spatial Multi-Sensor FP400, 1.2.0.6"
+    validations:
+      required: true
+  - type: input
+    id: matter-server
+    attributes:
+      label: Matter server and Thread border router
+      description: The matterjs-server version (its dashboard shows it), where it runs, and what your Thread border router is.
+      placeholder: "matterjs-server 1.6.2 in Docker on a NAS; Apple TV 4K (3rd generation)"
+    validations:
+      required: true
+  - type: textarea
+    id: devices
+    attributes:
+      label: Devices involved
+      description: What this is about, for example the sensor and how it is mounted, its zones, the programming on them, the lights or keypads they drive.
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What you did and what you saw
+      description: The steps (walking in or out, moving between zones, changing a zone in the Aqara app, a Composer action, ...), what the driver and the programming did, and what you expected instead. Say how many people were in the room, and add what the device's properties show when it matters.
+    validations:
+      required: true
+  - type: textarea
+    id: lua-output
+    attributes:
+      label: Lua output
+      description: Set **Debug Mode** to On on the device (Properties tab, then the row's Set button), do it again, paste the relevant lines of the device's Lua tab in Composer, and set Debug Mode back to Off. Addresses, pairing codes and identifiers replaced with placeholders.
+      render: text
+  - type: input
+    id: reported-by
+    attributes:
+      label: Reported another way
+      description: For the maintainer, when pasting feedback that came by another channel (a message, a call). Leave it empty for your own report.
+      placeholder: "By email from a tester"
+  - type: checkboxes
+    id: private-data
+    attributes:
+      label: Private data
+      options:
+        - label: I replaced LAN addresses, Matter pairing codes and the sensor's identifiers with placeholders and did not paste a Thread key or dataset.
+          required: true

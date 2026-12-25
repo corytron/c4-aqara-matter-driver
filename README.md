@@ -1,5 +1,14 @@
 # Control4 drivers for Aqara devices that use Matter
 
+[![CI](https://github.com/corytron/c4-aqara-matter-driver/actions/workflows/ci.yml/badge.svg)](https://github.com/corytron/c4-aqara-matter-driver/actions/workflows/ci.yml)
+[![Changelog](https://img.shields.io/badge/changelog-CHANGELOG.md-blue)](CHANGELOG.md)
+[![License](https://img.shields.io/github/license/corytron/c4-aqara-matter-driver)](LICENSE)
+
+**Documents:** [Current state](docs/status.md) · [Changelog](CHANGELOG.md) ·
+[Design notes](docs/README.md) · [Contributing](CONTRIBUTING.md) ·
+[Security policy](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) ·
+[License](LICENSE) and [notice](NOTICE)
+
 **Status: design stage. There is no driver to download yet.**
 
 These drivers will connect Aqara devices that speak Matter to Control4 over the
@@ -18,6 +27,9 @@ Composer Pro programming can use.
 
 You set the device up, and draw its zones, in the Aqara Home app. After that,
 the Control4 side needs no Home Assistant and no cloud service.
+
+The Matter server has no login of its own, so keep it on your home network and
+never open its port to the internet ([Security policy](SECURITY.md)).
 
 ## Planned for the first version
 

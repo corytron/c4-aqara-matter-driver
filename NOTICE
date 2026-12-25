@@ -3,6 +3,12 @@ Copyright 2026 Cory Fair
 
 Licensed under the Apache License, Version 2.0; see the LICENSE file.
 
+How the driver talks to a Matter device was learned from matterjs-server
+(https://github.com/matter-js/matterjs-server) and matter.js
+(https://github.com/project-chip/matter.js), both Apache License 2.0, and from
+the author's own sensor. No code of either is copied into this project, and
+neither is part of a package: the server is run separately by the user.
+
 Aqara is a trademark of its respective owner. Matter is a trademark of the
 Connectivity Standards Alliance. Thread is a trademark of the Thread Group,
 Inc. Apple TV is a trademark of Apple Inc. Control4, Composer and DriverWorks
