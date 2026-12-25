@@ -10,8 +10,7 @@ issues and in [`CHANGELOG.md`](../CHANGELOG.md).
   matterjs-server 1.6.2, without an Aqara hub. The server reports the room, a
   zone drawn in the Aqara app, the light level, the number of people, activity,
   and enter and leave events. Live positions come only on request.
-- **Not seen yet:** the whole room reported empty, and a Control4 controller
-  connected to the server.
+- **Not seen yet:** a Control4 controller connected to the server.
 
 ## Next
 

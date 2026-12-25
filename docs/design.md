@@ -25,7 +25,7 @@ FP400 ── Thread ── border router ── Matter server ── WebSocket �
 
 | # | Question | Proposed | The other way |
 | --- | --- | --- | --- |
-| Q2 | Positions of people | **Off.** An action asks for them for 60 seconds, to check mounting and zones, and writes them to the log. | Leave them out of the first version. |
+| Q2 | Programming by where people are | **Zones first** (up to 8, in squares of half a metre), plus an action that logs positions for 60 seconds. Continuous tracking with areas of our own only if that is not enough. | Track positions all the time from the first version on (P4 to P7). |
 | Q3 | A waiting time of our own before "empty" | **None.** The Aqara app already has one per room and zone, up to 5 minutes. | A second setting in Composer, as the Hue driver has, for longer times. |
 
 ## 3. Decided
@@ -273,7 +273,6 @@ not promised.
 
 ## 10. Still unknown
 
-- Whether the whole room clears, and how fast (F7): not seen yet.
 - Whether a zone keeps its number when it is resized, and whether a deleted
   number is used again (Z4, Z6). If numbers move, D6 needs another answer.
 - Whether the controller reaches the server (C27).

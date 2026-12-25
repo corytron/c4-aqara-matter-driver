@@ -46,7 +46,7 @@ them [sensor].
 | F4 | Someone sleeps or sits very still | The sensor sees breathing, but can miss a person in deep sleep, far away or at the edge. [manual] | Nothing in the driver. The manual advises a longer waiting time for a bed, and against switching things off on one "empty" at night. |
 | F5 | A fan, curtain or mirror | Can look like a person, or keep a room occupied. [manual] | Nothing in the driver. The app marks such areas. |
 | F6 | The person is detected late | With AI person detection on, a new target takes 2 to 3 seconds to confirm. [manual] | Mention it. An "enter" event can come earlier than "occupied" then. |
-| F7 | The whole room goes empty | **Not seen yet**: someone was there all through the tests. | First check when the room can be empty. |
+| F7 | The whole room clears | Seen twice: 10 and 12 seconds after the last person left, with a waiting time of 10 seconds. The zone cleared at the same moment. [sensor] | Nothing special. |
 
 ## 3. People count and activity
 
@@ -91,9 +91,13 @@ The manual gives the rule, and it is not what the words suggest:
 
 | # | Case | What happens | What the driver should do |
 | --- | --- | --- | --- |
-| P1 | Who gets positions | The sensor sends them only after a request with a time limit of up to an hour. Then they reach every connected client. [sensor] | Off by default. Ask only for a set-up action, for a short time. |
+| P1 | Who gets positions | The sensor sends a steady flow only after a request with a time limit of up to an hour, and then to every connected client. About 40 single reports in 90 minutes came without a request of ours; whether the Aqara app was open then is not known. [sensor] | Use positions only while the driver has asked for them. |
 | P2 | The Aqara app is open | It asks as well. A request of 0 seconds ended the reports at once. [sensor] App and driver can probably stop each other's. [assumed] | Never send 0. Let the time run out. |
 | P3 | They end late | A window of 20 seconds ended after 18, one of 30 gave its last report after 42. [sensor] | Ignore positions nobody asked for. |
+| P4 | What a position is | X and Y in **centimetres** from the sensor: Y is the distance into the room, X is to the side, positive on one side and negative on the other. Each person also has a number, the zone they are in and how much they move. No height, and no posture (the FP400 does not offer it). [sensor] | Enough to draw areas of our own, if zones are not. |
+| P5 | The grid behind the zones | 16 by 20 squares of **half a metre**: 4 m to each side, 10 m deep. All 1,045 positions recorded after a zone was drawn agree with it. [sensor] There can be 8 zones. [manual] | A zone cannot be finer than half a metre. |
+| P6 | How often | About three reports a second while people move, up to 0.4 s late, none while everybody sits still. [sensor] Asking again and again for hours is not tried. | Measure a whole day before anything depends on it. |
+| P7 | Who is who | The numbers say nothing about the person. They are given again after somebody leaves, and three people were reported when two were in the room. [sensor] | Never build on a person's number. |
 
 ## 7. Power, Thread and firmware
 
@@ -113,8 +117,7 @@ The manual gives the rule, and it is not what the words suggest:
 
 In this order, each about a minute:
 
-1. The room empties: does the whole-room value clear, and after how long (F7)?
-2. A zone is resized: does its number stay (Z4)?
-3. A zone is deleted and a new one drawn: is the number used again (Z6)?
-4. The sensor is unplugged for 7 minutes: when does the server notice (T1)?
-5. The Thread border router restarts: does the server notice at all (T2)?
+1. A zone is resized: does its number stay (Z4)?
+2. A zone is deleted and a new one drawn: is the number used again (Z6)?
+3. The sensor is unplugged for 7 minutes: when does the server notice (T1)?
+4. The Thread border router restarts: does the server notice at all (T2)?
