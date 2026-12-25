@@ -1,19 +1,280 @@
-# Design contract
+# Design contract: the first version
 
-**Not written yet.** This page becomes the contract for the driver's first
-version: what the driver shows in Composer, how it reads the sensor through the
-Matter server, and what it does when something is missing. It is written after
-the edge cases are and is reviewed by the maintainer before any driver code.
+Status: **draft for the maintainer's review**, 2026-12-25
+([#5](https://github.com/corytron/c4-aqara-matter-driver/issues/5)). No driver
+code is written before it is approved. The reasons are in the edge cases:
+[server](edge-cases-matter-server.md) (M), [sensor](edge-cases-fp400.md) (F, Z,
+P, T) and [Control4](edge-cases-control4.md) (C). Where they disagree with this
+page, this page wins.
 
-Decided so far:
+## 1. What it does
 
-- The first device is the Aqara FP400. The first version covers the room, each
-  zone, the light level, the number of people, activity, and enter and leave
-  events.
-- Zones are drawn in the Aqara app. The driver reads them and never changes
-  them.
-- The Matter server is a stock
-  [matterjs-server](https://github.com/matter-js/matterjs-server). No cloud, no
-  Aqara hub and no Home Assistant.
-- The people count is passed on as the sensor reports it, without smoothing,
-  until a 1.0 beta has been used in a real room.
+An Aqara FP400 presence sensor appears in Control4 as normal motion sensors:
+one for the whole room and one for each zone drawn in the Aqara app. It works
+over the home network through a
+[Matter server](https://github.com/matter-js/matterjs-server) that the owner
+runs. No cloud, no Aqara hub, no Home Assistant.
+
+```
+FP400 ── Thread ── border router ── Matter server ── WebSocket ── Aqara Matter (bridge driver)
+                                                                       │ Control4 binding
+                                                       Aqara Presence Sensor: room, zone, zone …
+```
+
+## 2. To decide in the review
+
+| # | Question | Proposed | The other way |
+| --- | --- | --- | --- |
+| Q1 | The sensor or the server cannot be reached while a room shows "occupied" | **Keep the last state**, turn Online off and fire Offline. A failure then does not switch lights off over someone's head ([simulated](simulation.md)). | Report "empty" after a while. Lights go off, also over someone's head. |
+| Q2 | Positions of people | **Off.** An action asks for them for 60 seconds, to check mounting and zones, and writes them to the log. | Leave them out of the first version. |
+| Q3 | A waiting time of our own before "empty" | **None.** The Aqara app already has one per room and zone, up to 5 minutes. | A second setting in Composer, as the Hue driver has, for longer times. |
+
+## 3. Decided
+
+| # | Decision | Why |
+| --- | --- | --- |
+| D1 | Two packages: the bridge `aqara_matter.c4z` ("Aqara Matter") and `aqara_presence.c4z` ("Aqara Presence Sensor"). The second serves rooms and zones as two kinds of one driver. | Maintainer: one bridge and a device per room or zone. One driver with two kinds is Hue's way (C1). |
+| D2 | The presence device's only proxy is `contactsingle_motionsensor`: occupied is `OPENED`, empty is `CLOSED`. **It can never change** (C2). | Stock icon, programming, Locks & Sensors and history without any binding by hand. |
+| D3 | Zones are drawn in the Aqara app. The driver never writes to the sensor. The one exception is the request for positions (Q2). | Maintainer. One place for each setting. |
+| D4 | The people count is passed on as reported, without smoothing, until a 1.0 beta has been used in a real room. | Maintainer. |
+| D5 | A device is added, re-linked or forgotten only by a click. | C14, C19. |
+| D6 | A sensor's identity is its serial number, a zone's is the serial number and the zone number. Node and endpoint numbers are looked up afresh. | M20, M21, Z1. |
+| D7 | Only states change the contact. Events never do, and events are never made from states. | M16, F13, F14. |
+| D8 | One clock per sensor. It starts when the server is lost or says that the sensor is not available, and stops only when the server calls the sensor available. A sensor is offline after 60 s in which the server says so, or after 5 minutes in all. | A restarted server lists a sensor as not available until it has answered. "At once" would fire Offline each time ([simulation](simulation.md) §3). The 5 minutes are the Hue driver's. |
+| D9 | The server is found by the address the owner enters. No search. | M8. |
+| D10 | Lowest OS: 3.3.0. | The same as the author's other drivers. Nothing here needs more. |
+| D11 | Tests are GPU first: rules are simulated before their code is written, as far as a GPU can test them. | Maintainer. What is worth it and what is not: [`simulation.md`](simulation.md). |
+
+## 4. The bridge: Aqara Matter
+
+### 4.1 Properties
+
+| Property | Kind | Notes |
+| --- | --- | --- |
+| Driver Version | read-only | |
+| Status | read-only | One sentence, §4.4 |
+| Server Address | text, empty | Address or host name |
+| Server Port | number, 5580 | |
+| Server Version | read-only | "1.6.2 (schema 15)" |
+| Sensors | read-only | "1 sensor, 3 zones; 1 new zone" |
+| Attention | read-only | What the owner should look at, §4.5 |
+| Last Action | read-only | The result of the last click |
+| Debug Mode | Off, On | |
+
+### 4.2 Actions
+
+- **Add Sensor:** pick a sensor and a Control4 room. Adds the room's device
+  and one for each zone, in that room. What exists already is left alone, so
+  the same action adds zones drawn later.
+- **Add One Zone:** pick a zone and a room, for a sensor that sees two rooms.
+- **Re-link Device:** pick a device and the sensor or zone it should follow.
+- **Forget Device:** the driver lets go of it. The owner deletes it in
+  Composer.
+- **Log Positions (60 s):** Q2.
+- **Log Diagnostics:** the server's version, each sensor's values and the
+  connection's counters. Serial numbers, names and addresses are left out, so
+  that the text can go into an issue.
+
+### 4.3 The connection
+
+One dynamic network connection (binding 6001, plain TCP), with Director's own
+reconnecting and monitoring switched off (C20, C21).
+
+1. Connect. No answer within **10 s** is a failure (M5).
+2. Ask for the WebSocket. Anything but a proper 101 answer: "not a Matter
+   server" (M6).
+3. Read `server_info`. The driver is written for schema 15 and refuses a
+   server whose lowest supported schema is above that, or whose schema is
+   below 11 (M7).
+4. Send `start_listening`. The answer is compared with what the devices show
+   (M10, M11). From here on events are followed. No answer within **30 s** is a
+   failure too: a server may accept a connection and never answer.
+
+| Rule | Value |
+| --- | --- |
+| Pings from the server | answered at once |
+| Nothing received at all | after 40 s a ping of our own, 15 s later the connection is given up (M3) |
+| Delay before the next try | 1 s, doubling to 15 s; back to 1 s after a complete answer to `start_listening` |
+| Largest message | 8 MB; above that the connection is dropped and Status says so |
+| Status shows an outage | after 60 s |
+| Devices go offline | after 300 s without a complete answer to `start_listening`; being connected is not enough (D8) |
+
+A frame is put together from any split. Frames in several parts are accepted
+although the server sends none today. 64-bit numbers are never used (C26).
+Values are checked for their type, because an empty value arrives as an empty
+table (C24).
+
+### 4.4 Status texts
+
+"Enter the Matter server's address", "Connecting", "Connected; 1 sensor",
+"Matter server not answering since 14:02", "Not a Matter server at that
+address", "Matter server too old: schema 9, needs 11".
+
+### 4.5 Attention
+
+- A sensor is offline, since when.
+- All sensors are offline while the server answers: check the server's way
+  into the Thread network (T3).
+- A zone has no device yet (Z7).
+- A zone is drawn in the app but not offered over Matter (Z3).
+- A zone was deleted in the app (Z5), or its number now belongs to a zone of
+  another type (Z6).
+- Two devices claim the same zone (C18).
+
+## 5. The device: Aqara Presence Sensor
+
+### 5.1 `driver.xml`
+
+- Proxy `contactsingle_motionsensor` on 5001 (type 2, class `CONTACT_SENSOR`),
+  the stock motion icons, Composer category Sensors, no capabilities.
+- Connection 1: consumer, class `AQARA_MATTER`, "Aqara Matter". The bridge has
+  the provider with the same number and class.
+
+### 5.2 Properties
+
+| Property | Room | Zone | Notes |
+| --- | --- | --- | --- |
+| Driver Version, Status, Online | yes | yes | |
+| Kind | yes | yes | "Room" or "Zone 2 (bed)" |
+| Occupied | yes | yes | "Yes since 14:02" |
+| People Count | yes | yes | or "Off in the Aqara app" |
+| Activity | yes | – | "Moving", "Still", "Unknown" |
+| Light Level | yes | – | "123 lux" |
+| Absence Confirmation | yes | yes | The app's waiting time, "10 s" |
+| Mounting | yes | – | Status and tilt |
+| Model, Firmware | yes | yes | |
+| Last Action, Debug Mode | yes | yes | |
+
+Rows that do not apply are hidden.
+
+### 5.3 Variables
+
+Created in this order. The numbers stay for ever (C3).
+
+| # | Name | Type | Notes |
+| --- | --- | --- | --- |
+| 1 | Online | BOOL | |
+| 2 | People Count | INT | −1 while the sensor gives none (F10) |
+| 3 | Light Level | INT | lux; room only |
+| 4 | Moving | BOOL | room only |
+
+While a device is offline its variables keep their last value.
+
+### 5.4 Events
+
+The proxy brings "senses motion" (occupied) and "stops sensing motion"
+(empty). These are added. The numbers stay for ever.
+
+| Id | Name | Kind | Fires |
+| --- | --- | --- | --- |
+| 1 | Entered | both | the first person came in (F12) |
+| 2 | Left | both | the last person went; the room is not confirmed empty yet (F13) |
+| 3 | People Count Changed | both | |
+| 4 | Light Level Changed | room | moved by at least 5 lux and 10 % since the last time |
+| 5 | Started Moving | room | |
+| 6 | Became Still | room | |
+| 7 | Approached | both | |
+| 8 | Moved Away | both | |
+| 9 | Entered From Left | room | with left-right monitoring; Entered fires too (F15) |
+| 10 | Entered From Right | room | |
+| 11 | Left To Left | room | with left-right monitoring; Left fires too |
+| 12 | Left To Right | room | |
+| 13 | Offline | both | |
+| 14 | Online | both | |
+
+Conditionals: Online, Moving, People Count and Light Level.
+
+### 5.5 Behaviour
+
+- **First state after a start.** Nothing goes to the proxy until the server's
+  value is known. The same as the last one sent: `STATE_OPENED` or
+  `STATE_CLOSED`, which fires nothing. Different: `OPENED` or `CLOSED`, once
+  (C5, C8).
+- **Later** only a real change is sent.
+- **A value counts only while the server calls the sensor available** (M12).
+  After a restart the server lists old values: this rule is what keeps it from
+  clearing an occupied room.
+- **Failure** (offline by the clock of D8): the contact and
+  the values stay, Online turns off, Offline fires once, and Status says since
+  when and which of the two is missing (Q1, C11). The bridge says it once for
+  all of a sensor's devices.
+- **Recovery:** Online turns on, Online fires once, and a changed state goes
+  out as a change. Online is stored like the last state, so a restart of the
+  controller fires neither Online nor Offline by itself.
+- **Deliberate end** (zone deleted for more than 60 s, counted only while the
+  server and the sensor can be reached; sensor removed from the
+  server, device forgotten or unbound): `CLOSED` once if it was open, Online
+  off, Status says why (C12, Z5). If the zone comes back with the same number
+  and type, the device goes on by itself.
+- **Sensor events** are passed on when they arrive live. An event more than
+  10 s late, judged by the sensor's own time stamps, is logged and fires
+  nothing (M17). The first event after a start has nothing to be compared with;
+  how that is handled is settled in stage 4 (simulation G4). Missed events are
+  not made up.
+- **Test Programming** (action): sends the opposite of the current state and
+  puts the real one back after 30 s.
+
+## 6. Between the bridge and a device
+
+Through `C4:SendToDevice` with text values. Every message carries `key`.
+
+| Message | Direction | Content |
+| --- | --- | --- |
+| `AQARA_HELLO` | device → bridge | device id, name, key if known |
+| `AQARA_CONFIGURE` | bridge → device | kind, zone number and type, model, firmware |
+| `AQARA_STATE` | bridge → device | reason, online, and any of occupied, people, lux, activity, absence time, mounting; or the deliberate end and why |
+| `AQARA_EVENT` | bridge → device | one of the sensor's events |
+| `AQARA_LINK` | bridge → device | server online or offline, since when, why |
+| `AQARA_FORGOTTEN` | bridge → device | |
+| `AQARA_GOODBYE` | device → bridge | removed from the project |
+
+A device ignores a message with another key.
+
+## 7. Code
+
+| File | Job |
+| --- | --- |
+| `src/common/` | log, dispatch, numbers, the development loop; as they are |
+| `src/aqara_matter/aqara/frames.lua` | WebSocket handshake and frames, both ways. Pure |
+| `src/aqara_matter/aqara/client.lua` | the connection of §4.3: timers, reconnecting, requests and answers |
+| `src/aqara_matter/aqara/model.lua` | from the server's nodes to sensors, zones and values. Pure |
+| `src/aqara_matter/aqara/registry.lua` | which device follows which key; stored |
+| `src/aqara_matter/aqara/bridge.lua` | compares model and devices, sends messages, Attention |
+| `src/aqara_matter/driver.lua` | properties and actions |
+| `src/aqara_presence/driver.lua` | §5 |
+
+Anything taken from the Hue driver is adapted and named in the file's head.
+Control4's own library code and documentation are never copied.
+
+## 8. Stages
+
+Each is one issue and one pull request, tested before the next starts.
+
+| Stage | Content | Shown by |
+| --- | --- | --- |
+| 0 | linksim (G1) as a proper tool, with recorded histories | each deliberate mistake is caught |
+| 1 | frames, client, model | the recorded histories, framefuzz (G2), unit tests, and a run against the server with a virtual sensor |
+| 2 | the bridge connects and lists sensors and zones | the controller reaches the real server (C27), survives its restart and an unplugged cable; how long the FP400 takes to be available again is measured |
+| 3 | the presence device, adding, occupied and Online | the recorded histories, zonesim (G3) for adding and first values; walking in and out; restart of the controller without a false event |
+| 4 | people count, light, activity, events | late events in linksim (G4); the Aqara app and Composer side by side |
+| 5 | re-link, forget, deleted zones, Attention, positions, diagnostics | zonesim (G3) in full; the checks of [`edge-cases-fp400.md`](edge-cases-fp400.md) §8 |
+| 6 | the manual in Composer, then the first beta | installed in the house |
+
+G1 to G4 are described in [`simulation.md`](simulation.md). At most two rounds
+of simulation per stage; then the driver goes on.
+
+## 9. Not in the first version
+
+Posture and falls (the sensor does not offer them), drawing zones from
+Control4, visitor statistics, smoothing of the people count, history entries of
+our own, warnings when the sensor is moved, and Aqara devices other than the
+FP400. Another Aqara presence sensor over Matter may work for its room; that is
+not promised.
+
+## 10. Still unknown
+
+- Whether the whole room clears, and how fast (F7): not seen yet.
+- Whether a zone keeps its number when it is resized, and whether a deleted
+  number is used again (Z4, Z6). If numbers move, D6 needs another answer.
+- Whether the controller reaches the server (C27).
+- Whether a short restart of the only border router is noticed (T2).

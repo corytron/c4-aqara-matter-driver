@@ -1,0 +1,123 @@
+# Simulation: what runs on the GPU, and why
+
+Status: **draft for the maintainer's review**, with the
+[design contract](design.md) (D11), 2026-12-25. The tools here need the
+maintainer's GPU machine. Nobody needs them to build or change the driver, and
+nothing under `src/` ever depends on them.
+
+## 1. Rules
+
+The maintainer's rule is GPU first: whatever a GPU can test correctly is tested
+there first. The rest comes from what worked, and what did not, in the author's
+other drivers.
+
+1. **Before the code.** The rules of the contract are simulated before the Lua
+   is written. In the Daikin driver that found seven faults in the contract on
+   the first day.
+2. **One model, no twin.** The GPU model is the reference. It writes some of
+   its histories to a file, and the real Lua must give the same outputs for
+   them in the ordinary tests, which run everywhere.
+3. **Measured before assumed.** Every number in a model is marked as one or the
+   other. An assumption that decides a result is measured before the contract
+   changes.
+4. **Deliberate mistakes.** Each check is shown to catch at least one mistake
+   put in on purpose. A check that never fails proves nothing.
+5. **Trace before believing.** One example of every kind of failure is read
+   step by step. It may be the model that is wrong.
+6. **Two rounds per stage, then the driver goes on.** What is left becomes an
+   issue. The Daikin simulation went through more than eleven rounds before
+   there was a driver, and had to be parked.
+7. **A quiet sensor is normal.** Two sensor problems of the Daikin driver
+   showed only on a real controller, not in its simulation: a steady value was
+   taken for a dead sensor, and setting things up in the usual order lost the
+   first value.
+   Quiet hours and the order of setup therefore belong in the models.
+
+## 2. What is worth simulating
+
+A simulation earns its place where the order and timing of things decide the
+result, and where there are too many orders to write down as tests.
+
+| | Simulation | Question | With stage | Verdict |
+| --- | --- | --- | --- | --- |
+| G1 | **linksim**: connection and presence | Can any order of restarts, cut cables, lost radio and zone edits clear an occupied room, hang, or fire Online and Offline without reason? | before 1; recorded runs with 1 to 3 | **First.** A prototype has run, §3 |
+| G2 | **framefuzz**: broken input | Does any split, cut, oversized or damaged WebSocket frame, or any value of the wrong type, raise an error, hang or give a wrong value? | 1 | **Yes.** The GPU makes the damaged input, the real Lua reads it on the processor |
+| G3 | **zonesim**: devices and zones | Can any order of adding, redrawing, deleting, re-linking, forgetting, replacing the sensor and restarting leave a device on the wrong zone, or without a first value? | 3 and 5 | **Yes**, after the sensor has shown whether zone numbers move (Z4, Z6) |
+| G4 | late events | Which rule tells a late "entered" from a live one, when the sensor's clock starts at zero after each restart? | 4 | **Yes**, inside linksim. First record what the server really hands over (M17, assumed today) |
+| G5 | **peoplesim**: people count | How much smoothing removes the flicker, and how much delay does it cost? | after the 1.0 beta | **Later** (D4). It needs days of recordings from a real room; invented people would only confirm the inventor |
+| – | Mounting, field of view, zone shapes | | | No. One room, one wall: the positions action answers it better (Q2) |
+| – | Radio and Thread | | | No. Nothing to calibrate it with, and the driver cannot change it |
+| – | Large houses, speed on the controller | | | No. The controller is measured, not modelled |
+
+## 3. What the prototype of linksim showed
+
+One zone, its sensor, the server, the network and the rules of the draft
+contract, for two hours of far more trouble than a real house sees. One million
+such histories take about 9 seconds.
+
+| Share of histories with at least one | Draft as first written | Contract as it is now |
+| --- | --- | --- |
+| Online fires after a controller restart, though nothing was offline | 37.3 % | 0 |
+| Wrong for more than 150 s although everything works again | 2.5 % | 0 |
+| Shown as online long after the sensor was out of reach | 0.98 % | 0.03 % |
+| Two Offline events within 5 minutes | 0.21 % | 0.06 % |
+| "Empty" sent for an occupied zone | 0.011 % | 0.007 % |
+| Longest time wrong after everything works again: half / 99 % of histories | 17 s / 808 s | 0.2 s / 48 s |
+
+The shares rank rules against each other. They do **not** say how often
+something happens in a house.
+
+An example of each kind that is left was traced. They are cases no driver can
+see (the sensor has lost its radio and the server has not noticed yet), or two
+real outages close together.
+
+**What changed in the contract**
+
+| Fault in the draft | Now |
+| --- | --- |
+| A server that accepts the connection and never answers `start_listening` hung the driver for good | An answer is due within 30 s (§4.3) |
+| "Offline at once when the server says so" fired on every restart of the server | One clock per sensor (D8) |
+| Every restart of the controller fired Online | Online is stored, like the last state (§5.5) |
+| The 60 s until a deleted zone is given up went on while the server was away | It runs only while the server and the sensor are there (§5.5) |
+| Up to a minute without light after an outage | The longest delay between tries is 15 s, not 60 s (§4.3) |
+
+**What the real server corrected.** The first model assumed that a server that
+is killed and restarted lists the sensor as available with the values from its
+disk. Four runs with the real server (1.6.2) and a virtual sensor showed
+otherwise. The values are indeed old: the room had been occupied for up to 8
+seconds and was listed as empty. But the sensor is listed as **not available**
+until it has answered, 20 to 50 ms later in the lab. So the rule that a value
+counts only while the sensor is available (M12) is what keeps the lights on.
+In a run without it, over 25 times as many histories sent "empty" for an
+occupied zone from old values. A server that is stopped properly while the
+sensor is on was not looked at in this detail; the model treats it the same.
+
+**For Q1.** If the driver reported "empty" when it lost contact, 12 % of these
+histories would have cleared a zone with someone in it, against 0.007 %.
+
+**Deliberate mistakes.** Five were put in, and each was caught: trusting values
+of an unavailable sensor, no check for silence, forgetting the last state at a
+restart, reporting empty when offline, and taking a connection for an answer.
+
+## 4. What the GPU cannot show
+
+- Whether the Lua does what the model does. The recorded histories do, in the
+  ordinary tests.
+- What Director, Composer and Navigator do with it. The controller does.
+- What the sensor does. Only the sensor does:
+  [`edge-cases-fp400.md`](edge-cases-fp400.md) §8.
+- How long the FP400 takes to answer again after a restart of the server. The
+  model draws 20 ms to 30 s. This is measured in stage 2, and the 60 s of D8
+  depend on it.
+
+## 5. How it is built
+
+- The models live in the maintainer's private GPU toolkit. This repository
+  holds the recorded histories (`tests/fixtures/`, at most 1.5 MB), the tests
+  that replay them, the Lua side of framefuzz (`tests/gpu/`) and a small script
+  per tool (`tools/gpu/`).
+- `tools/check.sh` runs them as optional checks: a short run with a fixed seed,
+  under a minute, skipped with a message where the toolkit is missing. The CI
+  does not run them.
+- A pull request that changes a rule of §4.3 or §5.5 of the contract changes
+  the model and the recorded histories with it.
