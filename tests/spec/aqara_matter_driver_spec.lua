@@ -126,7 +126,7 @@ describe("Aqara Matter driver", function()
 				"Attention", "Last Action", "Debug Mode", "Dev Server" }, names)
 			local actions = {}
 			for body in bare:gmatch("<action>(.-)</action>") do actions[#actions + 1] = field(body, "command") end
-			assert.same({ "Add Sensor", "Add One Zone", "Log Diagnostics" }, actions)
+			assert.same({ "Add Sensor", "Add One Zone", "Re-link Device", "Log Diagnostics" }, actions)
 			local block = xml:match("<!%-%- DEV%-ONLY BEGIN.-<!%-%- DEV%-ONLY END %-%->")
 			assert.truthy(block and block:find("<name>Dev Server</name>", 1, true))
 		end)

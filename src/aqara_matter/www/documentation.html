@@ -79,6 +79,7 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 13px; backgro
 <h2>Actions</h2>
 <p><b>Add Sensor</b> makes a motion sensor for the room and one for each zone, in the Control4 room you pick. What exists already is left alone, so click it again after drawing a new zone. You can rename and move the devices as you like.</p>
 <p><b>Add One Zone</b> makes the device for one place only, for a sensor that looks into two rooms.</p>
+<p><b>Re-link Device</b> connects a device to another room or zone. Its programming stays. Use it after you moved the sensor and drew its zones again: a zone that was deleted for more than a minute is a new zone, even if it looks the same. Pick the device, then the zone it should follow, once for each zone.</p>
 <p><b>Log Diagnostics</b> writes the state of the connection and of every sensor to the Lua output. Serial numbers, names and addresses are left out, so the text can go into a report on GitHub.</p>
 
 <h2>Where to follow the work</h2>
