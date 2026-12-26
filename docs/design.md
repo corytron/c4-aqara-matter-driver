@@ -73,7 +73,10 @@ Q1 to Q3 of the draft became D12 to D14.
   The devices are called "Presence", "Zone 2 Presence", or "Bed Presence" for
   a zone the app calls a bed.
 - **Add One Zone:** pick a zone and a room, for a sensor that sees two rooms.
-- **Re-link Device:** pick a device and the sensor or zone it should follow.
+- **Re-link Device:** pick a device and the room or zone it should follow. Its
+  programming, Empty Delay and Keep Still People stay (C19). A place another
+  device follows is refused, and a room's device follows only a room, a zone's
+  only a zone: the two offer different conditions.
 - **Forget Device:** the driver lets go of it. The owner deletes it in
   Composer.
 - **Log Positions (60 s):** writes them to the log, to check mounting and
@@ -386,7 +389,7 @@ Through `C4:SendToDevice` with text values. Every message carries `key`.
 | Message | Direction | Content |
 | --- | --- | --- |
 | `AQARA_HELLO` | device → bridge | device id, Empty Delay, Keep Still People, key if known. At each start, when bound, and when one of the two is changed |
-| `AQARA_CONFIGURE` | bridge → device | zone number and type, model, firmware, the Empty Delay the bridge knows |
+| `AQARA_CONFIGURE` | bridge → device | after a re-link the key it had before; zone number and type, model, firmware, the Empty Delay the bridge knows |
 | `AQARA_STATE` | bridge → device | the whole state: occupied, online; offline since when and why (server, sensor, or not on the server); or the deliberate end and why; people, lux, activity, absence time, mounting |
 | `AQARA_EVENT` | bridge → device | the number of one of the sensor's events (§5.4) |
 | `AQARA_TRACK` | device → bridge | once, for a time, always, or stop |
@@ -395,7 +398,9 @@ Through `C4:SendToDevice` with text values. Every message carries `key`.
 | `AQARA_GOODBYE` | device → bridge | removed from the project |
 | `AQARA_TOLD` | device → bridge | milliseconds from the server's message to Director's event (§5.7) |
 
-A device ignores a message with another key.
+A device ignores a message with another key, unless it names the device's own as
+the one before. A device that was not running at the re-link says hello with its
+old key and is told then.
 
 - **A message to a driver that is not running is lost**, and the bridge and its
   devices start in any order. So `AQARA_STATE` is always complete, and hearing
@@ -423,7 +428,7 @@ A device ignores a message with another key.
 | `src/aqara_matter/aqara/stamps.lua` | whether a sensor's event is live or an old one (§5.5). No Control4 calls |
 | `src/aqara_matter/aqara/still.lua` | who lies still and stays counted (§5.9). No Control4 calls |
 | `src/aqara_matter/aqara/registry.lua` | which device follows which key, stored; what each is told. No Control4 calls |
-| `src/aqara_matter/aqara/adding.lua` | Add Sensor and Add One Zone: the lists, the devices one after the other |
+| `src/aqara_matter/aqara/adding.lua` | Add Sensor, Add One Zone and Re-link Device: the lists, the devices one after the other |
 | `src/aqara_matter/aqara/bridge.lua` | Status, Sensors, Attention, diagnostics; tells the registry what the server says |
 | `src/aqara_matter/driver.lua` | properties and actions |
 | `src/aqara_presence/driver.lua` | §5 |

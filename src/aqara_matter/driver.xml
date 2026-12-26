@@ -73,6 +73,20 @@
 				</params>
 			</action>
 			<action>
+				<name>Re-link Device</name>
+				<command>Re-link Device</command>
+				<params>
+					<param>
+						<name>Device</name>
+						<type>CUSTOM_SELECT:DeviceList</type>
+					</param>
+					<param>
+						<name>Zone</name>
+						<type>CUSTOM_SELECT:ZoneList</type>
+					</param>
+				</params>
+			</action>
+			<action>
 				<name>Log Diagnostics</name>
 				<command>Log Diagnostics</command>
 			</action>

@@ -13,8 +13,8 @@ local function property(env, row, value)
 end
 
 -- The bridge, connected, and the drivers of two devices that are not started.
-local function start()
-	local t = { lines = {}, dev = {}, ids = { ROOM, ZONE }, made = {} }
+local function start(third)
+	local t = { lines = {}, dev = {}, ids = { ROOM, ZONE, third }, made = {} }
 	log.sink = function(line) t.lines[#t.lines + 1] = line end
 	for _, id in ipairs(t.ids) do
 		t.dev[id] = fake.load_driver("aqara_presence", {}, { device_id = id })
@@ -69,8 +69,8 @@ local function start()
 	return t
 end
 
-local function added()
-	local t = start()
+local function added(third)
+	local t = start(third)
 	t.click("Add Sensor", { Sensor = "TEST-SERIAL-1", Room = "7" })
 	t.late(ROOM)
 	t.late(ZONE)
@@ -154,6 +154,70 @@ describe("the presence devices", function()
 		assert.same({}, t.dev[ZONE].C4.events_fired)
 		assert.equal("The zone was deleted in the Aqara app", t.row(ZONE, "Status"))
 		assert.equal("Connected", t.row(ROOM, "Status"))
+	end)
+
+	it("follow a zone that was drawn again after a click, with their settings", function()
+		local t = added()
+		property(t.dev[ZONE], "Empty Delay (s)", "20")
+		t.pump()
+		t.node({ zone = false })
+		t.pass(61000)
+		t.node({ occupied = true })
+		t.pass(1000)
+		assert.equal("The zone was deleted in the Aqara app", t.row(ZONE, "Status"))
+		local list = fake.custom_select(t.env, "DeviceList")
+		assert.equal(2, #list)
+		assert.truthy((list[1].text .. list[2].text):find("(its zone was deleted)", 1, true))
+		t.click("Re-link Device", { Device = tostring(ZONE), Zone = "TEST-SERIAL-1/1" })
+		assert.truthy(t.env.Properties["Last Action"]:find("follows Zone 1 now", 1, true))
+		assert.equal("Connected", t.row(ZONE, "Status"))
+		assert.equal("STATE_OPENED CLOSED OPENED", t.said(ZONE))
+		t.node({ occupied = false })
+		t.pass(19000)
+		assert.equal("STATE_OPENED CLOSED OPENED", t.said(ZONE))
+		t.pass(1500)
+		assert.equal("STATE_OPENED CLOSED OPENED CLOSED", t.said(ZONE))
+		for _, id in ipairs(t.dev[ZONE].C4.events_fired) do
+			assert.is_true(id ~= 13 and id ~= 14, "neither Offline nor Online")
+		end
+	end)
+
+	it("follow a zone of another sensor, also when they were not running at the click", function()
+		for _, running in ipairs({ true, false }) do
+			local t = added()
+			local zone = t.dev[ZONE]
+			t.node({ id = 2, serial = "TEST-SERIAL-2", occupied = false })
+			if not running then
+				fake.as(zone, zone.OnDriverDestroyed)
+			end
+			t.click("Re-link Device", { Device = tostring(ZONE), Zone = "TEST-SERIAL-2/1" })
+			if not running then
+				fake.as(zone, zone.OnDriverInit, "DIT_STARTUP")
+				t.late(ZONE)
+			end
+			assert.truthy(t.said(ZONE):find("CLOSED$"), t.said(ZONE))
+			t.node({ id = 2, serial = "TEST-SERIAL-2", occupied = true })
+			assert.truthy(t.said(ZONE):find("OPENED$"))
+			local before = t.said(ZONE)
+			t.node({ occupied = false })
+			assert.equal(before, t.said(ZONE), "the old zone counts no more")
+		end
+	end)
+
+	it("are not linked to a taken place, to a room instead of a zone, or to nothing", function()
+		local t = added(903)
+		local function says(device, zone, text)
+			t.click("Re-link Device", { Device = device, Zone = zone })
+			assert.truthy(t.env.Properties["Last Action"]:find(text, 1, true), t.env.Properties["Last Action"])
+		end
+		says(tostring(ZONE), "TEST-SERIAL-1/1", "Nothing to do")
+		says(tostring(ZONE), "TEST-SERIAL-1/0", "a room's device follows a room")
+		says("", "TEST-SERIAL-1/1", "pick a device")
+		says(tostring(ZONE), "", "pick a zone")
+		t.node({ id = 2, serial = "TEST-SERIAL-2" })
+		says(tostring(ROOM), "TEST-SERIAL-2/0", "follows the whole room now")
+		t.click("Add One Zone", { Zone = "TEST-SERIAL-1/0", Room = "7" })
+		says(tostring(ROOM), "TEST-SERIAL-1/0", "follows it already")
 	end)
 
 	it("answer Control4's question for the state", function()

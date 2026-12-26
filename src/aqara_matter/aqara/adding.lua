@@ -1,17 +1,20 @@
--- The actions Add Sensor and Add One Zone: what can be picked, and making
--- the devices one after the other. docs/design.md D5, section 4.2.
+-- The actions Add Sensor, Add One Zone and Re-link Device: what can be picked,
+-- and making the devices one after the other. docs/design.md D5, section 4.2.
 --
 --   local a = adding.new({
 --     model =, registry =, log =, timer =,
 --     live = f() -> bool,
 --     rooms = f() -> { [room_id] = name },
+--     names = f() -> { [device_id] = name },             the presence devices of the project
 --     create = f(room_id, name, cb(device_id or nil)),   C4:AddDevice
 --     bind = f(device_id),
 --     look = f(),                                        the new device is told its state
 --     result = f(text),                                  Last Action
 --   })
 --   a:sensor_list()  a:zone_list()  a:room_list()        lists for Composer: { text =, value = }
+--   a:device_list()
 --   a:add_sensor(params)  a:add_zone(params)             { Sensor or Zone =, Room = } as picked
+--   a:relink(params)                                     { Device =, Zone = }
 
 local registry = require("aqara.registry")
 
@@ -99,6 +102,17 @@ function adding:room_list()
 	return #out > 0 and out or { row("No room found", "") }
 end
 
+function adding:device_list()
+	local out, names = {}, self.o.names()
+	for id, d in pairs(self.o.registry.devices) do
+		if names[id] then
+			out[#out + 1] = row(names[id] .. (d.stored.ended == "deleted" and " (its zone was deleted)" or ""), tostring(id))
+		end
+	end
+	table.sort(out, function(a, b) return a.text < b.text or a.text == b.text and a.value < b.value end)
+	return #out > 0 and out or { row("No device yet: use Add Sensor", "") }
+end
+
 function adding:_room(params)
 	local id = tonumber(params.Room)
 	local name = id and self.o.rooms()[id]
@@ -123,11 +137,47 @@ function adding:add_sensor(params)
 	self:_add(s, places, params)
 end
 
-function adding:add_zone(params)
+-- The sensor and the number of the place that was picked, when it is there.
+function adding:_place(params)
 	local serial, zone = tostring(params.Zone):match("^(.+)/(%d+)$")
 	zone = tonumber(zone)
 	local s = self.o.live() and serial and self.o.model:sensor(serial)
-	if not s or not (zone == registry.ROOM and s.room or s.zones[zone]) then
+	if s and (zone == registry.ROOM and s.room or s.zones[zone]) then
+		return s, zone
+	end
+end
+
+function adding:relink(params)
+	local id, names = tonumber(params.Device), self.o.names()
+	local d = id and self.o.registry.devices[id]
+	if not d or not names[id] then
+		return self.o.result("Nothing linked: pick a device")
+	end
+	local s, zone = self:_place(params)
+	if not s then
+		return self.o.result("Nothing linked: pick a zone that is connected")
+	end
+	if (d.zone == registry.ROOM) ~= (zone == registry.ROOM) then
+		return self.o.result("Nothing linked: a room's device follows a room, a zone's device a zone")
+	end
+	self.o.registry:tidy()
+	local other = self.o.registry:follower(s.serial, zone)
+	if other == id then
+		return self.o.result("Nothing to do: " .. names[id] .. " follows it already")
+	elseif other then
+		return self.o.result("Nothing linked: " .. (names[other] or "another device") .. " follows it already")
+	elseif not self.o.registry.devices[id] then
+		return self.o.result("Nothing linked: " .. names[id] .. " is not connected to this driver")
+	end
+	self.o.registry:relink(id, s.serial, zone)
+	self.o.look()
+	self.o.result(string.format("%s follows %s now", names[id],
+		zone == registry.ROOM and "the whole room" or zone_name(zone, s.zones[zone].type)))
+end
+
+function adding:add_zone(params)
+	local s, zone = self:_place(params)
+	if not s then
 		return self.o.result("Nothing added: pick a zone that is connected")
 	end
 	self:_add(s, { zone }, params)

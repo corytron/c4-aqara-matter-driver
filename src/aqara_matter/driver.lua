@@ -126,6 +126,13 @@ local function make_server()
 			end
 			return out
 		end,
+		names = function()
+			local out, raw = {}, C4:GetDevices({ C4iNames = DEVICE })
+			for id, d in pairs(type(raw) == "table" and raw or {}) do
+				out[tonumber(id) or id] = string.format("%s: %s", d.roomName or "?", d.deviceName or id)
+			end
+			return out
+		end,
 		create = function(room, name, cb) C4:AddDevice(DEVICE, room, name, cb) end,
 		bind = function(id) C4:Bind(C4:GetDeviceID(), BINDING, id, BINDING, CLASS) end,
 		result = function(text)
@@ -135,13 +142,15 @@ local function make_server()
 	})
 end
 
--- Composer's pick lists of the two actions (driver.xml, CUSTOM_SELECT).
+-- Composer's pick lists of the three actions (driver.xml, CUSTOM_SELECT).
 function SensorList() return clicks:sensor_list() end
 function ZoneList() return clicks:zone_list() end
+function DeviceList() return clicks:device_list() end
 function RoomList() return clicks:room_list() end
 
 dispatch.commands["Add_Sensor"] = function(params) clicks:add_sensor(params) end
 dispatch.commands["Add_One_Zone"] = function(params) clicks:add_zone(params) end
+dispatch.actions["Re-link_Device"] = function(params) clicks:relink(params) end
 
 local current -- "host port" of the connection that runs or is tried
 

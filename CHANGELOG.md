@@ -35,6 +35,9 @@ listed; what a prerelease brought is in the release that follows it.
   the sensor drops after 5 minutes in an interference area. It keeps a fan that
   was taken for a person too, so it is for places where people really lie or sit
   in such an area. The manual says what to do when the count is wrong (#34, #38).
+- **Re-link Device** on the Actions tab of Aqara Matter connects a device to
+  another zone and keeps its programming. It is for zones that were drawn again,
+  for example after the sensor was moved (#45).
 - New condition **Dark For** on the room's device: "if it has been dark for 60
   seconds" in one line, without a timer or a variable. **Dark Below (lux)** sets
   what counts as dark (#40).

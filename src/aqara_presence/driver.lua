@@ -257,7 +257,8 @@ end
 -- Messages from before late init are dropped: the hello asks for the state.
 local function told(command, fn)
 	dispatch.commands[command] = function(params)
-		if late and (params.key == nil or st.key == nil or params.key == st.key) and st.ended ~= "unbound" then
+		local mine = params.key == nil or st.key == nil or params.key == st.key or params.was == st.key
+		if late and mine and st.ended ~= "unbound" then
 			fn(params)
 		end
 	end

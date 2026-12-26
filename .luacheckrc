@@ -31,7 +31,7 @@ files["src/aqara_matter/driver.lua"] = {
 		"ExecuteCommand", "OnPropertyChanged", "ReceivedFromProxy", "OnBindingChanged", "OnBindingValidate",
 		"OnSystemEvent", "TestCondition", "ReceivedFromNetwork", "OnNetworkBindingChanged", "OnWatchedVariableChanged",
 		"OnConnectionStatusChanged", "OnServerDataIn",
-		"SensorList", "ZoneList", "RoomList",
+		"SensorList", "ZoneList", "DeviceList", "RoomList",
 	},
 }
 files["src/aqara_presence/driver.lua"] = files["src/aqara_matter/driver.lua"]

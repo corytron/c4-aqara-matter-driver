@@ -18,6 +18,7 @@
 --   r:lost()  r:doubt()  r:sure()   the connection, as aqara/client.lua tells it
 --   r:hello(params)  r:goodbye(id)  r:told(params)   what devices say
 --   r:add(id, serial, zone)    a device was made for a place
+--   r:relink(id, serial, zone) a device follows another place from now on
 --   r:follower(serial, zone)   the device that follows it, or nil
 --   r:keeps(serial)            whether one of its devices keeps still people, which needs positions
 --   r:stop()
@@ -175,9 +176,11 @@ local function same(a, b)
 	return true
 end
 
-function registry:_configure(d)
+-- `was`: the key the device still goes by, when it follows another place now.
+function registry:_configure(d, was)
 	self.o.send(d.id, "AQARA_CONFIGURE", {
-		key = key(d), zone = tostring(d.zone), type = registry.TYPES[d.type], model = d.model, firmware = d.firmware,
+		key = key(d), was = was ~= key(d) and was or nil,
+		zone = tostring(d.zone), type = registry.TYPES[d.type], model = d.model, firmware = d.firmware,
 		delay = tostring(d.delay or 0),
 	})
 end
@@ -406,6 +409,17 @@ function registry:add(id, serial, zone)
 	self:_save()
 end
 
+-- Its programming stays, and so do its settings. If it is not running now, its
+-- next hello comes with the old key, and it is told again.
+function registry:relink(id, serial, zone)
+	local old = self.devices[id]
+	old.rules:stop()
+	local d = self:_follow(id, { serial = serial, zone = zone, delay = old.delay, keep = old.keep })
+	d.configured = true
+	self:_configure(d, key(old))
+	self:_save()
+end
+
 -- Devices that were deleted while the bridge was not running are still
 -- listed: before adding, the ones that are bound no more are let go.
 function registry:tidy()
@@ -449,7 +463,7 @@ function registry:hello(params)
 		d.keep, self.dirty = keep, true
 	end
 	d.configured = true
-	self:_configure(d)
+	self:_configure(d, params.key)
 	d.owed = true
 	if d.stored.online == false and not d.stored.ended then
 		self:_tell(d, {})
