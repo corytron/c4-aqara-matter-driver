@@ -1,8 +1,9 @@
 # Design contract: the first version
 
 Status: **approved by the maintainer**, 2026-12-25
-([#5](https://github.com/corytron/c4-aqara-matter-driver/issues/5)). No driver
-code is written before it is approved. The reasons are in the edge cases:
+([#5](https://github.com/corytron/c4-aqara-matter-driver/issues/5)). A change
+to a rule changes this page in the same pull request. The reasons are in the
+edge cases:
 [server](edge-cases-matter-server.md) (M), [sensor](edge-cases-fp400.md) (F, Z,
 P, T) and [Control4](edge-cases-control4.md) (C). Where they disagree with this
 page, this page wins.
@@ -95,6 +96,7 @@ reconnecting and monitoring switched off (C20, C21).
 | Pings from the server | answered at once |
 | Nothing received at all | after 40 s a ping of our own, 15 s later the connection is given up (M3) |
 | Delay before the next try | 0.1 s, doubling to 15 s; back to 0.1 s after a complete answer to `start_listening` |
+| The driver ends a connection itself | the next try waits until Director reports the end, at most 1 s: a late report must not end the new connection (C23) |
 | Largest message | 8 MB; above that the connection is dropped and Status says so |
 | Status shows an outage | after 60 s |
 | Devices go offline | after 300 s without a complete answer to `start_listening`; being connected is not enough (D8) |
@@ -198,7 +200,7 @@ People Tracked. Composer can compare the other variables as they are.
 - **First state after a start.** Nothing goes to the proxy until the server's
   value is known. The same as the last one sent: `STATE_OPENED` or
   `STATE_CLOSED`, which fires nothing. Different: `OPENED` or `CLOSED`, once
-  (C5, C8).
+  (C5, C8). While Empty Delay holds "empty" back, it is `STATE_OPENED`.
 - **Later** only a real change is sent.
 - **A value counts only while the server calls the sensor available** (M12).
   After a restart the server lists old values: this rule is what keeps it from
@@ -266,8 +268,11 @@ server has told its clients (F18):
   the Aqara app cost time (F18).
 - **Empty Delay** is for rooms where lights should stay on longer. It holds back
   only the contact's change to empty. Entered, Left, the people count, positions
-  and "occupied" are not touched. Somebody coming back cancels it. A sensor that
-  goes offline meanwhile leaves the last state (D12).
+  and "occupied" are not touched. Somebody coming back cancels it. If it runs
+  out while there is any doubt, "empty" waits: the server cannot be reached, our
+  ping is unanswered, the sensor is not available or the zone is missing. The
+  next good answer decides (D12). A deleted zone is not given up during an
+  unanswered ping either.
 
 ## 6. Between the bridge and a device
 
@@ -295,6 +300,7 @@ A device ignores a message with another key.
 | `src/aqara_matter/aqara/frames.lua` | WebSocket handshake and frames, both ways. Pure |
 | `src/aqara_matter/aqara/client.lua` | the connection of §4.3: timers, reconnecting, requests and answers |
 | `src/aqara_matter/aqara/model.lua` | from the server's nodes to sensors, zones and values. Pure |
+| `src/aqara_matter/aqara/presence.lua` | one device's rules of §5.5 and §5.7: last state, Online, Offline, Empty Delay, giving a zone up. No Control4 calls |
 | `src/aqara_matter/aqara/registry.lua` | which device follows which key; stored |
 | `src/aqara_matter/aqara/bridge.lua` | compares model and devices, sends messages, Attention |
 | `src/aqara_matter/driver.lua` | properties and actions |

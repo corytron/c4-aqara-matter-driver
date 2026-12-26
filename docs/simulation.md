@@ -39,8 +39,8 @@ result, and where there are too many orders to write down as tests.
 
 | | Simulation | Question | With stage | Verdict |
 | --- | --- | --- | --- | --- |
-| G1 | **linksim**: connection and presence | Can any order of restarts, cut cables, lost radio and zone edits clear an occupied room, hang, or fire Online and Offline without reason? Does any rule delay a live change (D14)? | before 1; recorded runs with 1 to 3 | **First.** A prototype has run, §3 |
-| G2 | **framefuzz**: broken input | Does any split, cut, oversized or damaged WebSocket frame, or any value of the wrong type, raise an error, hang or give a wrong value? | 1 | **Yes.** The GPU makes the damaged input, the real Lua reads it on the processor |
+| G1 | **linksim**: connection and presence | Can any order of restarts, cut cables, lost radio and zone edits clear an occupied room, hang, or fire Online and Offline without reason? Does any rule delay a live change (D14)? | before 1; recorded runs with 1 to 3 | **Built**, §3 |
+| G2 | **framefuzz**: broken input | Does any split, cut, oversized or damaged WebSocket frame, or any value of the wrong type, raise an error, hang or give a wrong value? | 1 | **Built**, §3. The GPU makes the damaged input, the real Lua reads it on the processor |
 | G3 | **zonesim**: devices and zones | Can any order of adding, redrawing, deleting, re-linking, forgetting, replacing the sensor and restarting leave a device on the wrong zone, or without a first value? | 3 and 6 | **Yes**, after the sensor has shown whether a resized zone keeps its number (Z4) |
 | G4 | late events | Which rule tells a late "entered" from a live one, when the sensor's clock starts at zero after each restart? | 4 | **Yes**, inside linksim. First record what the server really hands over (M17, assumed today) |
 | G5 | **peoplesim**: people count | How much smoothing removes the flicker, and how much delay does it cost? | after the 1.0 beta | **Later** (D4). It needs days of recordings from a real room; invented people would only confirm the inventor |
@@ -48,20 +48,24 @@ result, and where there are too many orders to write down as tests.
 | – | Radio and Thread | | | No. Nothing to calibrate it with, and the driver cannot change it |
 | – | Large houses, speed on the controller | | | No. The controller is measured, not modelled |
 
-## 3. What the prototype of linksim showed
+## 3. What they showed
+
+### linksim
 
 One zone, its sensor, the server, the network and the rules of the draft
 contract, for two hours of far more trouble than a real house sees. One million
-such histories take about 9 seconds.
+such histories take about 24 seconds.
+
+The first column is from the prototype, whose world was a little milder.
 
 | Share of histories with at least one | Draft as first written | Contract as it is now |
 | --- | --- | --- |
 | Online fires after a controller restart, though nothing was offline | 37.3 % | 0 |
 | Wrong for more than 150 s although everything works again | 2.5 % | 0 |
-| Shown as online long after the sensor was out of reach | 0.98 % | 0.03 % |
-| Two Offline events within 5 minutes | 0.21 % | 0.06 % |
-| "Empty" sent for an occupied zone | 0.011 % | 0.007 % |
-| Longest time wrong after everything works again: half / 99 % of histories | 17 s / 808 s | 0.2 s / 48 s |
+| Shown as online long after the sensor was out of reach | 0.98 % | 0.04 % |
+| Two Offline events within 5 minutes | 0.21 % | 0.05 % |
+| "Empty" sent for an occupied zone | 0.011 % | 0.001 % |
+| Longest time wrong after everything works again: half / 99 % of histories | 17 s / 808 s | 0.2 s / 24 s |
 
 The shares rank rules against each other. They do **not** say how often
 something happens in a house.
@@ -79,6 +83,8 @@ real outages close together.
 | Every restart of the controller fired Online | Online is stored, like the last state (§5.5) |
 | The 60 s until a deleted zone is given up went on while the server was away | It runs only while the server and the sensor are there (§5.5) |
 | Up to a minute without light after an outage | The longest delay between tries is 15 s, not 60 s (§4.3) |
+| Empty Delay could run out during an outage and say "empty" about a zone that had filled up meanwhile | In doubt, "empty" waits for the next good answer (§5.7) |
+| A deleted zone was given up while the connection was already dead and not yet known to be | It waits until our ping is answered (§5.7) |
 
 **What the real server corrected.** The first model assumed that a server that
 is killed and restarted lists the sensor as available with the values from its
@@ -92,16 +98,40 @@ occupied zone from old values. A server that is stopped properly while the
 sensor is on was not looked at in this detail; the model treats it the same.
 
 **For D12.** If the driver reported "empty" when it lost contact, 12 % of these
-histories would have cleared a zone with someone in it, against 0.007 %.
+histories would have cleared a zone with someone in it, against 0.001 %. (Measured with the prototype; the finished
+tool sees the same mistake in 6 %.)
 
-**Deliberate mistakes.** Five were put in, and each was caught: trusting values
-of an unavailable sensor, no check for silence, forgetting the last state at a
-restart, reporting empty when offline, and taking a connection for an answer.
+**Deliberate mistakes.** Eleven are built in, and `--check` fails unless each is
+caught. Among them: trusting values of an unavailable sensor, no check for
+silence, forgetting the last state at a restart, reporting empty when offline,
+and taking a connection for an answer.
+
+**The Lua does the same.** The tests replay 35 chosen histories through the
+real `frames.lua`, `client.lua`, `model.lua` and `presence.lua`, as WebSocket
+bytes, and compare every output to the millisecond. Another 4,000 new ones
+matched as well. Before that, one in 3,000 did not: the model said "empty" for
+a zone that had just been deleted, the Lua did not. The Lua was right, and both
+now follow §5.7.
+
+### framefuzz
+
+524,288 streams of frames, whole, cut anywhere, or with one broken frame, and
+200,000 sets of messages with values of the wrong type take 11 seconds. The GPU
+also works out how each stream must be read. The Lua read every one that way,
+never raised an error, and was right again after the next good answer. Eleven
+mistakes put into the parser and the model were caught.
+
+### The real server
+
+`tests/live/link_live.lua` runs the same code on a real server without
+Control4. With matterjs-server 1.6.2 and a virtual sensor, a change arrived
+about 0.07 s after it was made. After the server was killed while the zone
+emptied, the zone kept its last state until the server was back, and then
+went to empty. A server that was stopped for a minute without closing the
+connection was noticed after 55 s, as §4.3 says.
 
 ## 4. What the GPU cannot show
 
-- Whether the Lua does what the model does. The recorded histories do, in the
-  ordinary tests.
 - What Director, Composer and Navigator do with it. The controller does.
 - What the sensor does. Only the sensor does:
   [`edge-cases-fp400.md`](edge-cases-fp400.md) §8.

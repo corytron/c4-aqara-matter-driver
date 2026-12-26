@@ -106,8 +106,9 @@ optional.
   `tests/helpers/fake_c4.lua` (add a method there when the driver starts
   using a new documented API, mirroring the real colon-call signature) and
   against recorded server messages under `tests/fixtures/`, with every
-  identifier replaced by a placeholder. Every change of behaviour comes with a spec; `busted tests` stays
-  green.
+  identifier replaced by a placeholder. `tests/spec/link_spec.lua` replays the
+  histories of a simulation ([`docs/simulation.md`](docs/simulation.md)). Every
+  change of behaviour comes with a spec; `busted tests` stays green.
 - **One build for every package.** `tools/build.sh` builds one package per
   `src/*/driver.xml` (one today, `aqara_matter.c4z`), stages
   `src/common/` into it as `common/` (release builds without the

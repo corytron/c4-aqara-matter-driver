@@ -1,0 +1,119 @@
+-- aqara/model.lua: nodes to sensors, zones and values (docs/design.md D6, 5).
+local lab = require("helpers.link_lab")
+local model = require("aqara.model")
+
+local S = "TEST-SERIAL-1"
+
+local function with(...)
+	local m = model.new()
+	m:reset({ ... })
+	return m
+end
+
+describe("the model", function()
+	it("finds the room, the zone and their values", function()
+		local s = with(lab.node({ occupied = true, people = 2, room = 1 })):sensor(S)
+		assert.is_true(s.available)
+		assert.same({ "Spatial Multi-Sensor FP400", "1.2.0.6" }, { s.product, s.firmware })
+		assert.same({ true, 2, "Moving", 100, 10 },
+			{ s.room.occupied, s.room.people, s.room.activity, s.room.lux, s.room.waiting })
+		assert.same({ true, 1, 4, 3 }, { s.zones[1].occupied, s.zones[1].people, s.zones[1].type, s.zones[1].endpoint })
+		assert.equal(1, s.endpoints[3])
+	end)
+
+	it("leaves other makes, sensors without presence and nonsense out", function()
+		local other, door = lab.node({ id = 2, serial = "X" }), lab.node({ id = 3, serial = "Y", zone = false })
+		other.attributes["0/40/2"] = 1
+		door.attributes["1/1030/0"] = nil
+		assert.same({ S }, with(other, door, "x", {}, { node_id = "1" }, { node_id = 9, attributes = 3 }, lab.node({}))
+			:sensors())
+		assert.same({}, with():sensors())
+	end)
+
+	it("follows one value without a look at the rest", function()
+		local m = with(lab.node({}))
+		local serial, all = m:event("attribute_updated", { 1, "3/1030/0", 1 })
+		assert.same({ S, false }, { serial, all })
+		assert.is_true(m:sensor(S).zones[1].occupied)
+		assert.is_nil(m:event("attribute_updated", { 7, "3/1030/0", 1 }))
+	end)
+
+	it("keeps the sensor through a new node number, and picks the one that answers", function()
+		local old, new = lab.node({ id = 1, available = false }), lab.node({ id = 2 })
+		assert.equal(2, with(old, new):sensor(S).node)
+		assert.equal(2, with(new, old):sensor(S).node)
+		old.available, new.available = true, true
+		assert.equal(2, with(old, new):sensor(S).node)
+		assert.equal(2, with(new, old):sensor(S).node)
+	end)
+
+	it("still has the other entry when one of two is removed", function()
+		local m = with(lab.node({ id = 1 }), lab.node({ id = 2 }))
+		assert.same({ nil, S }, { m:serial(1), m:serial(2) })
+		m:event("node_removed", 2)
+		assert.equal(1, m:sensor(S).node)
+		assert.equal(S, m:serial(1))
+	end)
+
+	it("takes news without values as news about reaching it", function()
+		local m = with(lab.node({ occupied = true }))
+		assert.equal(S, (m:event("node_updated", { node_id = 1, available = false })))
+		assert.is_false(m:sensor(S).available)
+		assert.is_true(m:sensor(S).zones[1].occupied)
+	end)
+
+	it("drops a deleted zone, by its endpoint or by the list", function()
+		local m = with(lab.node({}))
+		local serial, all = m:event("endpoint_removed", { node_id = 1, endpoint_id = 3 })
+		assert.same({ S, true }, { serial, all })
+		assert.is_nil(m:sensor(S).zones[1])
+		m = with(lab.node({}))
+		m:event("attribute_updated", { 1, "0/29/3", { 1, 2 } })
+		assert.is_nil(m:sensor(S).zones[1])
+		assert.is_table(m:sensor(S).room)
+	end)
+
+	it("knows a sensor that was removed", function()
+		local m = with(lab.node({}))
+		assert.equal(S, (m:event("node_removed", 1)))
+		assert.is_nil(m:sensor(S))
+	end)
+
+	it("turns the light level into lux, 0 for too dark to measure", function()
+		local m = with(lab.node({}))
+		for level, lux in pairs({ [0] = 0, [1] = 1, [20001] = 100, [50001] = 100000, [65535] = false }) do
+			m:event("attribute_updated", { 1, "2/1024/0", level })
+			assert.equal(lux or nil, m:sensor(S).room.lux)
+		end
+	end)
+
+	it("counts a wrong type as no value", function()
+		local m = with(lab.node({ occupied = true }))
+		for _, bad in ipairs({ {}, "1", -1, 0.5, true, 0 / 0, 1 / 0 }) do
+			for _, path in ipairs({ "3/1030/0", "3/291503115/2", "2/1024/0", "1/291503116/7", "1/291503114/16" }) do
+				m:event("attribute_updated", { 1, path, bad })
+			end
+			local s = m:sensor(S)
+			assert.is_nil(s.zones[1].occupied)
+			assert.is_nil(s.zones[1].people)
+			assert.is_nil(s.room.lux)
+			assert.is_nil(s.room.activity)
+			assert.same({}, s.drawn)
+		end
+	end)
+
+	it("names motion, and sorts positions by distance", function()
+		local function event(cluster, data)
+			return { node_id = 1, endpoint_id = 1, cluster_id = cluster, event_id = 0, timestamp = 5, data = data }
+		end
+		assert.same({ 1, "Entered", 5 }, { model.motion(event(model.ZONE_CLUSTER, { state = 0 })) })
+		assert.is_nil(model.motion(event(model.ZONE_CLUSTER, { state = 99 })))
+		assert.is_nil(model.motion(event(model.LOCATION_CLUSTER, { state = 0 })))
+		assert.same({ { x = 0, y = 50 }, { x = -100, y = 200, zone = 1 } }, model.positions(event(model.LOCATION_CLUSTER, {
+			location = { { targetXCoordinate = -100, targetYCoordinate = 200, targetZoneId = 1 }, "x",
+				{ targetXCoordinate = {}, targetYCoordinate = 3 }, { targetXCoordinate = 0, targetYCoordinate = 50 } },
+		})))
+		assert.same({}, model.positions(event(model.LOCATION_CLUSTER, { location = {} })))
+		assert.is_nil(model.positions(event(model.LOCATION_CLUSTER, {})))
+	end)
+end)
