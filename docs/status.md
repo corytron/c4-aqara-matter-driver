@@ -14,7 +14,6 @@ issues and in [`CHANGELOG.md`](../CHANGELOG.md).
 
 ## Next
 
-1. The design contract ([`design.md`](design.md)), for the maintainer's review.
-   The edge cases behind it are written ([`docs/README.md`](README.md#edge-cases)),
-   and a first simulation has corrected it ([`simulation.md`](simulation.md)).
-2. The driver, in stages.
+The driver, in the stages of the approved contract
+([`design.md`](design.md) §8). First the simulation tool and the code that
+talks to the Matter server.

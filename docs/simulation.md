@@ -1,7 +1,6 @@
 # Simulation: what runs on the GPU, and why
 
-Status: **draft for the maintainer's review**, with the
-[design contract](design.md) (D11), 2026-12-25. The tools here need the
+Status: **approved** with the [design contract](design.md) (D11), 2026-12-25. The tools here need the
 maintainer's GPU machine. Nobody needs them to build or change the driver, and
 nothing under `src/` ever depends on them.
 

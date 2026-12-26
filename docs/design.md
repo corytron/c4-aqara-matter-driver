@@ -1,6 +1,6 @@
 # Design contract: the first version
 
-Status: **draft for the maintainer's review**, 2026-12-25
+Status: **approved by the maintainer**, 2026-12-25
 ([#5](https://github.com/corytron/c4-aqara-matter-driver/issues/5)). No driver
 code is written before it is approved. The reasons are in the edge cases:
 [server](edge-cases-matter-server.md) (M), [sensor](edge-cases-fp400.md) (F, Z,
@@ -21,10 +21,9 @@ FP400 ── Thread ── border router ── Matter server ── WebSocket �
                                                        Aqara Presence Sensor: room, zone, zone …
 ```
 
-## 2. To decide in the review
+## 2. Decided in the review
 
-Nothing is open. Q1 to Q3 are decided as D12 to D14. What remains is the
-maintainer's approval of this page.
+Q1 to Q3 of the draft became D12 to D14.
 
 ## 3. Decided
 

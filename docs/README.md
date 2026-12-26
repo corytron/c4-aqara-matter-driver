@@ -13,8 +13,7 @@ What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md).
 
 - [`status.md`](status.md): what exists, what has been seen on hardware, and
   what comes next.
-- [`design.md`](design.md): the design contract of the first version, as a
-  draft for review.
+- [`design.md`](design.md): the design contract of the first version.
 - [`simulation.md`](simulation.md): what is tested on a GPU before the code is
   written, why, and what the first run changed in the contract.
 
