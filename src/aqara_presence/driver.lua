@@ -201,9 +201,9 @@ local function delay()
 	return num.within(Properties["Empty Delay (s)"], 0, 3600, 0)
 end
 
--- On unless it says Off: also while the row is not there yet.
+-- Off unless it says On: also while the row is not there yet.
 local function keep()
-	return Properties["Keep Still People"] ~= "Off" and "1" or "0"
+	return Properties["Keep Still People"] == "On" and "1" or "0"
 end
 
 local function hello()

@@ -116,9 +116,9 @@
 					<item>On</item>
 					<item>Off</item>
 				</items>
-				<default>On</default>
+				<default>Off</default>
 				<readonly>false</readonly>
-				<tooltip>The sensor stops counting somebody who stays in an interference area for 5 minutes. On: they stay in People Count until the sensor finds them again or the place is empty</tooltip>
+				<tooltip>On: somebody the sensor drops in an interference area stays in People Count until the sensor finds them again or the place is empty. A fan it took for a person stays too</tooltip>
 			</property>
 			<property>
 				<name>Model</name>

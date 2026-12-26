@@ -80,8 +80,8 @@ local function key(d)
 	return d.serial .. "/" .. d.zone
 end
 
--- d: { id, serial, zone, delay (s), raw, type, model, firmware, stored = {} }, all of it kept.
--- raw: Keep Still People is off.
+-- d: { id, serial, zone, delay (s), keep, type, model, firmware, stored = {} }, all of it kept.
+-- keep: Keep Still People is on.
 function registry:_follow(id, d)
 	d.id, d.stored = id, type(d.stored) == "table" and d.stored or {}
 	self.devices[id] = d
@@ -116,7 +116,7 @@ function registry:_save()
 	local out = {}
 	for _, d in pairs(self.devices) do
 		out[#out + 1] = {
-			id = d.id, serial = d.serial, zone = d.zone, delay = d.delay, raw = d.raw, type = d.type, model = d.model,
+			id = d.id, serial = d.serial, zone = d.zone, delay = d.delay, keep = d.keep, type = d.type, model = d.model,
 			firmware = d.firmware, since = d.since, why = d.why, stored = d.stored,
 		}
 	end
@@ -264,7 +264,7 @@ end
 
 function registry:keeps(serial)
 	for _, d in pairs(self.devices) do
-		if d.serial == serial and not d.raw and not d.stored.ended then
+		if d.serial == serial and d.keep and not d.stored.ended then
 			return true
 		end
 	end
@@ -329,7 +329,7 @@ function registry:look(model, serial)
 				self:_configure(d)
 			end
 			if here and place then
-				local w = not d.raw and self.still[d.serial]
+				local w = d.keep and self.still[d.serial]
 				d.values = values(s, place, d.zone, w and w:kept(d.zone) or 0)
 			end
 			d.rules:view({ available = here or false, present = place ~= nil, occupied = place and place.occupied })
@@ -444,9 +444,9 @@ function registry:hello(params)
 	if delay ~= d.delay then
 		d.delay, self.dirty = delay, true
 	end
-	local raw = params.keep == "0" or nil
-	if raw ~= d.raw then
-		d.raw, self.dirty = raw, true
+	local keep = params.keep == "1" or nil
+	if keep ~= d.keep then
+		d.keep, self.dirty = keep, true
 	end
 	d.configured = true
 	self:_configure(d)
