@@ -14,6 +14,10 @@
 	<modified>12/25/2026 12:00 PM</modified>
 	<!-- tools/build.sh stamps the git commit count here in the staged copy. -->
 	<version>1</version>
+	<!-- docs/design.md section 5.8; image_source="c4z": files of this package under www/
+	     (Fundamentals 19_driver_icon_management). -->
+	<small image_source="c4z">images/devices_sm/aqara_matter_16.png</small>
+	<large image_source="c4z">images/devices_lg/aqara_matter_32.png</large>
 	<control>lua_gen</control>
 	<!-- Lower case: Composer's driver search shows the Control word only for
 	     a value it knows, and every value it knows is lower case (the AWOL

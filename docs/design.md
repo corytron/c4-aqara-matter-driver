@@ -44,6 +44,7 @@ Q1 to Q3 of the draft became D12 to D14.
 | D12 | When the sensor or the server cannot be reached, a device **keeps its last state**, turns Online off and fires Offline. It never reports "empty" because of a failure. | Maintainer (was Q1). Lights may stay on in an empty room until the sensor is back; the other way they go off over someone's head ([simulated](simulation.md)). |
 | D13 | Programming by where people are uses the zones first. Positions are available to Control4 programming as well: commands, variables and an event on the room's device (§5.6). | Maintainer (was Q2). The sensor has mains power, so asking often costs no battery. |
 | D14 | **Speed first.** The driver adds no delay to anything the sensor reports while it is connected: no smoothing, no holding back, no polling. "Occupied" is never delayed by any setting. The only waiting time is Empty Delay, for "empty" alone, and it is 0 until the owner sets it (§5.7). | Maintainer: automations as close to real time as the technology allows (settles Q3). |
+| D15 | The bridge's icon is the real Matter mark, not something like it; the sensor's looks like the FP400. | Maintainer. He knows that the mark is a trademark of the Connectivity Standards Alliance and takes that risk. The manuals name the owner of the mark and say that the project is not affiliated with it. |
 
 ## 4. The bridge: Aqara Matter
 
@@ -136,7 +137,7 @@ is not.
 ### 5.1 `driver.xml`
 
 - Proxy `contactsingle_motionsensor` on 5001 (type 2, class `CONTACT_SENSOR`),
-  the stock motion icons, Composer category Sensors, no capabilities.
+  its own icon (§5.8), Composer category Sensors, no capabilities.
 - Connection 1: consumer, class `AQARA_MATTER`, "Aqara Matter". The bridge has
   the provider with the same number and class.
 
@@ -289,6 +290,24 @@ server has told its clients (F18):
   ping is unanswered, the sensor is not available or the zone is missing. The
   next good answer decides (D12). A deleted zone is not given up during an
   unanswered ping either.
+
+### 5.8 Icons
+
+Composer shows a driver's icon at 16 px in the project tree and at 32 px in the
+list. Both drivers bring a pair of their own under `www/images/`, drawn by
+`tools/make_icons.py` for exactly these sizes and committed.
+
+| Driver | Icon |
+| --- | --- |
+| Aqara Matter | the Matter mark, drawn from its geometry (D15) |
+| Aqara Presence Sensor | the FP400 as it hangs on a wall: a round white puck turned a little to the side, the notch at the top, the small badge on the front, the darker base behind it |
+
+- The sensor's pair is on the driver and on its proxy, so the device in the tree
+  has it too. In Control4's apps the proxy decides: the stock motion sensor.
+- **A device made before its driver had an icon of its own keeps the stock one**
+  (the Hue project, seen in Composer). An update does not change that; only a
+  device added again gets the new icon.
+- No name or lettering of Aqara is in the picture.
 
 ## 6. Between the bridge and a device
 
