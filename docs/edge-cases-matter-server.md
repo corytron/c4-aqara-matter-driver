@@ -58,8 +58,8 @@ network and never to forward its port.
 | --- | --- | --- | --- |
 | M10 | Values change while the driver is disconnected | `start_listening` returns the values of now. What happened in between is not told. [lab] | Every connect is a full comparison. A difference is a real change and is passed on. Missed enter and leave events are not made up. |
 | M11 | Values change while the server is down | The first answer after the restart already had the new values. They did not come as `attribute_updated`. [lab] [server doc] | As M10. Never rely on `attribute_updated` alone. |
-| M12 | The server restarts while the sensor is off | The node is listed with `available: false` **and its old values**: "occupied" from before is still there. [lab] | A value counts only while the node is available. |
-| M13 | The sensor loses power or its radio link | Nothing, until the server gives up. In the lab that was the report window (1 min 55 s) plus 10 seconds. With the FP400 the window is 5 min 38 s, so up to about **5 min 50 s** after its last report. Then one `node_updated` with `available: false`. [lab]; the window [sensor]; the sum is arithmetic | Until then the driver cannot know. The manual must say so. After that the device is offline at once, since the server has already waited. |
+| M12 | The server restarts while the sensor is off | The node is listed with `available: false` **and its old values**: "occupied" from before is still there. With the sensor on, a killed server does the same for a moment: the values were up to 8 s out of date, and the node became available 20 to 50 ms later. [lab] | A value counts only while the node is available. A short "not available" after a connect is not a failure yet. |
+| M13 | The sensor loses power or its radio link | Nothing, until the server gives up. In the lab that was the report window (1 min 55 s) plus 10 seconds. With the FP400 the window is 5 min 38 s, so up to about 5 min 50 s was expected. **Seen once: 7 min 7 s** after its last report, when it was unplugged. [sensor] Then one `node_updated` with `available: false`. [lab]; the window [sensor]; the expected sum is arithmetic | Until then the driver cannot know. The manual must say so. After that the device is offline after 60 s more (D8 of the [contract](design.md)). |
 | M14 | The driver asks the server to read a value of a dead sensor | An error after 15 seconds, but the node still counts as available. [lab] | Do not use reads to decide that a sensor is offline. |
 | M15 | The sensor restarts | A shutdown event, about 4 seconds of quiet, then a start-up event and new values. The node stayed available. [lab] | Nothing special: the values decide. |
 | M16 | The client reads too slowly | 3,000 changes of one value in 1.3 seconds reached a stalled client as 26 messages. The last value was right. [lab] Old `node_event` messages are dropped. [server doc] | States can be trusted. An event may be missing, so no state may be built from events. |
@@ -77,8 +77,8 @@ network and never to forward its port.
 
 ## 5. What a simulation should cover
 
-Not built now. When the driver's timers exist, a Monte Carlo run over random
-sequences of these cases should show that:
+This list became the simulation *linksim* in [`simulation.md`](simulation.md).
+It should show that:
 
 - a failure never clears a room or zone;
 - after any reconnect the devices show the server's values within a few
@@ -88,5 +88,5 @@ sequences of these cases should show that:
   pair in five minutes;
 - a late or repeated sensor event never fires programming.
 
-The inputs are the times above: 2 seconds for a restart, 5 min 50 s for a dead
+The inputs are the times above: 2 seconds for a restart, up to 7 minutes for a dead
 sensor, 10 seconds and up for a room to clear, and quiet gaps of 200 seconds.

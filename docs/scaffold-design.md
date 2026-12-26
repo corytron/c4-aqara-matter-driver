@@ -53,7 +53,7 @@ Forms, then the Apple TV companion.
 | [c4-hue-driver](https://github.com/corytron/c4-hue-driver) at `99ec9e0` | the deploy flow: the newest release is what the house should run, `tools/ship.sh`, a release's Announcements discussion; no desired-state pull request and no drift issue |
 
 **Left out**, because nothing here needs it: the pyatv prototype, the GPU
-tools, lua-openssl and the crypto modules, the icon tools (until there is an
+tools (planned since, [`simulation.md`](simulation.md)), lua-openssl and the crypto modules, the icon tools (until there is an
 icon), the OpenSSF Scorecard workflow, the end-to-end check (until there is a
 fake Matter server to run it against), the lighting and AV guideline
 checklists, and all research and design text of the siblings.
