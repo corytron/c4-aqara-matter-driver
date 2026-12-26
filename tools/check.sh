@@ -43,7 +43,7 @@
 #                frame, object, embed, form, link or event handler, only relative src
 #                and stylesheet addresses (the Hue project's security review of 2026-11-13,
 #                finding I-7)
-#   gpu          tools/gpu/{framefuzz,link_histories,zone_histories}.sh, a short run each:
+#   gpu          tools/gpu/{framefuzz,link_histories,zone_histories,event_stamps}.sh, a short run each:
 #                damaged input and new histories against the real Lua (docs/simulation.md).
 #                Exists only on a machine with the maintainer's GPU toolkit, so not in CI
 #
@@ -170,6 +170,7 @@ check_gpu() {
 	run tools/gpu/framefuzz.sh 65536 40000 || rc=1
 	run tools/gpu/link_histories.sh check 300 || rc=1
 	run tools/gpu/zone_histories.sh check 200 || rc=1
+	run tools/gpu/event_stamps.sh check 40 || rc=1
 	return "$rc"
 }
 

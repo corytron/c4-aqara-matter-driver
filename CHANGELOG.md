@@ -24,3 +24,8 @@ listed; what a prerelease brought is in the release that follows it.
   Sensor** on the Actions tab of Aqara Matter. While the sensor or the server
   cannot be reached they keep their last state, and the events Offline and
   Online say so. **Empty Delay** keeps a room occupied for longer (#11).
+- The presence sensors also tell how many people there are, the light level and
+  whether anybody moves, as variables, conditions and events, and pass on the
+  sensor's own events: entered, left, approached, moved away, and from or to
+  which side. Events the sensor stored during a gap in the connection and hands
+  over later are left out (#12).

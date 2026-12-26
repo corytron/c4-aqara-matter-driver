@@ -104,9 +104,15 @@ describe("the model", function()
 
 	it("names motion, and sorts positions by distance", function()
 		local function event(cluster, data)
-			return { node_id = 1, endpoint_id = 1, cluster_id = cluster, event_id = 0, timestamp = 5, data = data }
+			return { node_id = 1, endpoint_id = 1, cluster_id = cluster, event_id = 0, timestamp = 5,
+				timestamp_type = 0, data = data }
 		end
 		assert.same({ 1, "Entered", 5 }, { model.motion(event(model.ZONE_CLUSTER, { state = 0 })) })
+		local dated = event(model.ZONE_CLUSTER, { state = 1 })
+		dated.timestamp_type = 1 -- a clock time, not the time since the start
+		assert.same({ 1, "Left" }, { model.motion(dated) })
+		assert.equal(110, model.uptime({ 1, "0/51/2", 110 }))
+		assert.is_nil(model.uptime({ 1, "0/51/1", 3 }))
 		assert.is_nil(model.motion(event(model.ZONE_CLUSTER, { state = 99 })))
 		assert.is_nil(model.motion(event(model.LOCATION_CLUSTER, { state = 0 })))
 		assert.same({ { x = 0, y = 50 }, { x = -100, y = 200, zone = 1 } }, model.positions(event(model.LOCATION_CLUSTER, {

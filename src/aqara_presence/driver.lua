@@ -12,7 +12,13 @@ local log = require("common.log")
 local num = require("common.num")
 
 local PROXY, BRIDGE = 5001, 1 -- the bindings of driver.xml
-local OFFLINE, ONLINE = 13, 14 -- its events; the numbers stay for ever
+-- Its events; the numbers stay for ever. Those of the sensor come by number
+-- from the bridge.
+local PEOPLE, LIGHT, MOVING, STILL, OFFLINE, ONLINE = 3, 4, 5, 6, 13, 14
+local FROM_SENSOR = { true, true, [7] = true, [8] = true, [9] = true, [10] = true, [11] = true, [12] = true }
+
+-- Rows only the room's device has.
+local ROOM_ROWS = { "Activity", "Light Level", "Mounting" }
 
 -- After a restart of Director the binding may not be visible at once
 -- [hardware 2026-10-22, the Hue project]: looked for again after these.
@@ -27,7 +33,8 @@ local WHY = {
 	unbound = "Not connected to the Aqara Matter driver",
 }
 
--- { key, zone, type, model, firmware, open, since, online, why, away, ended, bridge }
+-- { key, zone, type, model, firmware, open, since, online, why, away, ended, bridge,
+--   people, counting, lux, lux_told, activity, moved, waiting, mounting, tilt }
 local st = {}
 local late, fresh = false, true -- fresh: nothing was said since the start
 local look_timer
@@ -52,8 +59,21 @@ local function show()
 	base.prop("Occupied", st.open ~= nil and (st.open and "Yes" or "No") .. " since " .. clock(st.since) or "")
 	local kind = st.zone and (st.zone == 0 and "Room" or "Zone " .. st.zone)
 	base.prop("Kind", kind and st.type and kind .. " (" .. st.type:lower() .. ")" or kind)
+	base.prop("People Count", st.counting == false and "Off in the Aqara app"
+		or (st.people or -1) >= 0 and st.people or "")
+	base.prop("Activity", st.activity)
+	base.prop("Light Level", st.lux and st.lux .. " lux")
+	base.prop("Absence Confirmation", st.waiting and st.waiting .. " s")
+	base.prop("Mounting", st.mounting and string.format("Status %s, tilt %s°", st.mounting, st.tilt or "?"))
 	base.prop("Model", st.model)
 	base.prop("Firmware", st.firmware)
+end
+
+-- SetPropertyAttribs(name, 1) hides a row, 0 shows it.
+local function hide()
+	for _, name in ipairs(ROOM_ROWS) do
+		C4:SetPropertyAttribs(name, st.zone and st.zone > 0 and 1 or 0)
+	end
 end
 
 -- What Control4 is told ------------------------------------------------------
@@ -87,6 +107,47 @@ local function online(is, quiet)
 	if news then
 		C4:FireEventByID(is and ONLINE or OFFLINE)
 	end
+end
+
+-- People, light and activity: the variable first, so that programming on the
+-- event finds the new value. The first value of a new device is no news.
+local function values(p)
+	local people, before = num.int(p.people, -1, 255), st.people
+	if people and people ~= before then
+		st.people = people
+		C4:SetVariable("People Count", tostring(people))
+		if before and before >= 0 and people >= 0 then
+			C4:FireEventByID(PEOPLE)
+		end
+	end
+	st.counting = p.counting ~= "0"
+	local lux = num.int(p.lux, 0)
+	if lux ~= st.lux then
+		st.lux = lux
+		C4:SetVariable("Light Level", tostring(lux or -1))
+	end
+	if lux then
+		local told = st.lux_told
+		if not told or (math.abs(lux - told) >= 10 and math.abs(lux - told) >= told / 10) then
+			st.lux_told = lux
+			if told then
+				C4:FireEventByID(LIGHT)
+			end
+		end
+	end
+	if p.activity ~= st.activity then
+		st.activity = p.activity
+		C4:SetVariable("Moving", p.activity == "Moving" and "1" or "0")
+	end
+	-- "Unknown" in between is no news: compared with the last one that was known.
+	if p.activity == "Moving" or p.activity == "Still" then
+		local was = st.moved
+		st.moved = p.activity
+		if was and was ~= st.moved then
+			C4:FireEventByID(st.moved == "Moving" and MOVING or STILL)
+		end
+	end
+	st.waiting, st.mounting, st.tilt = p.waiting, p.mounting, p.tilt
 end
 
 -- A deliberate end: closed once, no Offline event, since nothing is broken.
@@ -179,8 +240,25 @@ told("AQARA_CONFIGURE", function(p)
 	end
 	save()
 	show()
+	hide()
 	if num.within(p.delay, 0) ~= delay() then
 		hello() -- changed while the bridge was not running
+	end
+end)
+
+-- How long it took since the server's message arrived.
+local function timed(at)
+	at = num.finite(at)
+	if at then
+		send("AQARA_TOLD", { ms = tostring(C4:GetTime() - at) })
+	end
+end
+
+told("AQARA_EVENT", function(p)
+	local id = num.finite(p.event)
+	if FROM_SENSOR[id] and not st.ended and p.key == st.key then
+		C4:FireEventByID(id)
+		timed(p.at)
 	end
 end)
 
@@ -199,9 +277,11 @@ told("AQARA_STATE", function(p)
 	if p.occupied then
 		change = contact(p.occupied == "1")
 	end
-	local at = change and num.finite(p.at)
-	if at then
-		send("AQARA_TOLD", { ms = tostring(C4:GetTime() - at) })
+	if change then
+		timed(p.at)
+	end
+	if p.people then
+		values(p)
 	end
 	st.why, st.away = p.why, num.timestamp(p.since)
 	if p.online then
@@ -233,11 +313,37 @@ dispatch.properties["Empty_Delay_(s)"] = function()
 	end
 end
 
+local COMPARE = {
+	EQUAL = function(a, b) return a == b end,
+	NOT_EQUAL = function(a, b) return a ~= b end,
+	LESS_THAN = function(a, b) return a < b end,
+	LESS_THAN_OR_EQUAL = function(a, b) return a <= b end,
+	GREATER_THAN = function(a, b) return a > b end,
+	GREATER_THAN_OR_EQUAL = function(a, b) return a >= b end,
+}
+
 function TestCondition(name, params)
-	if name ~= "BOOL_ONLINE" then
+	local is, number
+	if name == "BOOL_ONLINE" then
+		is = st.online == true
+	elseif name == "BOOL_MOVING" then
+		if not st.activity then
+			return false -- not known, or a zone: no comparison is true
+		end
+		is = st.activity == "Moving"
+	elseif name == "NUMBER_PEOPLE_COUNT" then
+		number = st.people or -1
+	elseif name == "NUMBER_LIGHT_LEVEL" then
+		number = st.lux or -1
+	else
 		return false
 	end
-	local same = (st.online == true) == (tostring(params.VALUE):lower() == "true")
+	if number then
+		local compare, value = COMPARE[params.LOGIC or "EQUAL"], num.finite(params.VALUE)
+		-- Not known, or not counted: no comparison is true.
+		return compare ~= nil and value ~= nil and number >= 0 and compare(number, value)
+	end
+	local same = is == (tostring(params.VALUE):lower() == "true")
 	return same == (params.LOGIC ~= "NOT_EQUAL")
 end
 
@@ -284,12 +390,16 @@ function OnDriverInit()
 	local kept = C4:PersistGetValue("state")
 	st = type(kept) == "table" and kept or {}
 	C4:AddVariable("Online", st.online and "1" or "0", "BOOL", true, false)
+	C4:AddVariable("People Count", tostring(st.people or -1), "INT", true, false)
+	C4:AddVariable("Light Level", tostring(st.lux or -1), "INT", true, false)
+	C4:AddVariable("Moving", st.activity == "Moving" and "1" or "0", "BOOL", true, false)
 end
 
 function OnDriverLateInit()
 	base.late_init()
 	late, fresh = true, true
 	show()
+	hide()
 	if early and not early[1] then
 		binding(false)
 	else

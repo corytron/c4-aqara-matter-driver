@@ -24,7 +24,7 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 13px; backgro
 
 <h1>Aqara Presence Sensor</h1>
 
-<div class="note"><b>In development.</b> This build reports occupied and empty, and whether the sensor is online. People count, light level, enter and leave events and positions come later. This is a community-written driver, neither Aqara's nor Control4's own.</div>
+<div class="note"><b>In development.</b> Positions come later. This is a community-written driver, neither Aqara's nor Control4's own.</div>
 
 <h2>What the device is</h2>
 <p>One motion sensor of Control4 for one place: the whole room, or one zone drawn in the Aqara app. The <b>Aqara Matter</b> driver makes these devices and tells them what the sensor sees. Do not add them by hand: click <b>Add Sensor</b> on the Actions tab of the Aqara Matter driver. You can rename a device and move it to another room as you like.</p>
@@ -34,13 +34,24 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 13px; backgro
 <tr><th>In Composer</th><th>Meaning</th></tr>
 <tr><td>senses motion</td><td>The room or zone became occupied.</td></tr>
 <tr><td>stops sensing motion</td><td>It became empty.</td></tr>
+<tr><td>Entered, Left (events)</td><td>The first person came in, or the last one went. Left comes at once, long before the place is confirmed empty: the person may turn round, and Entered follows. A second person who comes in fires no Entered; only the count changes.</td></tr>
+<tr><td>People Count Changed (event), People Count (condition and variable)</td><td>How many people the sensor counts here. The variable is -1, and no condition is true, while counting is off in the Aqara app. The count can jump for a moment when people are close together.</td></tr>
+<tr><td>Approached, Moved Away (events)</td><td>Somebody came closer to the sensor, or moved away from it. They can fire several times a minute.</td></tr>
 <tr><td>Offline, Online (events)</td><td>The sensor or the Matter server could not be reached for a while, and came back. While it is away, the sensor keeps its last state: lights do not go out because of a network problem.</td></tr>
 <tr><td>Online (condition and variable)</td><td>Whether the state can be trusted now.</td></tr>
 </table>
-<p>A restart of the controller or of the server fires none of these by itself.</p>
+<p>Only the room's device has these. On a zone's device Composer lists them too, but they never fire there.</p>
+<table>
+<tr><th>In Composer</th><th>Meaning</th></tr>
+<tr><td>Light Level Changed (event), Light Level (condition and variable)</td><td>The light at the sensor in lux. The variable follows every change; the event fires when the level has moved by at least 10 lux and 10 %.</td></tr>
+<tr><td>Started Moving, Became Still (events), Moving (condition and variable)</td><td>Whether anybody in the room moves. This changes often, about once a minute with people in the room.</td></tr>
+<tr><td>Entered From Left, Entered From Right, Left To Left, Left To Right (events)</td><td>With left-right monitoring set in the Aqara app. Entered or Left fires as well, just before.</td></tr>
+</table>
+<p>A restart of the controller or of the server fires none of these by itself. After a gap in the connection the sensor hands over the events it stored. The driver leaves out those that are more than 10 seconds old, so nothing switches because of something that is over.</p>
+<div class="note">Entered and Left tell what just happened, and one that is missed does not come again. For lights that must not stay on or off by mistake, use senses motion and stops sensing motion, or check the People Count condition as well.</div>
 
 <h2>Speed</h2>
-<p>Occupied arrives within a fraction of a second. Empty takes as long as <b>Absence Confirmation</b> in the Aqara app says; set it low for zones that people walk through. <b>Empty Delay (s)</b> on the Properties tab adds a wait of its own, for rooms where lights should stay on longer. It is 0 unless you change it.</p>
+<p>Occupied, Entered, Left and the people count arrive within a fraction of a second. Empty takes as long as <b>Absence Confirmation</b> in the Aqara app says; set it low for zones that people walk through. <b>Empty Delay (s)</b> on the Properties tab adds a wait of its own, for rooms where lights should stay on longer. It is 0 unless you change it.</p>
 
 <h2>Properties</h2>
 <table>
@@ -50,6 +61,11 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 13px; backgro
 <tr><td><b>Online</b></td><td>Yes or No.</td></tr>
 <tr><td><b>Kind</b></td><td>Room, or the zone's number and what the Aqara app says it is, for example <code>Zone 1 (bed)</code>.</td></tr>
 <tr><td><b>Occupied</b></td><td>Yes or No, and since when.</td></tr>
+<tr><td><b>People Count</b></td><td>The number of people, or <code>Off in the Aqara app</code>.</td></tr>
+<tr><td><b>Activity</b></td><td>Room only: Moving, Still or Unknown.</td></tr>
+<tr><td><b>Light Level</b></td><td>Room only, in lux.</td></tr>
+<tr><td><b>Absence Confirmation</b></td><td>The waiting time set in the Aqara app before the place counts as empty.</td></tr>
+<tr><td><b>Mounting</b></td><td>Room only: how the sensor says it is mounted, and its tilt.</td></tr>
 <tr><td><b>Empty Delay (s)</b></td><td>Seconds to wait before the device reports empty, 0 to 3600. Somebody coming back ends the wait.</td></tr>
 <tr><td><b>Model</b>, <b>Firmware</b></td><td>The sensor's.</td></tr>
 <tr><td><b>Debug Mode</b></td><td><code>Off</code> (the default) or <code>On</code>, which writes debug lines to Composer's Lua output.</td></tr>

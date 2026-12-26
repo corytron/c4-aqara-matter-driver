@@ -19,7 +19,7 @@ local SAYS = { OPENED = "opened", CLOSED = "closed", STATE_OPENED = "state", STA
 local function run(h)
 	local clock, did, wrong = lab.clock(), {}, {}
 	local world = { zone = { true, true, true }, occ = { h.occ[1] == 1, h.occ[2] == 1, h.occ[3] == 1 } }
-	local slots, stored, bridge = {}, nil, nil
+	local slots, stored, bridge = {}, {}, nil
 	local at -- the place in h.log
 	local live, look = true
 
@@ -87,9 +87,9 @@ local function run(h)
 
 	local function start()
 		bridge = registry.new({
-			timer = clock.timer, clock = os.time, log = quiet,
-			load = function() return stored and lab.decode(stored) end,
-			save = function(list) stored = lab.encode(list) end,
+			timer = clock.timer, clock = os.time, now = function() return clock.now end, log = quiet,
+			load = function(name) return stored[name] and lab.decode(stored[name]) end,
+			save = function(name, value) stored[name] = lab.encode(value) end,
 			bound = function()
 				local all = {}
 				for slot in pairs(slots) do

@@ -5,12 +5,15 @@
 --
 --   local r = registry.new({
 --     timer =, log =,                   as aqara/bridge.lua takes them
---     clock = f() -> seconds,
+--     clock = f() -> seconds, now = f() -> milliseconds,
 --     send = f(device_id, command, params),
---     load = f() -> list or nil, save = f(list),
+--     load = f(name) -> value or nil, save = f(name, value),
 --     bound = f() -> { [device_id] = true },   the devices bound to the bridge
 --   })
---   r:look(model, serial)      the server's picture of one sensor, or of all
+--   r:listed(model)            connected: the server's list of all sensors
+--   r:look(model, serial)      its picture of one sensor, or of all
+--   r:event(model, data)       a sensor's event
+--   r:uptime(serial, seconds)  the sensor's running time, or nil: just told by the server
 --   r:lost()  r:doubt()  r:sure()   the connection, as aqara/client.lua tells it
 --   r:hello(params)  r:goodbye(id)  r:told(params)   what devices say
 --   r:add(id, serial, zone)    a device was made for a place
@@ -23,6 +26,7 @@
 
 local num = require("common.num")
 local presence = require("aqara.presence")
+local stamps = require("aqara.stamps")
 
 local registry = {}
 registry.__index = registry
@@ -33,15 +37,39 @@ registry.LONGEST_DELAY = 3600
 -- What the zone types of the Aqara app are called, as far as seen.
 registry.TYPES = { [54] = "Bed" }
 
+-- The sensor's events by their numbers in Programming (section 5.4). With
+-- left-right monitoring the room reports only the side: the plain event goes
+-- out too, so programming goes on working when the setting changes (F15).
+registry.EVENTS = {
+	["Entered"] = { 1 }, ["Left"] = { 2 }, ["Approached"] = { 7 }, ["Moved Away"] = { 8 },
+	["Entered From Left"] = { 1, 9 }, ["Entered From Right"] = { 1, 10 },
+	["Left To Left"] = { 2, 11 }, ["Left To Right"] = { 2, 12 },
+}
+
 function registry.new(o)
-	local r = setmetatable({ o = o, devices = {}, took = { count = 0, longest = 0 } }, registry)
-	for _, d in ipairs(o.load() or {}) do
+	local r = setmetatable({ o = o, devices = {}, clocks = {}, took = { count = 0, longest = 0, old = 0 } }, registry)
+	local clocks = o.load("clocks")
+	for serial, c in pairs(type(clocks) == "table" and clocks or {}) do
+		r:_clock(serial, type(c) == "table" and { base = num.finite(c.base), starts = num.finite(c.starts) })
+	end
+	for _, d in ipairs(o.load("devices") or {}) do
 		local id = type(d) == "table" and num.within(d.id, 1)
 		if id and type(d.serial) == "string" and num.within(d.zone, 0) then
 			r:_follow(id, d)
 		end
 	end
 	return r
+end
+
+-- One sensor's clock: which of its events are live (aqara/stamps.lua).
+function registry:_clock(serial, stored)
+	local c = self.clocks[serial]
+	if not c then
+		c = { stored = stored or {} }
+		c.saved, c.stamps = c.stored.base, stamps.new(c.stored)
+		self.clocks[serial] = c
+	end
+	return c
 end
 
 local function key(d)
@@ -62,9 +90,18 @@ function registry:_follow(id, d)
 		end,
 		stored = d.stored,
 		empty_delay = function() return (d.delay or 0) * 1000 end,
-		contact = function(occupied) self:_tell(d, { occupied = occupied and "1" or "0" }) end,
-		online = function() self:_tell(d, {}) end,
-		ended = function() self:_tell(d, {}) end,
+		contact = function(occupied)
+			self.dirty = true
+			self:_tell(d, { occupied = occupied and "1" or "0" })
+		end,
+		online = function()
+			self.dirty = true
+			self:_tell(d, {})
+		end,
+		ended = function()
+			self.dirty = true
+			self:_tell(d, {})
+		end,
 	})
 	d.rules:start()
 	return d
@@ -79,7 +116,7 @@ function registry:_save()
 		}
 	end
 	table.sort(out, function(a, b) return a.id < b.id end)
-	self.o.save(out)
+	self.o.save("devices", out)
 end
 
 -- The whole state. "occupied" is left out while the server's word is not
@@ -93,10 +130,41 @@ function registry:_tell(d, params)
 	elseif d.stored.online then
 		params.online = "1"
 	end
+	for name, value in pairs(d.values or {}) do
+		params[name] = value
+	end
+	d.said = d.values
 	d.owed = nil
 	params.at = self.at and tostring(self.at) or nil
 	self.o.send(d.id, "AQARA_STATE", params)
-	self.dirty = true
+end
+
+-- What the server says besides occupied, as text. People -1: not counted.
+local function values(s, place, zone)
+	local counting = s.room and s.room.counting
+	local v = {
+		people = tostring(counting and place.people or -1), counting = counting and "1" or "0",
+		waiting = place.waiting and tostring(place.waiting) or nil,
+	}
+	if zone == registry.ROOM then
+		v.lux, v.activity = place.lux and tostring(place.lux) or nil, place.activity
+		v.mounting, v.tilt = place.mounting and tostring(place.mounting), place.tilt and tostring(place.tilt)
+	end
+	return v
+end
+
+local function same(a, b)
+	for k, v in pairs(a) do
+		if b[k] ~= v then
+			return false
+		end
+	end
+	for k in pairs(b) do
+		if a[k] == nil then
+			return false
+		end
+	end
+	return true
 end
 
 function registry:_configure(d)
@@ -114,14 +182,75 @@ function registry:_away(d, why)
 	end
 end
 
+function registry:listed(model)
+	for _, serial in ipairs(model:sensors()) do
+		local s = model:sensor(serial)
+		local c = self:_clock(serial)
+		c.stamps:listed(self.o.now(), s.available, s.starts)
+		c.available = s.available
+	end
+	self:look(model)
+end
+
+function registry:_reachable(s)
+	local c = self:_clock(s.serial)
+	if c.stored.starts ~= s.starts then
+		c.stamps:listed(self.o.now(), s.available, s.starts)
+	end
+	if s.available and c.available == false then
+		c.stamps:available(self.o.now(), true)
+	end
+	c.available = s.available
+end
+
+function registry:uptime(serial, seconds)
+	if seconds then
+		self:_clock(serial).stamps:started(self.o.now(), seconds)
+	end
+end
+
+function registry:event(model, data)
+	local endpoint, name, stamp = model.motion(data)
+	local serial = endpoint and model:serial(data.node_id)
+	local s = serial and model:sensor(serial)
+	if not s then
+		return
+	end
+	local c = self:_clock(serial)
+	if stamp and not c.stamps:live(self.o.now(), stamp) then
+		self.took.old = self.took.old + 1
+		self.o.log.info("%s: an old event, left out", name)
+	else
+		local zone = s.room and s.room.endpoint == endpoint and registry.ROOM or s.endpoints[endpoint]
+		for _, d in pairs(self.devices) do
+			if d.serial == serial and d.zone == zone and not d.stored.ended then
+				for _, id in ipairs(registry.EVENTS[name]) do
+					self.o.send(d.id, "AQARA_EVENT",
+						{ key = key(d), event = tostring(id), at = self.at and tostring(self.at) or nil })
+				end
+			end
+		end
+	end
+	-- The base moves by milliseconds with every event: not worth storing.
+	if not c.saved or not c.stored.base or math.abs(c.stored.base - c.saved) > 2000 then
+		c.saved, self.dirty = c.stored.base, true
+		self:_flush()
+	end
+end
+
 function registry:look(model, serial)
 	local seen = {}
+	for _, one in ipairs(serial and { serial } or model:sensors()) do
+		seen[one] = model:sensor(one) or false
+		if seen[one] then
+			self:_reachable(seen[one]) -- also for a sensor without a device yet
+		end
+	end
 	for _, d in pairs(self.devices) do
 		if (not serial or d.serial == serial) and not d.stored.ended then
 			local s = seen[d.serial]
 			if s == nil then
-				s = model:sensor(d.serial) or false
-				seen[d.serial] = s
+				s = false
 			end
 			local place = s and (d.zone == registry.ROOM and s.room or s.zones[d.zone]) or nil
 			local here = s and s.available
@@ -141,8 +270,12 @@ function registry:look(model, serial)
 				d.configured = true
 				self:_configure(d)
 			end
+			if here and place then
+				d.values = values(s, place, d.zone)
+			end
 			d.rules:view({ available = here or false, present = place ~= nil, occupied = place and place.occupied })
-			if d.owed and (here or d.stored.online == false) then
+			local news = d.values and not same(d.values, d.said or {})
+			if news or (d.owed and (here or d.stored.online == false)) then
 				self:_tell(d, {})
 			end
 		elseif d.stored.ended and not d.configured then
@@ -158,6 +291,11 @@ function registry:_flush()
 	if self.dirty then
 		self.dirty = false
 		self:_save()
+		local clocks = {}
+		for serial, c in pairs(self.clocks) do
+			clocks[serial] = { base = c.stored.base, starts = c.stored.starts }
+		end
+		self.o.save("clocks", clocks)
 	end
 end
 

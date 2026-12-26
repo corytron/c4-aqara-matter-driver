@@ -187,7 +187,7 @@ The proxy brings "senses motion" (occupied) and "stops sensing motion"
 | 1 | Entered | both | the first person came in (F12) |
 | 2 | Left | both | the last person went; the room is not confirmed empty yet (F13) |
 | 3 | People Count Changed | both | |
-| 4 | Light Level Changed | room | moved by at least 5 lux and 10 % since the last time |
+| 4 | Light Level Changed | room | moved by at least 10 lux and 10 % since the last time. In the dark the sensor jumps to and fro by one step of 7 lux, every few seconds [sensor] |
 | 5 | Started Moving | room | |
 | 6 | Became Still | room | |
 | 7 | Approached | both | |
@@ -227,9 +227,18 @@ People Tracked. Composer can compare the other variables as they are.
   (Z6): it is offered in Attention, and Re-link Device connects it.
 - **Sensor events** are passed on when they arrive live. An event more than
   10 s late, judged by the sensor's own time stamps, is logged and fires
-  nothing (M17). The first event after a start has nothing to be compared with;
-  how that is handled is settled in stage 4 (simulation G4). Missed events are
-  not made up.
+  nothing (M17). A stamp counts from the sensor's start, so the bridge keeps the
+  moment of that start: taken from each live event, set anew from the sensor's
+  running time after it has restarted, and stored with its restart count.
+  While the moment is not known, events in the first 60 s after the sensor came
+  back fire nothing. Two late ones that agree within 1 s, more than 3 s apart,
+  are live: the controller's clock was set. `aqara/stamps.lua`, simulation G4.
+  Missed events are not made up.
+- **People, light and activity:** the variable changes first, then the event
+  fires. The first value a new device hears fires nothing. While counting is off
+  or a value is missing, its variable is -1 (Moving: 0) and no comparison of it
+  is true. "Unknown" between two activities is no news. A zone's device has the
+  room's variables and events too, since both are one driver; they stay unused.
 - **Test Programming** (action): sends the opposite of the current state and
   puts the real one back after 30 s.
 
@@ -289,8 +298,8 @@ Through `C4:SendToDevice` with text values. Every message carries `key`.
 | --- | --- | --- |
 | `AQARA_HELLO` | device → bridge | device id, Empty Delay, key if known. At each start, when bound, and when Empty Delay is changed |
 | `AQARA_CONFIGURE` | bridge → device | zone number and type, model, firmware, the Empty Delay the bridge knows |
-| `AQARA_STATE` | bridge → device | the whole state: occupied, online; offline since when and why (server, sensor, or not on the server); or the deliberate end and why. Later people, lux, activity, absence time, mounting |
-| `AQARA_EVENT` | bridge → device | one of the sensor's events |
+| `AQARA_STATE` | bridge → device | the whole state: occupied, online; offline since when and why (server, sensor, or not on the server); or the deliberate end and why; people, lux, activity, absence time, mounting |
+| `AQARA_EVENT` | bridge → device | the number of one of the sensor's events (§5.4) |
 | `AQARA_TRACK` | device → bridge | once, for a time, always, or stop |
 | `AQARA_POSITIONS` | bridge → device | a reading |
 | `AQARA_FORGOTTEN` | bridge → device | the device has no room or zone |
@@ -322,6 +331,7 @@ A device ignores a message with another key.
 | `src/aqara_matter/aqara/client.lua` | the connection of §4.3: timers, reconnecting, requests and answers |
 | `src/aqara_matter/aqara/model.lua` | from the server's nodes to sensors, zones and values. Pure |
 | `src/aqara_matter/aqara/presence.lua` | one device's rules of §5.5 and §5.7: last state, Online, Offline, Empty Delay, giving a zone up. No Control4 calls |
+| `src/aqara_matter/aqara/stamps.lua` | whether a sensor's event is live or an old one (§5.5). No Control4 calls |
 | `src/aqara_matter/aqara/registry.lua` | which device follows which key, stored; what each is told. No Control4 calls |
 | `src/aqara_matter/aqara/adding.lua` | Add Sensor and Add One Zone: the lists, the devices one after the other |
 | `src/aqara_matter/aqara/bridge.lua` | Status, Sensors, Attention, diagnostics; tells the registry what the server says |
@@ -341,9 +351,9 @@ Each is one issue and one pull request, tested before the next starts.
 | 1 | frames, client, model | the recorded histories, framefuzz (G2), unit tests, and a run against the server with a virtual sensor |
 | 2 | the bridge connects and lists sensors and zones | the controller reaches the real server (C27), survives its restart and an unplugged cable; how long the FP400 takes to be available again is measured |
 | 3 | the presence device, adding, occupied and Online | the recorded histories, zonesim (G3) for adding and first values; walking in and out; the driver's own delay (§5.7); restart of the controller without a false event |
-| 4 | people count, light, activity, events | late events in linksim (G4); the Aqara app and Composer side by side |
+| 4 | people count, light, activity, events | late events in stampsim (G4); the Aqara app and Composer side by side |
 | 5 | positions (§5.6) | a day of tracking without a gap or a slower sensor (P6); the Aqara app opened in between |
-| 6 | re-link, forget, deleted zones, Attention, diagnostics | zonesim (G3) in full; the checks of [`edge-cases-fp400.md`](edge-cases-fp400.md) §8 |
+| 6 | re-link, forget, deleted zones, Attention, diagnostics, Test Programming | zonesim (G3) in full; the checks of [`edge-cases-fp400.md`](edge-cases-fp400.md) §8 |
 | 7 | the manual in Composer, then the first beta | installed in the house |
 
 G1 to G4 are described in [`simulation.md`](simulation.md). At most two rounds

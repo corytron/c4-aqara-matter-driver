@@ -15,6 +15,11 @@ issues and in [`CHANGELOG.md`](../CHANGELOG.md).
   real controller, with people walking about for eleven minutes, every one of
   32 changes of the sensor reached Control4 once. From the server's message to
   Control4's event the driver took at most 11 ms.
+- **Built:** people count, light, activity and the sensor's own events
+  ([#12](https://github.com/corytron/c4-aqara-matter-driver/issues/12)). On a
+  real controller 11 of 11 changes and events arrived within 6 ms in the first
+  two minutes. Composer offers all 14 events and the conditions, and its values
+  match the sensor's recording to the second.
 - **Seen on hardware:** an FP400 (firmware 1.2.0.6) paired over Thread with
   matterjs-server 1.6.2, without an Aqara hub. The server reports the room, a
   zone drawn in the Aqara app, the light level, the number of people, activity,
@@ -26,5 +31,5 @@ issues and in [`CHANGELOG.md`](../CHANGELOG.md).
 ## Next
 
 The driver, in the stages of the approved contract
-([`design.md`](design.md) §8). Next: people count, light, activity and events
-([#12](https://github.com/corytron/c4-aqara-matter-driver/issues/12)).
+([`design.md`](design.md) §8). Next: positions
+([#13](https://github.com/corytron/c4-aqara-matter-driver/issues/13)).

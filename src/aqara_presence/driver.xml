@@ -55,6 +55,36 @@
 				<readonly>true</readonly>
 			</property>
 			<property>
+				<name>People Count</name>
+				<default></default>
+				<type>STRING</type>
+				<readonly>true</readonly>
+			</property>
+			<property>
+				<name>Activity</name>
+				<default></default>
+				<type>STRING</type>
+				<readonly>true</readonly>
+			</property>
+			<property>
+				<name>Light Level</name>
+				<default></default>
+				<type>STRING</type>
+				<readonly>true</readonly>
+			</property>
+			<property>
+				<name>Absence Confirmation</name>
+				<default></default>
+				<type>STRING</type>
+				<readonly>true</readonly>
+			</property>
+			<property>
+				<name>Mounting</name>
+				<default></default>
+				<type>STRING</type>
+				<readonly>true</readonly>
+			</property>
+			<property>
 				<name>Empty Delay (s)</name>
 				<default>0</default>
 				<type>RANGED_INTEGER</type>
@@ -105,8 +135,68 @@
 		</state>
 	</states>
 	<!-- The numbers stay for ever (docs/design.md section 5.4): programming
-	     refers to them. 1 to 12 and 15 come with the later stages. -->
+	     refers to them. 15 comes with the positions. -->
 	<events>
+		<event>
+			<id>1</id>
+			<name>Entered</name>
+			<description>When somebody enters NAME and nobody was there</description>
+		</event>
+		<event>
+			<id>2</id>
+			<name>Left</name>
+			<description>When the last person leaves NAME, before it is confirmed empty</description>
+		</event>
+		<event>
+			<id>3</id>
+			<name>People Count Changed</name>
+			<description>When the people count of NAME changes</description>
+		</event>
+		<event>
+			<id>4</id>
+			<name>Light Level Changed</name>
+			<description>When the light level at NAME changes (room only)</description>
+		</event>
+		<event>
+			<id>5</id>
+			<name>Started Moving</name>
+			<description>When somebody starts moving at NAME (room only)</description>
+		</event>
+		<event>
+			<id>6</id>
+			<name>Became Still</name>
+			<description>When nobody moves at NAME any more (room only)</description>
+		</event>
+		<event>
+			<id>7</id>
+			<name>Approached</name>
+			<description>When somebody comes closer to the sensor in NAME</description>
+		</event>
+		<event>
+			<id>8</id>
+			<name>Moved Away</name>
+			<description>When somebody moves away from the sensor in NAME</description>
+		</event>
+		<event>
+			<id>9</id>
+			<name>Entered From Left</name>
+			<description>When somebody enters NAME from the left (room only)</description>
+		</event>
+		<event>
+			<id>10</id>
+			<name>Entered From Right</name>
+			<description>When somebody enters NAME from the right (room only)</description>
+		</event>
+		<event>
+			<id>11</id>
+			<name>Left To Left</name>
+			<description>When the last person leaves NAME to the left (room only)</description>
+		</event>
+		<event>
+			<id>12</id>
+			<name>Left To Right</name>
+			<description>When the last person leaves NAME to the right (room only)</description>
+		</event>
 		<event>
 			<id>13</id>
 			<name>Offline</name>
@@ -128,6 +218,33 @@
 			<description>NAME Online is STRING</description>
 			<true_text>True</true_text>
 			<false_text>False</false_text>
+		</conditional>
+		<conditional>
+			<id>1</id>
+			<name>BOOL_MOVING</name>
+			<type>BOOL</type>
+			<condition_statement>Moving</condition_statement>
+			<description>NAME Moving is STRING</description>
+			<true_text>True</true_text>
+			<false_text>False</false_text>
+		</conditional>
+		<conditional>
+			<id>2</id>
+			<name>NUMBER_PEOPLE_COUNT</name>
+			<type>NUMBER</type>
+			<condition_statement>People Count</condition_statement>
+			<description>NAME People Count LOGIC INTEGER</description>
+			<minimum>0</minimum>
+			<maximum>255</maximum>
+		</conditional>
+		<conditional>
+			<id>3</id>
+			<name>NUMBER_LIGHT_LEVEL</name>
+			<type>NUMBER</type>
+			<condition_statement>Light Level (lux)</condition_statement>
+			<description>NAME Light Level LOGIC INTEGER lux</description>
+			<minimum>0</minimum>
+			<maximum>100000</maximum>
 		</conditional>
 	</conditionals>
 	<connections>
