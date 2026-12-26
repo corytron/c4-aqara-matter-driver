@@ -123,17 +123,16 @@
 	<proxies>
 		<proxy proxybindingid="5001" name="Aqara Presence Sensor" image_source="c4z" small_image="images/devices_sm/aqara_fp400_16.png" large_image="images/devices_lg/aqara_fp400_32.png">contactsingle_motionsensor</proxy>
 	</proxies>
-	<!-- 1 is occupied, 2 is empty (docs/design.md section 5.8). -->
 	<states>
 		<state>
 			<id>1</id>
-			<small image_source="c4z">images/devices_sm/aqara_fp400_occupied_16.png</small>
-			<large image_source="c4z">images/devices_lg/aqara_fp400_occupied_32.png</large>
+			<small>devices_sm\contactsingle_motionsensor_open.gif</small>
+			<large>devices_lg\contactsingle_motionsensor_open.gif</large>
 		</state>
 		<state>
 			<id>2</id>
-			<small image_source="c4z">images/devices_sm/aqara_fp400_16.png</small>
-			<large image_source="c4z">images/devices_lg/aqara_fp400_32.png</large>
+			<small>devices_sm\contactsingle_motionsensor_close.gif</small>
+			<large>devices_lg\contactsingle_motionsensor_close.gif</large>
 		</state>
 	</states>
 	<!-- The numbers stay for ever (docs/design.md section 5.4): programming
