@@ -23,9 +23,8 @@ FP400 ── Thread ── border router ── Matter server ── WebSocket �
 
 ## 2. To decide in the review
 
-| # | Question | Proposed | The other way |
-| --- | --- | --- | --- |
-| Q3 | A waiting time of our own before "empty" | **Yes, a setting per device, 0 by default.** The time in the Aqara app is not a promise: with 10 seconds set, a room cleared within 0 to 8 seconds of the last position (F7). | None: the app's time only, up to 5 minutes. |
+Nothing is open. Q1 to Q3 are decided as D12 to D14. What remains is the
+maintainer's approval of this page.
 
 ## 3. Decided
 
@@ -44,6 +43,7 @@ FP400 ── Thread ── border router ── Matter server ── WebSocket �
 | D11 | Tests are GPU first: rules are simulated before their code is written, as far as a GPU can test them. | Maintainer. What is worth it and what is not: [`simulation.md`](simulation.md). |
 | D12 | When the sensor or the server cannot be reached, a device **keeps its last state**, turns Online off and fires Offline. It never reports "empty" because of a failure. | Maintainer (was Q1). Lights may stay on in an empty room until the sensor is back; the other way they go off over someone's head ([simulated](simulation.md)). |
 | D13 | Programming by where people are uses the zones first. Positions are available to Control4 programming as well: commands, variables and an event on the room's device (§5.6). | Maintainer (was Q2). The sensor has mains power, so asking often costs no battery. |
+| D14 | **Speed first.** The driver adds no delay to anything the sensor reports while it is connected: no smoothing, no holding back, no polling. "Occupied" is never delayed by any setting. The only waiting time is Empty Delay, for "empty" alone, and it is 0 until the owner sets it (§5.7). | Maintainer: automations as close to real time as the technology allows (settles Q3). |
 
 ## 4. The bridge: Aqara Matter
 
@@ -95,7 +95,7 @@ reconnecting and monitoring switched off (C20, C21).
 | --- | --- |
 | Pings from the server | answered at once |
 | Nothing received at all | after 40 s a ping of our own, 15 s later the connection is given up (M3) |
-| Delay before the next try | 1 s, doubling to 15 s; back to 1 s after a complete answer to `start_listening` |
+| Delay before the next try | 0.1 s, doubling to 15 s; back to 0.1 s after a complete answer to `start_listening` |
 | Largest message | 8 MB; above that the connection is dropped and Status says so |
 | Status shows an outage | after 60 s |
 | Devices go offline | after 300 s without a complete answer to `start_listening`; being connected is not enough (D8) |
@@ -143,6 +143,7 @@ address", "Matter server too old: schema 9, needs 11".
 | Light Level | yes | – | "123 lux" |
 | Absence Confirmation | yes | yes | The app's waiting time, "10 s" |
 | Mounting | yes | – | Status and tilt |
+| Empty Delay (s) | yes | yes | 0 (default) to 3600, §5.7 |
 | Track Positions | yes | – | Off (default), On: all the time (§5.6) |
 | Positions | yes | – | "2 people: 332, 97; 221, 280", or "Not tracking" |
 | Model, Firmware | yes | yes | |
@@ -188,7 +189,7 @@ The proxy brings "senses motion" (occupied) and "stops sensing motion"
 | 12 | Left To Right | room | |
 | 13 | Offline | both | |
 | 14 | Online | both | |
-| 15 | Positions Updated | room | a new reading, at most once a second (§5.6) |
+| 15 | Positions Updated | room | a new reading, about three a second while people move (§5.6) |
 
 Conditionals: Online, Moving, People Count, Light Level, Tracking Positions and
 People Tracked. Composer can compare the other variables as they are.
@@ -239,15 +240,35 @@ X and Y in centimetres, seen from the sensor (P4 of
   tracking comes back by itself when the Aqara app has ended it (P2). Each
   request also brings a reading, even when nobody moves. The setting is kept
   over restarts.
-- All variables of a reading are set before Positions Updated fires. The event
-  comes at most once a second, always with the newest reading, so that programming
-  on it does not load Director.
+- All variables of a reading are set before Positions Updated fires. Every
+  reading is passed on at once. If Director falls behind, only the newest one
+  counts. What this costs the controller is measured in stage 5.
 - "Someone is between X 100 and 200 and Y 50 and 150" is four comparisons on
   the variables of a person. A Control4 condition holds one value only, so there
   is no single condition for an area. For areas, zones are the better tool.
 - **Person 1 is a place in the list, not a person** (P7). Reflections can add
   people who are not there. Nothing is filtered in the first version.
 - Positions never change the contact, the people count or a zone.
+
+### 5.7 Speed
+
+Measured from the moment a position crosses the edge of a zone until the
+server has told its clients (F18):
+
+| | Fastest signal | Time | The contact |
+| --- | --- | --- | --- |
+| Somebody arrives | contact opens, Entered | 0.1 s | the same |
+| Somebody leaves | Left, People Count | 0.1 s | closes after the sensor's own waiting time: 7 to 12 s with 10 s set |
+
+- The driver's own share, from the message to Director's event, should stay
+  under 50 ms on the controller. It is measured in stage 3 and shown by Log
+  Diagnostics.
+- The manual tells the owner which signal is the fastest, and which settings of
+  the Aqara app cost time (F18).
+- **Empty Delay** is for rooms where lights should stay on longer. It holds back
+  only the contact's change to empty. Entered, Left, the people count, positions
+  and "occupied" are not touched. Somebody coming back cancels it. A sensor that
+  goes offline meanwhile leaves the last state (D12).
 
 ## 6. Between the bridge and a device
 
@@ -292,7 +313,7 @@ Each is one issue and one pull request, tested before the next starts.
 | 0 | linksim (G1) as a proper tool, with recorded histories | each deliberate mistake is caught |
 | 1 | frames, client, model | the recorded histories, framefuzz (G2), unit tests, and a run against the server with a virtual sensor |
 | 2 | the bridge connects and lists sensors and zones | the controller reaches the real server (C27), survives its restart and an unplugged cable; how long the FP400 takes to be available again is measured |
-| 3 | the presence device, adding, occupied and Online | the recorded histories, zonesim (G3) for adding and first values; walking in and out; restart of the controller without a false event |
+| 3 | the presence device, adding, occupied and Online | the recorded histories, zonesim (G3) for adding and first values; walking in and out; the driver's own delay (§5.7); restart of the controller without a false event |
 | 4 | people count, light, activity, events | late events in linksim (G4); the Aqara app and Composer side by side |
 | 5 | positions (§5.6) | a day of tracking without a gap or a slower sensor (P6); the Aqara app opened in between |
 | 6 | re-link, forget, deleted zones, Attention, diagnostics | zonesim (G3) in full; the checks of [`edge-cases-fp400.md`](edge-cases-fp400.md) §8 |

@@ -73,6 +73,7 @@ The manual gives the rule, and it is not what the words suggest:
 | F15 | Left and right | With left-right monitoring on, the room reports four other events instead. Zones never do. [manual] | Fire Enter or Leave as well as the one with the side, so programming does not break when the setting changes. |
 | F16 | Approach and depart | Reported for the room and for the zone, several in a minute. [sensor] | Offer them as events. |
 | F17 | An event is lost | Events can be dropped on the way ([M16](edge-cases-matter-server.md)). | Never build a state from events. |
+| F18 | How fast is it? | Arriving in a zone was reported 0.08 to 0.14 s after the position crossed its edge, the people count of the zone left behind dropped after 0.1 s (a handful of cases). "Empty" followed after 7 to 12 s with a waiting time of 10 s. The first sight of a person in an empty room took 0.1 s, and 1.0 s after the app's AI recognition was switched on (one case each). [sensor] The manual names 2 to 3 seconds for AI recognition. | For speed: AI recognition off unless pets or a robot vacuum need it, and a waiting time of 0 or 1 s for zones people walk through. Zones for sleeping or sitting need more, or they may clear under a still person. [assumed] |
 
 ## 5. Zones
 
