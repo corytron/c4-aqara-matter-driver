@@ -1,7 +1,7 @@
 # Changelog
 
 Every release of the Aqara Matter driver for Control4
-(`aqara_matter.c4z`), newest first, with what changed since the release
+(`aqara_matter.c4z` and `aqara_presence.c4z`), newest first, with what changed since the release
 before it, written for the people who install and use it. A version X.Y is
 the GitHub release tagged `vX.Y` and has its own name, which every build of
 it keeps; the release notes say what the name means. A version can be
@@ -18,5 +18,9 @@ listed; what a prerelease brought is in the release that follows it.
 - **Aqara Matter** (`aqara_matter.c4z`), the first driver of the project,
   connects to a Matter server on the home network and shows how many Aqara
   presence sensors and zones it finds, what needs attention, and why it is
-  not connected when it is not. It does not add motion sensors to Control4
-  yet (#1, #10).
+  not connected when it is not (#1, #10).
+- **Aqara Presence Sensor** (`aqara_presence.c4z`): a Control4 motion sensor
+  for the room and one for each zone drawn in the Aqara app, made by **Add
+  Sensor** on the Actions tab of Aqara Matter. While the sensor or the server
+  cannot be reached they keep their last state, and the events Offline and
+  Online say so. **Empty Delay** keeps a room occupied for longer (#11).

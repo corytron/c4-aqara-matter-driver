@@ -66,6 +66,8 @@ Q1 to Q3 of the draft became D12 to D14.
 - **Add Sensor:** pick a sensor and a Control4 room. Adds the room's device
   and one for each zone, in that room. What exists already is left alone, so
   the same action adds zones drawn later.
+  The devices are called "Presence", "Zone 2 Presence", or "Bed Presence" for
+  a zone the app calls a bed.
 - **Add One Zone:** pick a zone and a room, for a sensor that sees two rooms.
 - **Re-link Device:** pick a device and the sensor or zone it should follow.
 - **Forget Device:** the driver lets go of it. The owner deletes it in
@@ -156,7 +158,7 @@ is not.
 | Model, Firmware | yes | yes | |
 | Last Action, Debug Mode | yes | yes | |
 
-Rows that do not apply are hidden.
+Rows that do not apply are hidden. A row comes with the stage that fills it.
 
 ### 5.3 Variables
 
@@ -219,8 +221,7 @@ People Tracked. Composer can compare the other variables as they are.
   out as a change. Online is stored like the last state, so a restart of the
   controller fires neither Online nor Offline by itself.
 - **Deliberate end** (zone deleted for more than 60 s, counted only while the
-  server and the sensor can be reached; sensor removed from the
-  server, device forgotten or unbound): `CLOSED` once if it was open, Online
+  server and the sensor can be reached; device forgotten or unbound): `CLOSED` once if it was open, Online
   off, Status says why (C12, Z5). A zone that comes back within the 60 s goes
   on as if nothing had happened. Later, a zone with that number is a new zone
   (Z6): it is offered in Attention, and Re-link Device connects it.
@@ -268,8 +269,8 @@ server has told its clients (F18):
 | Somebody leaves | Left, People Count | 0.1 s | closes after the sensor's own waiting time: 7 to 12 s with 10 s set |
 
 - The driver's own share, from the message to Director's event, should stay
-  under 50 ms on the controller. It is measured in stage 3 and shown by Log
-  Diagnostics.
+  under 50 ms on the controller. Log Diagnostics shows it. Measured in stage 3:
+  6 ms for the last and 11 ms for the longest of 32 changes.
 - The manual tells the owner which signal is the fastest, and which settings of
   the Aqara app cost time (F18).
 - **Empty Delay** is for rooms where lights should stay on longer. It holds back
@@ -286,30 +287,44 @@ Through `C4:SendToDevice` with text values. Every message carries `key`.
 
 | Message | Direction | Content |
 | --- | --- | --- |
-| `AQARA_HELLO` | device → bridge | device id, name, key if known |
-| `AQARA_CONFIGURE` | bridge → device | kind, zone number and type, model, firmware |
-| `AQARA_STATE` | bridge → device | reason, online, and any of occupied, people, lux, activity, absence time, mounting; or the deliberate end and why |
+| `AQARA_HELLO` | device → bridge | device id, Empty Delay, key if known. At each start, when bound, and when Empty Delay is changed |
+| `AQARA_CONFIGURE` | bridge → device | zone number and type, model, firmware, the Empty Delay the bridge knows |
+| `AQARA_STATE` | bridge → device | the whole state: occupied, online; offline since when and why (server, sensor, or not on the server); or the deliberate end and why. Later people, lux, activity, absence time, mounting |
 | `AQARA_EVENT` | bridge → device | one of the sensor's events |
 | `AQARA_TRACK` | device → bridge | once, for a time, always, or stop |
 | `AQARA_POSITIONS` | bridge → device | a reading |
-| `AQARA_LINK` | bridge → device | server online or offline, since when, why |
-| `AQARA_FORGOTTEN` | bridge → device | |
+| `AQARA_FORGOTTEN` | bridge → device | the device has no room or zone |
 | `AQARA_GOODBYE` | device → bridge | removed from the project |
+| `AQARA_TOLD` | device → bridge | milliseconds from the server's message to Director's event (§5.7) |
 
 A device ignores a message with another key.
+
+- **A message to a driver that is not running is lost**, and the bridge and its
+  devices start in any order. So `AQARA_STATE` is always complete, and hearing
+  it twice changes nothing. The bridge sends it after its own start, after every
+  `AQARA_HELLO` and after adding, as soon as the server's word is known, never
+  before.
+- **The bridge decides what is true** (`presence.lua`), **the device decides what
+  is news.** It stores what it told Control4 last.
+- **Unbound:** the binding can be invisible for a while after a restart of
+  Director, so a device looks for 60 s before it takes itself for unbound. A
+  real unbinding counts at once.
+- **"Exists already"** counts only devices that are still bound to the bridge: the
+  goodbye of one that was deleted while the bridge was not running is lost.
 
 ## 7. Code
 
 | File | Job |
 | --- | --- |
-| `src/common/` | log, dispatch, numbers, the development loop; as they are |
+| `src/common/` | log, dispatch, numbers, the development loop; as they are. `driver.lua`: what both drivers do the same way |
 | `src/aqara_matter/aqara/frames.lua` | WebSocket handshake and frames, both ways. Pure |
 | `src/aqara_matter/aqara/net.lua` | Director's network connection, as the client wants it |
 | `src/aqara_matter/aqara/client.lua` | the connection of §4.3: timers, reconnecting, requests and answers |
 | `src/aqara_matter/aqara/model.lua` | from the server's nodes to sensors, zones and values. Pure |
 | `src/aqara_matter/aqara/presence.lua` | one device's rules of §5.5 and §5.7: last state, Online, Offline, Empty Delay, giving a zone up. No Control4 calls |
-| `src/aqara_matter/aqara/registry.lua` | which device follows which key; stored |
-| `src/aqara_matter/aqara/bridge.lua` | Status, Sensors, Attention, diagnostics; compares model and devices, sends messages, Attention |
+| `src/aqara_matter/aqara/registry.lua` | which device follows which key, stored; what each is told. No Control4 calls |
+| `src/aqara_matter/aqara/adding.lua` | Add Sensor and Add One Zone: the lists, the devices one after the other |
+| `src/aqara_matter/aqara/bridge.lua` | Status, Sensors, Attention, diagnostics; tells the registry what the server says |
 | `src/aqara_matter/driver.lua` | properties and actions |
 | `src/aqara_presence/driver.lua` | §5 |
 

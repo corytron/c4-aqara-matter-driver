@@ -3,5 +3,5 @@
 # install (tools/ship.sh cuts it, deploy.py start installs it), and the GitHub Deployments of the
 # environment "house" record what runs. docs/cicd-gitops-design.md, section 6. Flat key: value lines only.
 environment: house
-drivers: aqara_matter
+drivers: aqara_matter aqara_presence
 debug_mode: Off

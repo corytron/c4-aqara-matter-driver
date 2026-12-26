@@ -83,6 +83,20 @@ function presence:_sure()
 	return self.live and not self.away and not self.in_doubt
 end
 
+-- The Control4 device has started and knows nothing for sure: it is told the
+-- state again, at once when the server's word is known, else with that word.
+function presence:again()
+	if self.stored.ended then
+		self.o.ended(self.stored.ended)
+		return
+	end
+	self.first = true
+	if self.live and not self.away and self.stored.occupied ~= nil then
+		self.first = false
+		self.o.contact(self.stored.occupied, true)
+	end
+end
+
 -- The server's word: { available =, present =, occupied = }. `occupied` nil:
 -- the sensor gives no value now, and the last state stays.
 function presence:view(v)

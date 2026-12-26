@@ -1,0 +1,263 @@
+-- Both drivers as Director runs them: a Matter server's bytes in, Control4's
+-- motion sensors out. docs/design.md sections 4.2, 5 and 6. How they find
+-- each other in any order is zone_spec.lua's.
+local fake = require("helpers.fake_c4")
+local lab = require("helpers.link_lab")
+local log = require("common.log")
+
+local ROOM, ZONE = 901, 902 -- the two devices
+
+local function property(env, row, value)
+	env.Properties[row] = value
+	fake.as(env, env.OnPropertyChanged, row)
+end
+
+-- The bridge, connected, and the drivers of two devices that are not started.
+local function start()
+	local t = { lines = {}, dev = {}, ids = { ROOM, ZONE }, made = {} }
+	log.sink = function(line) t.lines[#t.lines + 1] = line end
+	for _, id in ipairs(t.ids) do
+		t.dev[id] = fake.load_driver("aqara_presence", {}, { device_id = id })
+	end
+	t.env, t.c4 = fake.load_driver("aqara_matter", { ["Server Address"] = "10.0.2.180" })
+	for _, id in ipairs(t.ids) do
+		fake.pair(t.env, t.dev[id], { consumer_id = id })
+		fake.as(t.dev[id], t.dev[id].OnDriverInit, "DIT_ADDING")
+	end
+	function t.c4:AddDevice(driver, room, name, cb)
+		local id = t.ids[#t.made + 1]
+		t.made[#t.made + 1] = { driver, room, name }
+		cb(id, {})
+	end
+	function t.pump() fake.pump() end
+	function t.bytes(b) fake.as(t.env, fake.network_receive, t.env, 6001, 5580, b) t.pump() end
+	function t.node(o) t.bytes(lab.text({ event = "node_updated", data = lab.node(o) })) end
+	function t.click(action, params)
+		params.ACTION = action
+		fake.as(t.env, t.env.ExecuteCommand, "LUA_ACTION", params)
+		t.pump()
+	end
+	function t.said(id)
+		local out = {}
+		for _, m in ipairs(t.dev[id].C4.proxy_messages(5001)) do
+			assert.equal("NOTIFY", m[3])
+			out[#out + 1] = m[1]
+		end
+		return table.concat(out, " ")
+	end
+	function t.row(id, name) return t.dev[id].Properties[name] end
+	function t.late(id) fake.as(t.dev[id], t.dev[id].OnDriverLateInit, "DIT_ADDING") t.pump() end
+	function t.pass(ms) -- the server's pings go on
+		while ms > 0 do
+			local step = math.min(ms, 10000)
+			for _, env in ipairs({ t.env, t.dev[ROOM], t.dev[ZONE] }) do
+				env.C4.advance(step)
+			end
+			t.bytes(lab.frame(9, ""))
+			ms = ms - step
+		end
+	end
+	fake.as(t.env, function()
+		t.env.OnDriverInit("DIT_STARTUP")
+		t.env.OnDriverLateInit("DIT_STARTUP")
+		t.env.OnConnectionStatusChanged(6001, 5580, "ONLINE")
+	end)
+	t.bytes(lab.UPGRADE .. lab.text(lab.INFO))
+	local calls = t.c4.calls_to("SendToNetwork")
+	local _, ask = lab.unmask(calls[#calls][3])
+	t.bytes(lab.text({ message_id = lab.decode(ask).message_id, result = { lab.node({ occupied = true }) } }))
+	return t
+end
+
+local function added()
+	local t = start()
+	t.click("Add Sensor", { Sensor = "TEST-SERIAL-1", Room = "7" })
+	t.late(ROOM)
+	t.late(ZONE)
+	return t
+end
+
+describe("the presence devices", function()
+	after_each(function() log.sink = print end)
+
+	it("are added for the room and each zone, and show the state without an event", function()
+		local t = start()
+		assert.same({ { text = "Spatial Multi-Sensor FP400 (AL-1): room and 1 zone", value = "TEST-SERIAL-1" } },
+			fake.custom_select(t.env, "SensorList"))
+		assert.same({ { text = "Room A", value = "7" } }, fake.custom_select(t.env, "RoomList"))
+		local zones = fake.custom_select(t.env, "ZoneList")
+		assert.same({ "TEST-SERIAL-1/0", "TEST-SERIAL-1/1" }, { zones[1].value, zones[2].value })
+		t.click("Add Sensor", { Sensor = "TEST-SERIAL-1", Room = "7" })
+		assert.same({ { "aqara_presence.c4z", 7, "Presence" }, { "aqara_presence.c4z", 7, "Zone 1 Presence" } }, t.made)
+		assert.truthy(t.env.Properties["Last Action"]:find("^Added to Room A: Presence, Zone 1 Presence"))
+		assert.equal("", t.said(ZONE), "before late init nothing may be sent")
+		t.late(ROOM)
+		t.late(ZONE)
+		assert.equal("STATE_CLOSED", t.said(ROOM))
+		assert.equal("STATE_OPENED", t.said(ZONE))
+		assert.equal("Connected", t.row(ZONE, "Status"))
+		assert.equal("Yes", t.row(ZONE, "Online"))
+		assert.equal("Zone 1", t.row(ZONE, "Kind"))
+		assert.equal("Room", t.row(ROOM, "Kind"))
+		assert.truthy(t.row(ZONE, "Occupied"):find("^Yes since %d%d:%d%d$"))
+		assert.equal("Spatial Multi-Sensor FP400", t.row(ZONE, "Model"))
+		assert.equal("1.2.0.6", t.row(ZONE, "Firmware"))
+		assert.same({}, t.dev[ZONE].C4.events_fired)
+	end)
+
+	it("follow somebody walking in and out, each change once, and measure the driver's own time", function()
+		local t = added()
+		t.bytes(lab.text({ event = "attribute_updated", data = { 1, "3/1030/0", 0 } }))
+		t.bytes(lab.text({ event = "attribute_updated", data = { 1, "3/1030/0", 0 } }))
+		t.bytes(lab.text({ event = "attribute_updated", data = { 1, "1/1030/0", 1 } }))
+		t.bytes(lab.text({ event = "attribute_updated", data = { 1, "3/1030/0", 1 } }))
+		assert.equal("STATE_OPENED CLOSED OPENED", t.said(ZONE))
+		assert.equal("STATE_CLOSED OPENED", t.said(ROOM))
+		t.click("Log Diagnostics", {})
+		assert.truthy(table.concat(t.lines, "\n"):find("From message to event: 3 told", 1, true))
+	end)
+
+	it("hold back only empty for Empty Delay", function()
+		local t = added()
+		property(t.dev[ZONE], "Empty Delay (s)", "20")
+		t.pump()
+		t.node({ occupied = false })
+		t.pass(19000)
+		assert.is_nil(t.said(ZONE):find("CLOSED", 1, true))
+		t.pass(1500)
+		assert.truthy(t.said(ZONE):find("OPENED CLOSED$"))
+	end)
+
+	it("keep the state while the sensor is away, and say Offline and Online once", function()
+		local t = added()
+		local zone = t.dev[ZONE]
+		t.node({ available = false, occupied = false })
+		t.pass(30000)
+		assert.equal("Connected", t.row(ZONE, "Status"))
+		t.pass(31000)
+		assert.same({ 13 }, zone.C4.events_fired)
+		assert.truthy(t.row(ZONE, "Status"):find("^Sensor not reachable since %d%d:%d%d$"))
+		assert.equal("0", zone.C4.variables.Online.value)
+		assert.is_false(fake.as(zone, zone.TestCondition, "BOOL_ONLINE", { LOGIC = "EQUAL", VALUE = "True" }))
+		assert.is_true(fake.as(zone, zone.TestCondition, "BOOL_ONLINE", { LOGIC = "NOT_EQUAL", VALUE = "True" }))
+		t.node({ occupied = true })
+		assert.same({ 13, 14 }, zone.C4.events_fired)
+		assert.equal("Connected", t.row(ZONE, "Status"))
+		assert.equal("STATE_OPENED", t.said(ZONE))
+	end)
+
+	it("close once when the zone is deleted, without Offline, and the room goes on", function()
+		local t = added()
+		t.node({ zone = false })
+		t.pass(61000)
+		assert.equal("STATE_OPENED CLOSED", t.said(ZONE))
+		assert.same({}, t.dev[ZONE].C4.events_fired)
+		assert.equal("The zone was deleted in the Aqara app", t.row(ZONE, "Status"))
+		assert.equal("Connected", t.row(ROOM, "Status"))
+	end)
+
+	it("answer Control4's question for the state", function()
+		local t = added()
+		fake.as(t.dev[ZONE], t.dev[ZONE].ReceivedFromProxy, 5001, "GET_STATE", {})
+		assert.equal("STATE_OPENED STATE_OPENED", t.said(ZONE))
+	end)
+
+	it("are not added twice, and one that was deleted is added again", function()
+		local t = added()
+		t.click("Add Sensor", { Sensor = "TEST-SERIAL-1", Room = "7" })
+		assert.equal(2, #t.made)
+		assert.truthy(t.env.Properties["Last Action"]:find("^Nothing added"))
+		fake.delete_device(ZONE)
+		t.pump()
+		t.ids[3] = 903
+		t.click("Add One Zone", { Zone = "TEST-SERIAL-1/1", Room = "7" })
+		assert.equal(3, #t.made)
+	end)
+
+	it("say what is wrong when Composer cannot make the device, or nothing was picked", function()
+		local t = start()
+		function t.c4:AddDevice(_, _, _, cb) cb(0) end
+		t.click("Add Sensor", { Sensor = "TEST-SERIAL-1", Room = "7" })
+		assert.truthy(t.env.Properties["Last Action"]:find("aqara_presence.c4z", 1, true))
+		t.click("Add Sensor", { Sensor = "", Room = "7" })
+		assert.truthy(t.env.Properties["Last Action"]:find("pick a sensor", 1, true))
+		t.click("Add One Zone", { Zone = "TEST-SERIAL-1/1", Room = "" })
+		assert.truthy(t.env.Properties["Last Action"]:find("pick a room", 1, true))
+	end)
+
+	it("are let go when they are unbound, and go on when they are bound again", function()
+		local t = added()
+		t.c4:Unbind(ZONE, 1)
+		t.pump()
+		assert.equal("STATE_OPENED CLOSED", t.said(ZONE))
+		assert.equal("Not connected to the Aqara Matter driver", t.row(ZONE, "Status"))
+		t.node({ occupied = false })
+		t.node({ occupied = true })
+		assert.equal("STATE_OPENED CLOSED", t.said(ZONE))
+		t.c4:Bind(t.c4:GetDeviceID(), 1, ZONE, 1, "AQARA_MATTER")
+		t.pump()
+		assert.equal("STATE_OPENED CLOSED OPENED", t.said(ZONE))
+		assert.equal("Connected", t.row(ZONE, "Status"))
+		assert.same({}, t.dev[ZONE].C4.events_fired)
+	end)
+
+	it("start working again when the binding shows up only at the next start", function()
+		local t = added()
+		local zone = t.dev[ZONE]
+		local real = zone.C4.GetBoundProviderDevice
+		local function restart()
+			fake.as(zone, zone.OnDriverDestroyed)
+			fake.as(zone, zone.OnDriverInit, "DIT_STARTUP")
+			t.late(ZONE)
+		end
+		function zone.C4:GetBoundProviderDevice() return 0 end
+		restart()
+		t.pass(70000)
+		assert.equal("STATE_OPENED CLOSED", t.said(ZONE))
+		zone.C4.GetBoundProviderDevice = real
+		restart()
+		assert.equal("STATE_OPENED CLOSED OPENED", t.said(ZONE))
+		assert.equal("Connected", t.row(ZONE, "Status"))
+		t.node({ occupied = false })
+		assert.equal("STATE_OPENED CLOSED OPENED CLOSED", t.said(ZONE))
+	end)
+
+	it("get the state at once when the bridge takes them back", function()
+		local t = added()
+		t.c4:Unbind(ZONE, 1)
+		t.pump()
+		t.click("Add One Zone", { Zone = "TEST-SERIAL-1/0", Room = "7" }) -- lets the unbound one go
+		t.c4:Bind(t.c4:GetDeviceID(), 1, ZONE, 1, "AQARA_MATTER")
+		t.pump()
+		assert.equal("STATE_OPENED CLOSED OPENED", t.said(ZONE))
+	end)
+
+	it("end a wait that is running when Empty Delay is set to 0", function()
+		local t = added()
+		property(t.dev[ZONE], "Empty Delay (s)", "3600")
+		t.pump()
+		t.node({ occupied = false })
+		property(t.dev[ZONE], "Empty Delay (s)", "0")
+		t.pump()
+		assert.equal("STATE_OPENED CLOSED", t.said(ZONE))
+	end)
+
+	it("name the sensor when the server is back without it", function()
+		local t = added()
+		t.node({ available = false })
+		t.pass(61000)
+		t.bytes(lab.text({ event = "node_removed", data = 1 }))
+		assert.truthy(t.row(ZONE, "Status"):find("^Sensor is not on the Matter server since"))
+	end)
+
+	it("a device added by hand says what to do", function()
+		local t = start()
+		t.late(ZONE)
+		t.pass(70000)
+		assert.equal("Not connected to the Aqara Matter driver", t.row(ZONE, "Status"))
+		t.c4:Bind(t.c4:GetDeviceID(), 1, ZONE, 1, "AQARA_MATTER")
+		t.pump()
+		assert.truthy(t.row(ZONE, "Status"):find("^No room or zone"))
+		assert.equal("", t.said(ZONE))
+	end)
+end)

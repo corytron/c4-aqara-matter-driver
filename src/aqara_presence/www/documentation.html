@@ -1,0 +1,76 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">
+<html>
+<head>
+<!-- Layout and style: src/aqara_matter/www/documentation.html. -->
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<title>Aqara Presence Sensor driver - documentation</title>
+<style type="text/css">
+body { font-family: "Segoe UI", Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.45; color: #222; background: #fff; margin: 16px 24px; max-width: 900px; }
+h1 { font-size: 22px; margin: 0 0 4px 0; }
+h2 { font-size: 17px; margin: 26px 0 8px 0; padding-bottom: 3px; border-bottom: 1px solid #c8c8c8; }
+p { margin: 8px 0; }
+ul { margin: 6px 0 10px 0; }
+li { margin: 3px 0; }
+table { border-collapse: collapse; margin: 10px 0 16px 0; }
+th, td { border: 1px solid #b8b8b8; padding: 4px 8px; vertical-align: top; text-align: left; }
+th { background: #ececec; }
+code { font-family: Consolas, "Courier New", monospace; font-size: 13px; background: #f2f2f2; padding: 0 3px; }
+.note { background: #f6f6ea; border: 1px solid #d8d8c0; padding: 6px 10px; margin: 10px 0; }
+.caption { font-size: 12px; color: #555; margin: 18px 0 0 0; }
+</style>
+</head>
+<body>
+
+<h1>Aqara Presence Sensor</h1>
+
+<div class="note"><b>In development.</b> This build reports occupied and empty, and whether the sensor is online. People count, light level, enter and leave events and positions come later. This is a community-written driver, neither Aqara's nor Control4's own.</div>
+
+<h2>What the device is</h2>
+<p>One motion sensor of Control4 for one place: the whole room, or one zone drawn in the Aqara app. The <b>Aqara Matter</b> driver makes these devices and tells them what the sensor sees. Do not add them by hand: click <b>Add Sensor</b> on the Actions tab of the Aqara Matter driver. You can rename a device and move it to another room as you like.</p>
+
+<h2>In Programming</h2>
+<table>
+<tr><th>In Composer</th><th>Meaning</th></tr>
+<tr><td>senses motion</td><td>The room or zone became occupied.</td></tr>
+<tr><td>stops sensing motion</td><td>It became empty.</td></tr>
+<tr><td>Offline, Online (events)</td><td>The sensor or the Matter server could not be reached for a while, and came back. While it is away, the sensor keeps its last state: lights do not go out because of a network problem.</td></tr>
+<tr><td>Online (condition and variable)</td><td>Whether the state can be trusted now.</td></tr>
+</table>
+<p>A restart of the controller or of the server fires none of these by itself.</p>
+
+<h2>Speed</h2>
+<p>Occupied arrives within a fraction of a second. Empty takes as long as <b>Absence Confirmation</b> in the Aqara app says; set it low for zones that people walk through. <b>Empty Delay (s)</b> on the Properties tab adds a wait of its own, for rooms where lights should stay on longer. It is 0 unless you change it.</p>
+
+<h2>Properties</h2>
+<table>
+<tr><th>Row</th><th>What it shows</th></tr>
+<tr><td><b>Driver Version</b></td><td>The driver's build number. A development build adds <code>-dev</code>.</td></tr>
+<tr><td><b>Status</b></td><td>How the connection is. See the table below.</td></tr>
+<tr><td><b>Online</b></td><td>Yes or No.</td></tr>
+<tr><td><b>Kind</b></td><td>Room, or the zone's number and what the Aqara app says it is, for example <code>Zone 1 (bed)</code>.</td></tr>
+<tr><td><b>Occupied</b></td><td>Yes or No, and since when.</td></tr>
+<tr><td><b>Empty Delay (s)</b></td><td>Seconds to wait before the device reports empty, 0 to 3600. Somebody coming back ends the wait.</td></tr>
+<tr><td><b>Model</b>, <b>Firmware</b></td><td>The sensor's.</td></tr>
+<tr><td><b>Debug Mode</b></td><td><code>Off</code> (the default) or <code>On</code>, which writes debug lines to Composer's Lua output.</td></tr>
+</table>
+
+<h2>What Status says</h2>
+<table>
+<tr><th>Status</th><th>What to do</th></tr>
+<tr><td>Connected</td><td>Nothing.</td></tr>
+<tr><td>Waiting for the Matter server</td><td>Wait a few seconds. If it stays, look at the Status of the Aqara Matter driver.</td></tr>
+<tr><td>Matter server not reachable since 14:02</td><td>Look at the Status of the Aqara Matter driver.</td></tr>
+<tr><td>Sensor not reachable since 14:02</td><td>Check the sensor's power, and that a Thread border router (an Apple TV or HomePod) is on.</td></tr>
+<tr><td>Sensor is not on the Matter server since 14:02</td><td>Pair the sensor with the Matter server again, or check the address in the Aqara Matter driver.</td></tr>
+<tr><td>The zone was deleted in the Aqara app</td><td>Delete the device. For a zone drawn anew, click Add Sensor: it adds only what is missing.</td></tr>
+<tr><td>Not connected to the Aqara Matter driver</td><td>Connect the two on the Connections page of Composer.</td></tr>
+<tr><td>No room or zone: use Add Sensor of the Aqara Matter driver</td><td>Delete the device and click Add Sensor.</td></tr>
+</table>
+
+<!-- CHANGELOG -->
+
+<p class="caption">Aqara Presence Sensor driver for Control4. Copyright 2026 Cory Fair; licensed under the Apache License, Version 2.0 (the LICENSE and NOTICE files that come with the driver). Aqara is a trademark of Lumi United Technology Co., Ltd.; Matter and Thread are trademarks of the Connectivity Standards Alliance and Thread Group, Inc.; Control4 and Composer are trademarks of Snap One, LLC. This project is not affiliated with, endorsed by or supported by Aqara or Snap One.</p>
+
+</body>
+</html>

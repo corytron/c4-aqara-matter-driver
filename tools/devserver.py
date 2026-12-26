@@ -10,7 +10,7 @@ this VM's LAN address, never every address unless --bind 0.0.0.0 says so):
   the developer's side  /status /admin/enqueue /admin/pin /admin/unpin (tools/devctl.py)
 
 Served trees: one per src/<driver>/driver.xml found at startup, named after its directory (today
-aqara_matter), each exactly the Lua and XML that tools/build.sh stages for that driver, with
+aqara_matter and aqara_presence), each exactly the Lua and XML that tools/build.sh stages for that driver, with
 src/common mounted as common/. /manifest, /bundle and /file take ?tree=<name>; a request that names
 no tree gets the only tree while there is exactly one, and a 400 otherwise:
   <name>: src/<name>/**/*.lua, **/*.xml  ->  driver.lua, driver.xml, aqara/server.lua
@@ -22,7 +22,7 @@ without following a link. The server names what it leaves out when it starts. A 
 sha1 over, in sorted published-path order, path + "\\0" + contents. It is recomputed on every
 /manifest and /bundle. A device whose Dev Server property names this server polls it for its own
 tree (the one its driver file is named after); a polling device that forwards trees to its bound
-devices asks for those too (docs/dev-loop.md, "Forwarded trees"; none today).
+devices asks for those too (docs/dev-loop.md, "Forwarded trees").
 
 Security (docs/dev-loop.md, "Security"): the dev key, 64 lowercase hex characters in
 ~/.config/c4-aqara-matter-driver/devkey (0600; C4_AQARA_DEVKEY_FILE or --key-file name another file;

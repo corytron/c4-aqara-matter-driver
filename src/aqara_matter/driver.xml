@@ -25,8 +25,8 @@
 	     _2.5-COMBODRIVER.md: the combo element and a proxy entry naming the
 	     driver itself]. The motion sensors are devices of the second package
 	     (docs/design.md D1, D2). The connection to the Matter server is a
-	     dynamic one (binding 6001, src/aqara_matter/aqara/net.lua), so there is
-	     no connections element. -->
+	     dynamic one (binding 6001, src/aqara_matter/aqara/net.lua), so it is
+	     not among the connections. -->
 	<combo>true</combo>
 	<!-- 3.3.0: the floor of the owner's Hue and Modern Forms drivers
 	     (docs/design.md). The element is documented as a top-level devicedata
@@ -38,6 +38,36 @@
 		<script jit="1" file="driver.lua"/>
 		<documentation file="www/documentation.html"/>
 		<actions>
+			<!-- The pickers are lists the named Lua functions of driver.lua
+				 answer; what was picked arrives under the param's name. -->
+			<action>
+				<name>Add Sensor</name>
+				<command>Add Sensor</command>
+				<params>
+					<param>
+						<name>Sensor</name>
+						<type>CUSTOM_SELECT:SensorList</type>
+					</param>
+					<param>
+						<name>Room</name>
+						<type>CUSTOM_SELECT:RoomList</type>
+					</param>
+				</params>
+			</action>
+			<action>
+				<name>Add One Zone</name>
+				<command>Add One Zone</command>
+				<params>
+					<param>
+						<name>Zone</name>
+						<type>CUSTOM_SELECT:ZoneList</type>
+					</param>
+					<param>
+						<name>Room</name>
+						<type>CUSTOM_SELECT:RoomList</type>
+					</param>
+				</params>
+			</action>
 			<action>
 				<name>Log Diagnostics</name>
 				<command>Log Diagnostics</command>
@@ -118,4 +148,22 @@
 	<proxies>
 		<proxy name="Aqara Matter">aqara_matter</proxy>
 	</proxies>
+	<connections>
+		<!-- Every Aqara Presence Sensor device is bound here by Add Sensor. -->
+		<connection>
+			<id>1</id>
+			<facing>6</facing>
+			<connectionname>Presence Sensors</connectionname>
+			<type>1</type>
+			<consumer>False</consumer>
+			<audiosource>False</audiosource>
+			<videosource>False</videosource>
+			<linelevel>False</linelevel>
+			<classes>
+				<class>
+					<classname>AQARA_MATTER</classname>
+				</class>
+			</classes>
+		</connection>
+	</connections>
 </devicedata>
