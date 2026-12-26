@@ -318,15 +318,15 @@ describe("the presence devices", function()
 
 	it("fire Light Level Changed only for a real step, the variable follows at once", function()
 		local t = added()
-		set(t, "2/1024/0", 20212) -- 105 lux, less than 10 %
+		set(t, "2/1024/0", 20044) -- 101 lux
 		assert.same({}, fired(t, ROOM))
-		assert.equal("105", var(t, ROOM, "Light Level"))
-		set(t, "2/1024/0", 20493) -- 112
+		assert.equal("101", var(t, ROOM, "Light Level"))
+		set(t, "2/1024/0", 20087) -- 102: 2 from the last one told
 		assert.same({ 4 }, fired(t, ROOM))
 		set(t, "2/1024/0", 8451) -- 7
 		assert.same({ 4 }, fired(t, ROOM))
-		set(t, "2/1024/0", 10414) -- 11
-		assert.same({}, fired(t, ROOM))
+		set(t, "2/1024/0", 9543) -- 9
+		assert.same({ 4 }, fired(t, ROOM))
 		set(t, "2/1024/0", 11462) -- 14
 		assert.same({ 4 }, fired(t, ROOM))
 		assert.is_true(test(t, ROOM, "NUMBER_LIGHT_LEVEL", "LESS_THAN", "15"))
@@ -352,6 +352,12 @@ describe("the presence devices", function()
 		assert.same({}, flicker())
 		set(t, "2/1024/0", 20001) -- 100
 		assert.same({ 4 }, fired(t, ROOM), "a lamp still counts")
+		set(t, "2/1024/0", 26022) -- 400
+		fired(t, ROOM)
+		set(t, "2/1024/0", 26336) -- 430: 30 lux, but less than 10 %
+		assert.same({}, fired(t, ROOM))
+		set(t, "2/1024/0", 20001)
+		fired(t, ROOM)
 		fake.set_variable(room, 1000, 0)
 		fake.set_variable(room, 1002, 0)
 		assert.same({ 4 }, flicker(), "the room is off")
