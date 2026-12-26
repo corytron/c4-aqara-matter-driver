@@ -39,6 +39,17 @@ listed; what a prerelease brought is in the release that follows it.
   seconds" in one line, without a timer or a variable. **Dark Below (lux)** sets
   what counts as dark (#40).
 - Both drivers have their own icon in Composer: a square hub with the Matter mark
-  on it for Aqara Matter, and the FP400 with its blue light for the sensors. A
-  presence sensor that was added before keeps Composer's stock icon until it is
-  added again (#25, #35).
+  on it for Aqara Matter, and the FP400 with its blue light for the sensors
+  (#25, #35).
+
+### Known limits
+- Positions of people cannot be used in programming yet (#13).
+- A sensor that is replaced by another one needs new devices: there is no way yet
+  to give the old devices a new sensor (#14).
+- The people count is the sensor's own. Two people who lie close together can
+  count as one, and a ceiling fan can count as a person. Do not build anything on
+  the exact number yet (#33).
+- Used in one house so far, with one FP400 (firmware 1.2.0.6), matterjs-server
+  1.6.2 and an Apple TV as the Thread border router. Not tried yet: a restart of
+  the whole controller, an unplugged network cable, and a server address given as
+  a name (#10).

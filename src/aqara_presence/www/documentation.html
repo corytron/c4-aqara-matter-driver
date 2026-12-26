@@ -24,7 +24,7 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 13px; backgro
 
 <h1>Aqara Presence Sensor</h1>
 
-<div class="note"><b>In development.</b> Positions come later. This is a community-written driver, neither Aqara's nor Control4's own.</div>
+<div class="note"><b>Being tested.</b> The driver has been used in one house so far, and positions come later. This is a community-written driver, neither Aqara's nor Control4's own.</div>
 
 <h2>What the device is</h2>
 <p>One motion sensor of Control4 for one place: the whole room, or one zone drawn in the Aqara app. The <b>Aqara Matter</b> driver makes these devices and tells them what the sensor sees. Do not add them by hand: click <b>Add Sensor</b> on the Actions tab of the Aqara Matter driver. You can rename a device and move it to another room as you like.</p>
@@ -56,6 +56,7 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 13px; backgro
 <li><b>One person too many:</b> look at the map in the Aqara app. A dot that stays in one spot may be a fan, a curtain or another thing that moves. Switch it off: the dot goes about a minute later. Then mark the spot as an interference area in the app.</li>
 <li><b>One person too few:</b> the sensor sees somebody badly who is right behind another person. Mount it where people sit or lie side by side as seen from the sensor, not one behind the other.</li>
 <li>A person's dot can jump to a fan close by; the person is then found again later as a new dot. Draw no interference area where somebody lies or sits.</li>
+<li>With <b>AI person detection</b> on in the Aqara app, somebody new is counted 2 to 3 seconds later.</li>
 </ul>
 
 <h2>Speed</h2>

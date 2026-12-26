@@ -6,10 +6,10 @@ handled in good faith, on a best-effort basis.
 
 ## Supported versions
 
-**None yet: there is no release** (2026-12-25). Once there is, only the
-**latest release** on the
+**None yet: there are only prereleases** (2026-12-26). Once there is a release,
+only the **latest release** on the
 [Releases page](https://github.com/corytron/c4-aqara-matter-driver/releases)
-is supported: the `aqara_matter.c4z` attached to it, identified by the
+is supported: the `.c4z` files attached to it, identified by the
 build number it shows as **Driver Version** in Composer. Older builds get no
 fixes; update in place through Composer's *Add or Update Driver or Agent...*. Prereleases for testers
 (`X.Y-beta.N`) are not supported versions: what you find in one goes to its

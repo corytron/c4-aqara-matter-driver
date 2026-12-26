@@ -26,15 +26,16 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 13px; backgro
 
 <h1>Aqara Matter</h1>
 
-<div class="note"><b>Not ready for use.</b> This build adds motion sensors for the room and its zones. People count, light level, enter and leave events and positions come later. This is a community-written driver, neither Aqara's nor Control4's own.</div>
+<div class="note"><b>Being tested.</b> The driver has been used in one house so far. What it cannot do yet is under Known limits in the list of changes at the end of this page. This is a community-written driver, neither Aqara's nor Control4's own.</div>
 
 <h2>What the driver is for</h2>
-<p>The first device is the Aqara FP400 presence sensor. The driver will bring what the sensor knows into Control4 programming: whether someone is in the room, whether someone is in each zone drawn in the Aqara app, how bright the room is, and how many people it sees. The sensor joins a small Matter server on the home network, and the driver talks to that server. It will work on the local network only: no cloud service, no Aqara hub and no Home Assistant.</p>
+<p>The first device is the Aqara FP400 presence sensor. The driver brings what the sensor knows into Control4 programming: whether someone is in the room, whether someone is in each zone drawn in the Aqara app, how bright the room is, and how many people it sees. The sensor joins a small Matter server on the home network, and the driver talks to that server. It works on the local network only: no cloud service, no Aqara hub and no Home Assistant.</p>
 
 <h2>What you need</h2>
 <ul>
 <li>A Matter server (matterjs-server 1.6 or newer) on the home network, with the sensor already paired to it. It needs a Thread border router, for example an Apple TV or HomePod with Thread.</li>
 <li>The server's address. Give the server a fixed address in your router, so that it stays the same.</li>
+<li>If the sensor is away for a minute or more after every restart of the server, see <a href="https://github.com/corytron/c4-aqara-matter-driver/blob/main/docs/edge-cases-matter-server.md#6-starting-the-server-so-that-sensors-are-back-at-once">how to start the server</a>.</li>
 </ul>
 <div class="note">The Matter server has no password. Keep it on the home network and never open it to the internet.</div>
 
