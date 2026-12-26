@@ -34,7 +34,7 @@ local WHY = {
 }
 
 -- { key, zone, type, model, firmware, open, since, online, why, away, ended, bridge,
---   people, counting, lux, lux_told, activity, moved, waiting, mounting, tilt }
+--   people, still, counting, lux, lux_told, activity, moved, waiting, mounting, tilt }
 local st = {}
 local late, fresh = false, true -- fresh: nothing was said since the start
 local look_timer
@@ -60,7 +60,7 @@ local function show()
 	local kind = st.zone and (st.zone == 0 and "Room" or "Zone " .. st.zone)
 	base.prop("Kind", kind and st.type and kind .. " (" .. st.type:lower() .. ")" or kind)
 	base.prop("People Count", st.counting == false and "Off in the Aqara app"
-		or (st.people or -1) >= 0 and st.people or "")
+		or (st.people or -1) >= 0 and st.people .. (st.still and " (" .. st.still .. " lying still)" or "") or "")
 	base.prop("Activity", st.activity)
 	base.prop("Light Level", st.lux and st.lux .. " lux")
 	base.prop("Absence Confirmation", st.waiting and st.waiting .. " s")
@@ -131,7 +131,7 @@ local function values(p)
 			C4:FireEventByID(PEOPLE)
 		end
 	end
-	st.counting = p.counting ~= "0"
+	st.counting, st.still = p.counting ~= "0", num.within(p.still, 1)
 	local lux = num.int(p.lux, 0)
 	if lux ~= st.lux then
 		st.lux = lux
@@ -188,8 +188,13 @@ local function delay()
 	return num.within(Properties["Empty Delay (s)"], 0, 3600, 0)
 end
 
+-- On unless it says Off: also while the row is not there yet.
+local function keep()
+	return Properties["Keep Still People"] ~= "Off" and "1" or "0"
+end
+
 local function hello()
-	send("AQARA_HELLO", { key = st.key, delay = tostring(delay()) })
+	send("AQARA_HELLO", { key = st.key, delay = tostring(delay()), keep = keep() })
 	flush_log()
 end
 
@@ -319,11 +324,13 @@ dispatch.binding(PROXY)["GET_STATE"] = function()
 	end
 end
 
-dispatch.properties["Empty_Delay_(s)"] = function()
+local function changed()
 	if late then
 		hello()
 	end
 end
+dispatch.properties["Empty_Delay_(s)"] = changed
+dispatch.properties["Keep_Still_People"] = changed
 
 local COMPARE = {
 	EQUAL = function(a, b) return a == b end,

@@ -14,10 +14,12 @@
 --   r:look(model, serial)      its picture of one sensor, or of all
 --   r:event(model, data)       a sensor's event
 --   r:uptime(serial, seconds)  the sensor's running time, or nil: just told by the server
+--   r:expire(model)            once a minute, for the people who lie still
 --   r:lost()  r:doubt()  r:sure()   the connection, as aqara/client.lua tells it
 --   r:hello(params)  r:goodbye(id)  r:told(params)   what devices say
 --   r:add(id, serial, zone)    a device was made for a place
 --   r:follower(serial, zone)   the device that follows it, or nil
+--   r:keeps(serial)            whether one of its devices keeps still people, which needs positions
 --   r:stop()
 --
 -- A device may start before or after the bridge, and a message to a driver
@@ -27,6 +29,7 @@
 local num = require("common.num")
 local presence = require("aqara.presence")
 local stamps = require("aqara.stamps")
+local still = require("aqara.still")
 
 local registry = {}
 registry.__index = registry
@@ -47,7 +50,8 @@ registry.EVENTS = {
 }
 
 function registry.new(o)
-	local r = setmetatable({ o = o, devices = {}, clocks = {}, took = { count = 0, longest = 0, old = 0 } }, registry)
+	local r = setmetatable({ o = o, devices = {}, clocks = {}, still = {} }, registry)
+	r.took = { count = 0, longest = 0, old = 0, readings = 0 }
 	local clocks = o.load("clocks")
 	for serial, c in pairs(type(clocks) == "table" and clocks or {}) do
 		r:_clock(serial, type(c) == "table" and { base = num.finite(c.base), starts = num.finite(c.starts) })
@@ -76,7 +80,8 @@ local function key(d)
 	return d.serial .. "/" .. d.zone
 end
 
--- d: { id, serial, zone, delay (s), type, model, firmware, stored = {} }, all of it kept.
+-- d: { id, serial, zone, delay (s), raw, type, model, firmware, stored = {} }, all of it kept.
+-- raw: Keep Still People is off.
 function registry:_follow(id, d)
 	d.id, d.stored = id, type(d.stored) == "table" and d.stored or {}
 	self.devices[id] = d
@@ -111,7 +116,7 @@ function registry:_save()
 	local out = {}
 	for _, d in pairs(self.devices) do
 		out[#out + 1] = {
-			id = d.id, serial = d.serial, zone = d.zone, delay = d.delay, type = d.type, model = d.model,
+			id = d.id, serial = d.serial, zone = d.zone, delay = d.delay, raw = d.raw, type = d.type, model = d.model,
 			firmware = d.firmware, since = d.since, why = d.why, stored = d.stored,
 		}
 	end
@@ -140,10 +145,13 @@ function registry:_tell(d, params)
 end
 
 -- What the server says besides occupied, as text. People -1: not counted.
-local function values(s, place, zone)
+-- `kept`: those of them who only lie still (aqara/still.lua).
+local function values(s, place, zone, kept)
 	local counting = s.room and s.room.counting
+	local people = counting and place.people
 	local v = {
-		people = tostring(counting and place.people or -1), counting = counting and "1" or "0",
+		people = tostring(people and people + kept or -1), counting = counting and "1" or "0",
+		still = people and kept > 0 and tostring(kept) or nil,
 		waiting = place.waiting and tostring(place.waiting) or nil,
 	}
 	if zone == registry.ROOM then
@@ -214,7 +222,7 @@ function registry:event(model, data)
 	local serial = endpoint and model:serial(data.node_id)
 	local s = serial and model:sensor(serial)
 	if not s then
-		return
+		return self:_positions(model, data)
 	end
 	local c = self:_clock(serial)
 	if stamp and not c.stamps:live(self.o.now(), stamp) then
@@ -238,12 +246,62 @@ function registry:event(model, data)
 	end
 end
 
+function registry:_still(serial)
+	self.still[serial] = self.still[serial] or still.new()
+	return self.still[serial]
+end
+
+function registry:_positions(model, data)
+	local list = model.positions(data)
+	local serial = list and model:serial(data.node_id)
+	if serial then
+		self.took.readings = self.took.readings + 1
+		if self:_still(serial):reading(list, self.o.now()) then
+			self:look(model, serial)
+		end
+	end
+end
+
+function registry:keeps(serial)
+	for _, d in pairs(self.devices) do
+		if d.serial == serial and not d.raw and not d.stored.ended then
+			return true
+		end
+	end
+	return false
+end
+
+-- The sensor's counts, in the room and every zone, go through aqara/still.lua
+-- once for each picture of it, whoever follows them.
+function registry:_kept(s)
+	-- What happened while it was away is not known: the sensor's count alone is true.
+	if not s.available then
+		self.still[s.serial] = nil
+		return
+	end
+	local w = self:_still(s.serial)
+	w:only(s.zones)
+	local function one(place, v)
+		w:count(place, v.people, self.o.now())
+		if v.occupied == false then
+			w:empty(place)
+		end
+	end
+	for zone, v in pairs(s.zones) do
+		one(zone, v)
+	end
+	if s.room then
+		one(registry.ROOM, s.room)
+	end
+end
+
 function registry:look(model, serial)
 	local seen = {}
 	for _, one in ipairs(serial and { serial } or model:sensors()) do
 		seen[one] = model:sensor(one) or false
 		if seen[one] then
 			self:_reachable(seen[one]) -- also for a sensor without a device yet
+			self:_kept(seen[one])
 		end
 	end
 	for _, d in pairs(self.devices) do
@@ -271,7 +329,8 @@ function registry:look(model, serial)
 				self:_configure(d)
 			end
 			if here and place then
-				d.values = values(s, place, d.zone)
+				local w = not d.raw and self.still[d.serial]
+				d.values = values(s, place, d.zone, w and w:kept(d.zone) or 0)
 			end
 			d.rules:view({ available = here or false, present = place ~= nil, occupied = place and place.occupied })
 			local news = d.values and not same(d.values, d.said or {})
@@ -299,7 +358,17 @@ function registry:_flush()
 	end
 end
 
+-- Once a minute: without positions nobody is kept (section 5.9).
+function registry:expire(model)
+	for serial, w in pairs(self.still) do
+		if w:expire(self.o.now()) then
+			self:look(model, serial)
+		end
+	end
+end
+
 function registry:lost()
+	self.still = {}
 	for _, d in pairs(self.devices) do
 		if not d.stored.ended then
 			self:_away(d, "server")
@@ -352,7 +421,7 @@ function registry:tidy()
 	self:_flush()
 end
 
--- A device has started, was bound, or its Empty Delay was changed. One that
+-- A device has started, was bound, or one of its settings was changed. One that
 -- knows its place and is not listed (the bridge was deleted and added again)
 -- is taken back when nobody else has the place.
 function registry:hello(params)
@@ -374,6 +443,10 @@ function registry:hello(params)
 	local delay = num.within(params.delay, 0, registry.LONGEST_DELAY, 0)
 	if delay ~= d.delay then
 		d.delay, self.dirty = delay, true
+	end
+	local raw = params.keep == "0" or nil
+	if raw ~= d.raw then
+		d.raw, self.dirty = raw, true
 	end
 	d.configured = true
 	self:_configure(d)

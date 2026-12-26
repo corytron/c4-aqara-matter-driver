@@ -463,4 +463,68 @@ describe("the presence devices", function()
 		assert.equal(2, kept.starts)
 		assert.equal(t.c4:GetTime() - 50000, kept.base)
 	end)
+
+	it("keep somebody who only lies still in the people count, and ask for positions for it", function()
+		local t = added()
+		local function requests()
+			local n, last = 0, nil
+			for _, call in ipairs(t.c4.calls_to("SendToNetwork")) do
+				if call[3]:sub(1, 4) ~= "GET " then
+					local opcode, data = lab.unmask(call[3])
+					local m = opcode == 1 and lab.decode(data)
+					if m and m.command == "device_command" then
+						n, last = n + 1, m.args
+					end
+				end
+			end
+			return n, last
+		end
+		local function dots(...)
+			local list = {}
+			for _, d in ipairs({ ... }) do
+				list[#list + 1] = { targetID = d[1], targetXCoordinate = 0, targetYCoordinate = d[2], targetType = 0,
+					targetZoneId = 1, trackingState = d[3] or 2000 }
+			end
+			t.bytes(lab.text({ event = "node_event", data = { node_id = 1, endpoint_id = 1, cluster_id = 291503116,
+				event_id = 0, data = { location = list } } }))
+		end
+		local function people(n)
+			t.bytes(lab.text({ event = "attribute_updated", data = { 1, "3/291503115/2", n } }))
+		end
+		t.pass(60000)
+		local n, args = requests()
+		assert.is_true(n >= 1)
+		assert.same({ node_id = 1, endpoint_id = 1, cluster_id = 291503116, command_name = "subscribeLocationData",
+			payload = { timeout = 120 } }, args)
+		t.bytes(lab.text({ event = "attribute_updated", data = { 1, "1/1030/0", 1 } }))
+		people(2)
+		dots({ 0, 300 }, { 1, 400 })
+		dots({ 0, 300 }, { 1, 400, 2300 })
+		local events = #t.dev[ZONE].C4.events_fired
+		people(1)
+		dots({ 0, 300 })
+		assert.equal("2 (1 lying still)", t.row(ZONE, "People Count"))
+		assert.equal(events, #t.dev[ZONE].C4.events_fired, "nobody left: no People Count Changed")
+		-- A broken event takes nothing with it, here the message in the same chunk.
+		t.bytes(lab.text({ event = "node_event" }) .. lab.text({ event = "node_event", data = 7 })
+			.. lab.text({ event = "attribute_updated", data = { 1, "3/291503115/2", 0 } }))
+		assert.equal("1 (1 lying still)", t.row(ZONE, "People Count"))
+		people(1)
+		t.bytes(lab.text({ event = "node_updated", data = { node_id = 1, available = false } }))
+		t.bytes(lab.text({ event = "node_updated", data = { node_id = 1, available = true } }))
+		assert.equal("1", t.row(ZONE, "People Count"), "out of reach: the sensor's count alone")
+		people(2)
+		dots({ 0, 300 }, { 1, 400 })
+		dots({ 0, 300 }, { 1, 400, 2300 })
+		people(1)
+		assert.equal("2 (1 lying still)", t.row(ZONE, "People Count"))
+		property(t.dev[ZONE], "Keep Still People", "Off")
+		t.pump()
+		assert.equal("1", t.row(ZONE, "People Count"))
+		property(t.dev[ROOM], "Keep Still People", "Off")
+		t.pump()
+		local asked = requests()
+		t.pass(180000)
+		assert.equal(asked, (requests()), "nobody needs positions")
+	end)
 end)

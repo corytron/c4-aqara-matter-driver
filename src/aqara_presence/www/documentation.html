@@ -35,7 +35,7 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 13px; backgro
 <tr><td>senses motion</td><td>The room or zone became occupied.</td></tr>
 <tr><td>stops sensing motion</td><td>It became empty.</td></tr>
 <tr><td>Entered, Left (events)</td><td>The first person came in, or the last one went. Left comes at once, long before the place is confirmed empty: the person may turn round, and Entered follows. A second person who comes in fires no Entered; only the count changes.</td></tr>
-<tr><td>People Count Changed (event), People Count (condition and variable)</td><td>How many people the sensor counts here. The variable is -1, and no condition is true, while counting is off in the Aqara app. The count can jump for a moment when people are close together.</td></tr>
+<tr><td>People Count Changed (event), People Count (condition and variable)</td><td>How many people the sensor counts here. The variable is -1, and no condition is true, while counting is off in the Aqara app. The count can jump for a moment when people are close together. Somebody who only lies still stays counted, see <b>Keep Still People</b> below.</td></tr>
 <tr><td>Approached, Moved Away (events)</td><td>Somebody came closer to the sensor, or moved away from it. They can fire several times a minute.</td></tr>
 <tr><td>Offline, Online (events)</td><td>The sensor or the Matter server could not be reached for a while, and came back. While it is away, the sensor keeps its last state: lights do not go out because of a network problem.</td></tr>
 <tr><td>Online (condition and variable)</td><td>Whether the state can be trusted now.</td></tr>
@@ -61,12 +61,13 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 13px; backgro
 <tr><td><b>Online</b></td><td>Yes or No.</td></tr>
 <tr><td><b>Kind</b></td><td>Room, or the zone's number and what the Aqara app says it is, for example <code>Zone 1 (bed)</code>.</td></tr>
 <tr><td><b>Occupied</b></td><td>Yes or No, and since when.</td></tr>
-<tr><td><b>People Count</b></td><td>The number of people, or <code>Off in the Aqara app</code>.</td></tr>
+<tr><td><b>People Count</b></td><td>The number of people, for example <code>2 (1 lying still)</code>, or <code>Off in the Aqara app</code>.</td></tr>
 <tr><td><b>Activity</b></td><td>Room only: Moving, Still or Unknown.</td></tr>
 <tr><td><b>Light Level</b></td><td>Room only, in lux.</td></tr>
 <tr><td><b>Absence Confirmation</b></td><td>The waiting time set in the Aqara app before the place counts as empty.</td></tr>
 <tr><td><b>Mounting</b></td><td>Room only: how the sensor says it is mounted, and its tilt.</td></tr>
 <tr><td><b>Empty Delay (s)</b></td><td>Seconds to wait before the device reports empty, 0 to 3600. Somebody coming back ends the wait.</td></tr>
+<tr><td><b>Keep Still People</b></td><td>The sensor stops counting somebody who has not moved for 5 minutes, for example in bed. <code>On</code> (the default): they stay in the count until the sensor finds them again or the place is empty. <code>Off</code>: the count exactly as the sensor gives it. The sensor can take a pet for a person.</td></tr>
 <tr><td><b>Model</b>, <b>Firmware</b></td><td>The sensor's.</td></tr>
 <tr><td><b>Debug Mode</b></td><td><code>Off</code> (the default) or <code>On</code>, which writes debug lines to Composer's Lua output.</td></tr>
 </table>

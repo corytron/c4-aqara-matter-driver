@@ -95,6 +95,17 @@
 				<tooltip>Seconds to wait before the sensor reports empty; somebody coming back cancels the wait (0 = report at once)</tooltip>
 			</property>
 			<property>
+				<name>Keep Still People</name>
+				<type>LIST</type>
+				<items>
+					<item>On</item>
+					<item>Off</item>
+				</items>
+				<default>On</default>
+				<readonly>false</readonly>
+				<tooltip>The sensor stops counting somebody who has not moved for 5 minutes. On: they stay in People Count until the sensor finds them again or the place is empty</tooltip>
+			</property>
+			<property>
 				<name>Model</name>
 				<default></default>
 				<type>STRING</type>
