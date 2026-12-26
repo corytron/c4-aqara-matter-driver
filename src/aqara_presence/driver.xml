@@ -9,9 +9,10 @@
 	<modified>12/25/2026 12:00 PM</modified>
 	<!-- tools/build.sh stamps the git commit count here in the staged copy. -->
 	<version>1</version>
-	<!-- The stock motion sensor icons that ship with Composer. -->
-	<small>devices_sm/contactsingle_motionsensor_close.gif</small>
-	<large>devices_lg/contactsingle_motionsensor_close.gif</large>
+	<!-- docs/design.md section 5.8; image_source="c4z": files of this package under www/
+	     (Fundamentals 19_driver_icon_management). -->
+	<small image_source="c4z">images/devices_sm/aqara_fp400_16.png</small>
+	<large image_source="c4z">images/devices_lg/aqara_fp400_32.png</large>
 	<control>lua_gen</control>
 	<controlmethod>ip</controlmethod>
 	<driver>DriverWorks</driver>
@@ -120,7 +121,7 @@
 	<!-- The device is the motion sensor: OPENED is occupied, CLOSED is empty
 	     (docs/design.md section 5.1). -->
 	<proxies>
-		<proxy proxybindingid="5001" name="Aqara Presence Sensor">contactsingle_motionsensor</proxy>
+		<proxy proxybindingid="5001" name="Aqara Presence Sensor" image_source="c4z" small_image="images/devices_sm/aqara_fp400_16.png" large_image="images/devices_lg/aqara_fp400_32.png">contactsingle_motionsensor</proxy>
 	</proxies>
 	<states>
 		<state>
