@@ -937,6 +937,16 @@ local function new_c4(env)
 		end
 	end
 
+	-- A device's or a room's variable as text, or nil [verified: API
+	-- 36_variable/_5; hardware 2026-12-25: a room's 1000 and 1002].
+	function c4:GetDeviceVariable(id, var)
+		record("GetDeviceVariable", id, var)
+		if not (fake.project.rooms[id] or fake.project.devices[id]) then
+			return nil
+		end
+		return fake.variable_value(id, var)
+	end
+
 	function c4:UnregisterVariableListener(id, var)
 		record("UnregisterVariableListener", id, var)
 		c4.listeners[tostring(id) .. ":" .. tostring(var)] = nil

@@ -28,7 +28,9 @@ listed; what a prerelease brought is in the release that follows it.
   whether anybody moves, as variables, conditions and events, and pass on the
   sensor's own events: entered, left, approached, moved away, and from or to
   which side. Events the sensor stored during a gap in the connection and hands
-  over later are left out (#12).
+  over later are left out. While a video source is on in the room, the event for
+  the light level takes a larger step, so a film does not fire it all the time
+  (#12, #21).
 - Both drivers have their own icon in Composer: the Matter mark for Aqara
   Matter, and the FP400 for the presence sensors. A presence sensor that was
   added before keeps Composer's stock icon until it is added again.

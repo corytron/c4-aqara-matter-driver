@@ -188,7 +188,7 @@ The proxy brings "senses motion" (occupied) and "stops sensing motion"
 | 1 | Entered | both | the first person came in (F12) |
 | 2 | Left | both | the last person went; the room is not confirmed empty yet (F13) |
 | 3 | People Count Changed | both | |
-| 4 | Light Level Changed | room | moved by at least 10 lux and 10 % since the last time. In the dark the sensor jumps to and fro by one step of 7 lux, every few seconds [sensor] |
+| 4 | Light Level Changed | room | moved by at least 5 lux and 10 % since the last time; by at least 10 lux and 10 % while the device's room watches a video source (§5.5) |
 | 5 | Started Moving | room | |
 | 6 | Became Still | room | |
 | 7 | Approached | both | |
@@ -240,6 +240,13 @@ People Tracked. Composer can compare the other variables as they are.
   or a value is missing, its variable is -1 (Moving: 0) and no comparison of it
   is true. "Unknown" between two activities is no news. A zone's device has the
   room's variables and events too, since both are one driver; they stay unused.
+- **Light while a film runs.** A picture really changes the light in the room: with
+  a projector on, 7 and 14 lux took turns every few seconds. [sensor] So Light
+  Level Changed takes a larger step while the room has a video source on. That is
+  so when the room's variables CURRENT_SELECTED_DEVICE (1000) and
+  CURRENT_VIDEO_DEVICE (1002) name the same device, not 0. [controller] The room is
+  the one the device is in. Not known counts as off. The Light Level variable
+  follows every change either way.
 - **Test Programming** (action): sends the opposite of the current state and
   puts the real one back after 30 s.
 
