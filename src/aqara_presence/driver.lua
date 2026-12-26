@@ -109,6 +109,17 @@ local function online(is, quiet)
 	end
 end
 
+-- Whether the room this device is in watches a video source: its selected
+-- device is its video device [hardware 2026-12-25; 0 and 0 when it is off, the
+-- AWOL project]. Asked only when the answer matters.
+local SELECTED, VIDEO = 1000, 1002 -- a room's variables [verified: API 36_variable/_12]
+
+local function watching()
+	local room = C4:RoomGetId()
+	local selected = num.within(C4:GetDeviceVariable(room, SELECTED), 1)
+	return selected ~= nil and selected == num.finite(C4:GetDeviceVariable(room, VIDEO))
+end
+
 -- People, light and activity: the variable first, so that programming on the
 -- event finds the new value. The first value of a new device is no news.
 local function values(p)
@@ -128,7 +139,8 @@ local function values(p)
 	end
 	if lux then
 		local told = st.lux_told
-		if not told or (math.abs(lux - told) >= 10 and math.abs(lux - told) >= told / 10) then
+		local moved = told and math.abs(lux - told)
+		if not told or (moved >= 5 and moved >= told / 10 and (moved >= 10 or not watching())) then
 			st.lux_told = lux
 			if told then
 				C4:FireEventByID(LIGHT)

@@ -21,7 +21,7 @@ without an Aqara hub, watched for about 45 minutes with people in the room.
 | --- | --- | --- | --- |
 | Occupied | yes | yes | The standard occupancy value |
 | People | yes | yes | Aqara's own value. It may be empty when counting is off |
-| Light level | yes | no | Logarithmic: lux = 10^((value − 1) / 10000) |
+| Light level | yes | no | Logarithmic: lux = 10^((value − 1) / 10000). Steps of about 2 lux. A film on a projector moved it between 7 and 14 lux every few seconds [sensor] |
 | Activity: active or still | yes | **no** | Aqara's own value |
 | Enter and leave, approach and depart | yes | yes | Events, not states |
 | Zone type (bed, desk, sofa and so on) | – | yes | The zone's **name is not sent** |
