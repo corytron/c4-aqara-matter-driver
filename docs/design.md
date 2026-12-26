@@ -45,6 +45,7 @@ Q1 to Q3 of the draft became D12 to D14.
 | D13 | Programming by where people are uses the zones first. Positions are available to Control4 programming as well: commands, variables and an event on the room's device (§5.6). | Maintainer (was Q2). The sensor has mains power, so asking often costs no battery. |
 | D14 | **Speed first.** The driver adds no delay to anything the sensor reports while it is connected: no smoothing, no holding back, no polling. "Occupied" is never delayed by any setting. The only waiting time is Empty Delay, for "empty" alone, and it is 0 until the owner sets it (§5.7). | Maintainer: automations as close to real time as the technology allows (settles Q3). |
 | D15 | The bridge's icon is the real Matter mark, not something like it; the sensor's looks like the FP400. | Maintainer. He knows that the mark is a trademark of the Connectivity Standards Alliance and takes that risk. The manuals name the owner of the mark and say that the project is not affiliated with it. |
+| D16 | **No borders of its own.** The driver is for anybody's home: it knows no lines, areas or rules that belong to one house. It hands on the zones, the other signals and the positions; the rest is programming (#31). | Maintainer. Zones are drawn in the Aqara app (D3); whoever needs a finer border compares the position variables (§5.6). |
 
 ## 4. The bridge: Aqara Matter
 
@@ -394,15 +395,16 @@ of simulation per stage; then the driver goes on.
 ## 9. Not in the first version
 
 Posture and falls (the sensor does not offer them), drawing zones from
-Control4, areas of our own finer than the sensor's zones, visitor statistics, smoothing of the people count, history entries of
-our own, warnings when the sensor is moved, and Aqara devices other than the
+Control4, areas of our own finer than the sensor's zones (D16, for good),
+visitor statistics, smoothing of the people count, history entries of our own, warnings when the sensor is moved, and Aqara devices other than the
 FP400. Another Aqara presence sensor over Matter may work for its room; that is
 not promised.
 
 ## 10. Still unknown
 
-- Whether a zone keeps its number when it is resized (Z4). If not, D6 needs
-  another answer.
+- Whether a zone always keeps its number when it is resized (Z4). It did when
+  two zones were resized and one shortened (firmware 1.2.0.6, 2026-12-25). If it
+  ever does not, D6 needs another answer.
 - Whether the sensor stands being asked for positions all day (P6), and what
   that does to the Thread network.
 - Whether the controller reaches the server (C27).
