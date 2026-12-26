@@ -16,6 +16,8 @@ Marks:
 - **[SDK]**: Control4's DriverWorks documentation, named by topic and
   paraphrased.
 - **[Hue]**: seen on a real controller by the Hue driver, OS 3.4.x.
+- **[controller]**: seen with this driver on a real controller, OS 3.4.x,
+  2026-12-25.
 - **[assumed]**: not confirmed. To be tested.
 
 ## 1. The motion sensor device
@@ -58,13 +60,13 @@ Marks:
 | --- | --- | --- | --- |
 | C20 | A connection that stays open for weeks | Use a dynamic network connection, not a web transfer: Director runs only four web transfers at a time for all drivers together. | [Hue] |
 | C21 | Director's own keep-connection and monitoring | Off. A quiet connection would count as down. The driver has its own checks ([M3](edge-cases-matter-server.md)). | [SDK] |
-| C22 | A failed connect may say nothing | A timer of 10 seconds. | [Hue] for refused TLS connections |
+| C22 | A failed connect may say nothing | A timer of 2 seconds until the connection is open. While the server's container was away, an attempt got no answer, and when it was given up Director reported its end at once or not at all, never late (9 attempts). A connection that works opened in about 5 ms. | [Hue] for refused TLS connections; [controller] |
 | C28 | The server's address changes from an address to a name | `SetBindingAddress` is documented for addresses only. To be tried on a controller. | [SDK] |
 | C23 | A status report may belong to the previous connection | Count connects, and ignore reports while none is pending. | [Hue] |
 | C24 | JSON `null` arrives as an empty table | Check the type of every value. An empty people count must not become 0. | [Hue] |
 | C25 | JSON is decoded in one go on Director's thread | Large answers block other drivers for a moment. Decode an event only when it concerns a known sensor, and measure the big first answer. | [assumed] |
 | C26 | Large whole numbers lose digits | Do not use the 64-bit values at all. | – |
-| C27 | The controller cannot reach the server | **Not tested yet from a controller.** Both are on the same home network here. | – |
+| C27 | The controller cannot reach the server | On the same home network it can: sensor and zones listed at once. Separate networks are not tested. | [controller] |
 
 ## 5. What differs from Hue
 
