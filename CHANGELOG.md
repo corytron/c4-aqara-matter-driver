@@ -33,5 +33,4 @@ listed; what a prerelease brought is in the release that follows it.
   (#12, #21, #23).
 - Both drivers have their own icon in Composer: the Matter mark for Aqara
   Matter, and the FP400 for the presence sensors. A presence sensor that was
-  added before keeps Composer's stock icon until it is added again. The window
-  at the top of the FP400 is blue while somebody is there (#25, #27).
+  added before keeps Composer's stock icon until it is added again (#25).

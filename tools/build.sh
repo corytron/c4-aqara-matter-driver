@@ -383,8 +383,6 @@ if "driver.xml" in packed:
             element = root.find(tag)
             if element is not None and element.get("image_source") == "c4z" and element.text:
                 icons.append(element.text.strip())
-        for state in root.iter("state"):
-            icons += [e.text.strip() for e in state if e.tag in ("small", "large") and e.get("image_source") == "c4z" and e.text]
         for proxy in root.iter("proxy"):
             if proxy.get("image_source") == "c4z":
                 icons += [proxy.get(a) for a in ("small_image", "large_image") if proxy.get(a)]
