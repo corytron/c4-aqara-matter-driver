@@ -14,6 +14,7 @@
 --   r:look(model, serial)      its picture of one sensor, or of all
 --   r:event(model, data)       a sensor's event
 --   r:uptime(serial, seconds)  the sensor's running time, or nil: just told by the server
+--   r:expire(model)            once a minute, for the people who lie still
 --   r:lost()  r:doubt()  r:sure()   the connection, as aqara/client.lua tells it
 --   r:hello(params)  r:goodbye(id)  r:told(params)   what devices say
 --   r:add(id, serial, zone)    a device was made for a place
@@ -251,8 +252,9 @@ function registry:_still(serial)
 end
 
 function registry:_positions(model, data)
-	local list, serial = model.positions(data), model:serial(data.node_id)
-	if list and serial then
+	local list = model.positions(data)
+	local serial = list and model:serial(data.node_id)
+	if serial then
 		self.took.readings = self.took.readings + 1
 		if self:_still(serial):reading(list, self.o.now()) then
 			self:look(model, serial)
@@ -272,10 +274,13 @@ end
 -- The sensor's counts, in the room and every zone, go through aqara/still.lua
 -- once for each picture of it, whoever follows them.
 function registry:_kept(s)
+	-- What happened while it was away is not known: the sensor's count alone is true.
 	if not s.available then
+		self.still[s.serial] = nil
 		return
 	end
 	local w = self:_still(s.serial)
+	w:only(s.zones)
 	local function one(place, v)
 		w:count(place, v.people, self.o.now())
 		if v.occupied == false then
@@ -353,7 +358,17 @@ function registry:_flush()
 	end
 end
 
+-- Once a minute: without positions nobody is kept (section 5.9).
+function registry:expire(model)
+	for serial, w in pairs(self.still) do
+		if w:expire(self.o.now()) then
+			self:look(model, serial)
+		end
+	end
+end
+
 function registry:lost()
+	self.still = {}
 	for _, d in pairs(self.devices) do
 		if not d.stored.ended then
 			self:_away(d, "server")

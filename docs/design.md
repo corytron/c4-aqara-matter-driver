@@ -341,8 +341,10 @@ cannot be told to keep them, so the bridge does. `aqara/still.lua`:
   zone, they are taken out of the old one at once. With several to choose from
   it is the nearest. One that went without a reason, as when the app saves its
   settings, is remembered for 10 minutes for this choice only and not counted.
-- **Given up:** the zone or the room turns empty, or no positions came for 3
-  minutes. Then the sensor's count alone is true.
+- **Given up:** the zone or the room turns empty, the zone is deleted, the server
+  or the sensor was out of reach, or no positions came for 3 minutes. Then the
+  sensor's count alone is true, in the zone and in the room: too few for a while
+  is better than too many for good.
 - Everybody else who goes is gone at once. Nothing waits, so D14 holds.
 - **Limits.** Somebody kept who is first seen again more than 1.5 m away stays
   counted in the old zone until it is empty. The sensor may find one person and

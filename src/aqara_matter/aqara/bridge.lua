@@ -152,6 +152,7 @@ function bridge:_ask()
 	self:_quiet()
 	self.asking = self.o.timer(bridge.ASK, function()
 		self.asking = nil
+		self.o.registry:expire(self.model)
 		self:_ask()
 	end)
 	for _, serial in ipairs(self.model:sensors()) do

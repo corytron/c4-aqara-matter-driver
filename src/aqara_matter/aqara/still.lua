@@ -6,6 +6,8 @@
 --   s:count(place, n, now)   the sensor's count of a place (0 the room, else the zone) -> the count with them
 --   s:kept(place)            how many of them are in it
 --   s:empty(place)           the sensor says nobody is there
+--   s:only(zones)            the zones there are, { [n] = ... }: people of others are given up
+--   s:expire(now)            true when they were given up because no positions came
 --
 -- Times in milliseconds. What the sensor does, always in this order: the
 -- position says "too still", the count falls 0.08 s later, the position goes
@@ -40,18 +42,37 @@ function still:_drop(p)
 	end
 end
 
--- Those who can count no more: one whose count never fell, one that was only remembered.
+-- Those who can count no more: one whose count never fell, one that was only
+-- remembered, one who was never gone. True when one of them was counted.
 function still:_tidy(now)
+	local changed = false
 	for i = #self.people, 1, -1 do
 		local p = self.people[i]
 		if p.found and now - p.found > still.RISES then
 			p.found = nil -- the count did not rise: it was somebody else
+			if not p.gone then
+				changed = changed or counted(p)
+				table.remove(self.people, i)
+			end
 		end
 		local wait = p.reason and still.FALLS or still.REMEMBERED
-		if not counted(p) and now - p.since > wait then
+		if self.people[i] == p and not counted(p) and now - p.since > wait then
 			table.remove(self.people, i)
 		end
 	end
+	return changed
+end
+
+function still:expire(now)
+	if not self.at or now - self.at <= still.SILENCE then
+		return false
+	end
+	local changed = false
+	for _, p in ipairs(self.people) do
+		changed = changed or counted(p)
+	end
+	self.people, self.seen, self.at = {}, nil, nil
+	return changed
 end
 
 -- The nearest one a new position can be.
@@ -68,13 +89,10 @@ function still:_match(q)
 end
 
 function still:reading(list, now)
-	local before, seen, changed = self.seen, {}, false
-	if self.at and now - self.at > still.SILENCE then
-		changed = #self.people > 0
-		self.people, before = {}, nil
-	end
+	local changed = self:expire(now)
+	local before, seen = self.seen, {}
 	self.at = now
-	self:_tidy(now)
+	changed = self:_tidy(now) or changed
 	for _, q in ipairs(list) do
 		if q.id and q.person then
 			seen[q.id] = q
@@ -84,6 +102,10 @@ function still:reading(list, now)
 				q.leaving = { x = q.x, y = q.y, zone = q.zone, since = now, reason = true, places = {} }
 				self.people[#self.people + 1] = q.leaving
 			elseif q.leaving and q.reason ~= still.TOO_STILL then
+				if q.reason == still.WALKED_OUT then
+					changed = changed or counted(q.leaving)
+					self:_drop(q.leaving)
+				end
 				q.leaving.found, q.leaving = now, nil -- it stays after all
 			end
 		end
@@ -104,7 +126,7 @@ function still:reading(list, now)
 		elseif p then
 			p.found = now
 			-- Up and in another zone: the old zone's count will not rise.
-			if p.zone and p.zone ~= q.zone and p.places[p.zone] then
+			if p.zone and p.zone ~= ROOM and p.zone ~= q.zone and p.places[p.zone] then
 				p.places[p.zone] = nil
 				changed = true
 			end
@@ -151,9 +173,17 @@ end
 function still:empty(place)
 	for i = #self.people, 1, -1 do
 		local p = self.people[i]
-		p.places[place] = nil
-		if place == ROOM or (place == p.zone and p.gone and not counted(p)) then
+		if place == ROOM or p.places[place] then
 			table.remove(self.people, i)
+		end
+	end
+end
+
+function still:only(zones)
+	for place in pairs(self.last) do
+		if place ~= ROOM and not zones[place] then
+			self:empty(place)
+			self.last[place] = nil
 		end
 	end
 end
