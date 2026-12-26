@@ -318,25 +318,43 @@ describe("the presence devices", function()
 
 	it("fire Light Level Changed only for a real step, the variable follows at once", function()
 		local t = added()
-		set(t, "2/1024/0", 20335) -- 108 lux
+		set(t, "2/1024/0", 20212) -- 105 lux, less than 10 %
 		assert.same({}, fired(t, ROOM))
-		assert.equal("108", var(t, ROOM, "Light Level"))
+		assert.equal("105", var(t, ROOM, "Light Level"))
 		set(t, "2/1024/0", 20493) -- 112
 		assert.same({ 4 }, fired(t, ROOM))
-		set(t, "2/1024/0", 1) -- 1
+		set(t, "2/1024/0", 8451) -- 7
 		assert.same({ 4 }, fired(t, ROOM))
-		for _ = 1, 3 do -- the steps a real sensor makes in the dark
-			set(t, "2/1024/0", 11462) -- 14
-			assert.equal("14", var(t, ROOM, "Light Level"))
-			t.dev[ROOM].C4.events_fired = {}
-			set(t, "2/1024/0", 8451) -- 7
-			set(t, "2/1024/0", 11462)
-			assert.same({}, fired(t, ROOM))
-		end
-		set(t, "2/1024/0", 8451)
+		set(t, "2/1024/0", 10414) -- 11
 		assert.same({}, fired(t, ROOM))
-		assert.is_true(test(t, ROOM, "NUMBER_LIGHT_LEVEL", "LESS_THAN", "10"))
-		assert.is_false(test(t, ZONE, "NUMBER_LIGHT_LEVEL", "LESS_THAN", "10"))
+		set(t, "2/1024/0", 11462) -- 14
+		assert.same({ 4 }, fired(t, ROOM))
+		assert.is_true(test(t, ROOM, "NUMBER_LIGHT_LEVEL", "LESS_THAN", "15"))
+		assert.is_false(test(t, ZONE, "NUMBER_LIGHT_LEVEL", "LESS_THAN", "15"))
+	end)
+
+	it("take a larger step for the light while the room watches a video source", function()
+		local t = added()
+		local room = t.dev[ROOM].C4:RoomGetId()
+		local function flicker() -- a film on a projector, as recorded
+			set(t, "2/1024/0", 8451)
+			fired(t, ROOM)
+			set(t, "2/1024/0", 11462)
+			assert.equal("14", var(t, ROOM, "Light Level"))
+			return fired(t, ROOM)
+		end
+		assert.same({ 4 }, flicker())
+		fake.set_variable(room, 1000, 1291)
+		assert.same({ 4 }, flicker(), "music: selected, but no video")
+		fake.set_variable(room, 1002, 1291)
+		set(t, "2/1024/0", 8451)
+		fired(t, ROOM)
+		assert.same({}, flicker())
+		set(t, "2/1024/0", 20001) -- 100
+		assert.same({ 4 }, fired(t, ROOM), "a lamp still counts")
+		fake.set_variable(room, 1000, 0)
+		fake.set_variable(room, 1002, 0)
+		assert.same({ 4 }, flicker(), "the room is off")
 	end)
 
 	it("fire Started Moving and Became Still", function()
