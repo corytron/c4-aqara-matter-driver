@@ -233,7 +233,7 @@
 			<name>NUMBER_PEOPLE_COUNT</name>
 			<type>NUMBER</type>
 			<condition_statement>People Count</condition_statement>
-			<description>NAME People Count is LOGIC INTEGER</description>
+			<description>NAME People Count LOGIC INTEGER</description>
 			<minimum>0</minimum>
 			<maximum>255</maximum>
 		</conditional>
@@ -242,7 +242,7 @@
 			<name>NUMBER_LIGHT_LEVEL</name>
 			<type>NUMBER</type>
 			<condition_statement>Light Level (lux)</condition_statement>
-			<description>NAME Light Level is LOGIC INTEGER lux</description>
+			<description>NAME Light Level LOGIC INTEGER lux</description>
 			<minimum>0</minimum>
 			<maximum>100000</maximum>
 		</conditional>

@@ -325,7 +325,15 @@ describe("the presence devices", function()
 		assert.same({ 4 }, fired(t, ROOM))
 		set(t, "2/1024/0", 1) -- 1
 		assert.same({ 4 }, fired(t, ROOM))
-		set(t, "2/1024/0", 6022) -- 4
+		for _ = 1, 3 do -- the steps a real sensor makes in the dark
+			set(t, "2/1024/0", 11462) -- 14
+			assert.equal("14", var(t, ROOM, "Light Level"))
+			t.dev[ROOM].C4.events_fired = {}
+			set(t, "2/1024/0", 8451) -- 7
+			set(t, "2/1024/0", 11462)
+			assert.same({}, fired(t, ROOM))
+		end
+		set(t, "2/1024/0", 8451)
 		assert.same({}, fired(t, ROOM))
 		assert.is_true(test(t, ROOM, "NUMBER_LIGHT_LEVEL", "LESS_THAN", "10"))
 		assert.is_false(test(t, ZONE, "NUMBER_LIGHT_LEVEL", "LESS_THAN", "10"))

@@ -187,7 +187,7 @@ The proxy brings "senses motion" (occupied) and "stops sensing motion"
 | 1 | Entered | both | the first person came in (F12) |
 | 2 | Left | both | the last person went; the room is not confirmed empty yet (F13) |
 | 3 | People Count Changed | both | |
-| 4 | Light Level Changed | room | moved by at least 5 lux and 10 % since the last time |
+| 4 | Light Level Changed | room | moved by at least 10 lux and 10 % since the last time. In the dark the sensor jumps to and fro by one step of 7 lux, every few seconds [sensor] |
 | 5 | Started Moving | room | |
 | 6 | Became Still | room | |
 | 7 | Approached | both | |

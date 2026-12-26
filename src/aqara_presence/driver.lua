@@ -128,7 +128,7 @@ local function values(p)
 	end
 	if lux then
 		local told = st.lux_told
-		if not told or (math.abs(lux - told) >= 5 and math.abs(lux - told) >= told / 10) then
+		if not told or (math.abs(lux - told) >= 10 and math.abs(lux - told) >= told / 10) then
 			st.lux_told = lux
 			if told then
 				C4:FireEventByID(LIGHT)
