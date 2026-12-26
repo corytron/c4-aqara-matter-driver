@@ -67,7 +67,7 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 13px; backgro
 <tr><td><b>Absence Confirmation</b></td><td>The waiting time set in the Aqara app before the place counts as empty.</td></tr>
 <tr><td><b>Mounting</b></td><td>Room only: how the sensor says it is mounted, and its tilt.</td></tr>
 <tr><td><b>Empty Delay (s)</b></td><td>Seconds to wait before the device reports empty, 0 to 3600. Somebody coming back ends the wait.</td></tr>
-<tr><td><b>Keep Still People</b></td><td>The sensor stops counting somebody who has not moved for 5 minutes, for example in bed. <code>On</code> (the default): they stay in the count until the sensor finds them again or the place is empty. <code>Off</code>: the count exactly as the sensor gives it. The sensor can take a pet for a person.</td></tr>
+<tr><td><b>Keep Still People</b></td><td>The sensor stops counting somebody who stays in an interference area of the Aqara app for 5 minutes, for example in bed. Best draw no such area where somebody lies or sits. <code>On</code> (the default): they stay in the count until the sensor finds them again or the place is empty. <code>Off</code>: the count exactly as the sensor gives it. The sensor can take a pet for a person. Switch it off if something that is nobody, such as a fan, stays in the count.</td></tr>
 <tr><td><b>Model</b>, <b>Firmware</b></td><td>The sensor's.</td></tr>
 <tr><td><b>Debug Mode</b></td><td><code>Off</code> (the default) or <code>On</code>, which writes debug lines to Composer's Lua output.</td></tr>
 </table>

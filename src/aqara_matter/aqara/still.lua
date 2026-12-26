@@ -10,13 +10,13 @@
 --   s:expire(now)            true when they were given up because no positions came
 --
 -- Times in milliseconds. What the sensor does, always in this order: the
--- position says "too still", the count falls 0.08 s later, the position goes
+-- position says "dropped", the count falls 0.08 s later, the position goes
 -- 0.2 s after that. Found again: a new position, then the higher count.
 
 local still = {}
 still.__index = still
 
-still.TOO_STILL, still.WALKED_OUT = 3, 8 -- why a position goes
+still.DROPPED, still.WALKED_OUT = 3, 8 -- why a position goes
 still.FALLS = 2000 -- the count falls within this
 still.RISES = 5000 -- the count rises within this after somebody was found
 still.NEAR = 150 -- cm
@@ -98,10 +98,10 @@ function still:reading(list, now)
 			seen[q.id] = q
 			local was = before and before[q.id]
 			q.leaving = was and was.leaving
-			if q.reason == still.TOO_STILL and not q.leaving then
+			if q.reason == still.DROPPED and not q.leaving then
 				q.leaving = { x = q.x, y = q.y, zone = q.zone, since = now, reason = true, places = {} }
 				self.people[#self.people + 1] = q.leaving
-			elseif q.leaving and q.reason ~= still.TOO_STILL then
+			elseif q.leaving and q.reason ~= still.DROPPED then
 				if q.reason == still.WALKED_OUT then
 					changed = changed or counted(q.leaving)
 					self:_drop(q.leaving)

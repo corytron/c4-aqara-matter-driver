@@ -103,7 +103,7 @@
 				</items>
 				<default>On</default>
 				<readonly>false</readonly>
-				<tooltip>The sensor stops counting somebody who has not moved for 5 minutes. On: they stay in People Count until the sensor finds them again or the place is empty</tooltip>
+				<tooltip>The sensor stops counting somebody who stays in an interference area for 5 minutes. On: they stay in People Count until the sensor finds them again or the place is empty</tooltip>
 			</property>
 			<property>
 				<name>Model</name>
