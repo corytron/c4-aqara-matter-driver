@@ -140,7 +140,7 @@ local function values(p)
 	if lux then
 		local told = st.lux_told
 		local moved = told and math.abs(lux - told)
-		if not told or (moved >= 5 and moved >= told / 10 and (moved >= 10 or not watching())) then
+		if not told or (moved >= 2 and ((moved >= 10 and moved >= told / 10) or not watching())) then
 			st.lux_told = lux
 			if told then
 				C4:FireEventByID(LIGHT)
