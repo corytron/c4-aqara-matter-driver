@@ -106,7 +106,7 @@ caught. Among them: trusting values of an unavailable sensor, no check for
 silence, forgetting the last state at a restart, reporting empty when offline,
 and taking a connection for an answer.
 
-**The Lua does the same.** The tests replay 34 chosen histories through the
+**The Lua does the same.** The tests replay 35 chosen histories through the
 real `frames.lua`, `client.lua`, `model.lua` and `presence.lua`, as WebSocket
 bytes, and compare every output to the millisecond. Another 4,000 new ones
 matched as well. Before that, one in 3,000 did not: the model said "empty" for

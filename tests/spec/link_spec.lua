@@ -36,7 +36,7 @@ local function run(h)
 
 	local net = {
 		connect = function() out("connect") end,
-		close = function() out("drop") end,
+		close = function() out("drop") link:closed() end,
 		send = function(bytes)
 			if bytes:sub(1, 4) == "GET " then
 				return

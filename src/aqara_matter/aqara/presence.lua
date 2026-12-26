@@ -113,8 +113,11 @@ function presence:view(v)
 	if v.occupied == nil then
 		return
 	end
-	if self.first and self.stored.occupied == v.occupied then
-		self.o.contact(v.occupied, true)
+	local ms = self.stored.occupied and not v.occupied and not self.due and self.o.empty_delay() or 0
+	-- The first word after a start is always passed on: as a state when it is
+	-- the same as before, or while Empty Delay still holds "empty" back.
+	if self.first and self.stored.occupied ~= nil and (self.stored.occupied == v.occupied or ms > 0) then
+		self.o.contact(self.stored.occupied, true)
 	end
 	self.first = false
 	if v.occupied then
@@ -122,7 +125,6 @@ function presence:view(v)
 		self.due = false
 		self:_say(true)
 	else
-		local ms = self.stored.occupied and not self.due and self.o.empty_delay() or 0
 		if ms > 0 then
 			self:_arm("empty", ms, self._empty)
 		else

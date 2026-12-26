@@ -50,6 +50,7 @@ function net.close()
 	if tcp then
 		tcp:close()
 		tcp = nil
+		link:closed()
 	end
 end
 function net.send(bytes)
@@ -166,7 +167,8 @@ while now() < stop do
 			if tcp:getpeername() then
 				link:opened()
 			else
-				net.close()
+				tcp:close()
+				tcp = nil
 				link:closed("refused")
 			end
 		elseif #r > 0 then
@@ -178,7 +180,8 @@ while now() < stop do
 				received, busiest = received + #bytes, math.max(busiest, os.clock() - start)
 			end
 			if err == "closed" and tcp then
-				net.close()
+				tcp:close()
+				tcp = nil
 				link:closed()
 			end
 		end

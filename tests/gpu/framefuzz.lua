@@ -213,7 +213,7 @@ end
 
 local function values(row, base)
 	local clock, m, zone, opens = lab.clock(), model.new(), nil, 0
-	local stored = { occupied = true, online = true }
+	local stored, link = { occupied = true, online = true }
 	local function see()
 		look(m)
 		local sensor = m:sensor("TEST-SERIAL-1")
@@ -226,9 +226,9 @@ local function values(row, base)
 		timer = clock.timer, stored = stored, empty_delay = function() return 0 end,
 		contact = function(o) assert(type(o) == "boolean") end, online = function() end, ended = function() end,
 	})
-	local link = client.new({
+	link = client.new({
 		host = "10.0.2.180", port = 5580, timer = clock.timer, log = quiet,
-		net = { connect = function() opens = opens + 1 end, send = function() end, close = function() end },
+		net = { connect = function() opens = opens + 1 end, send = function() end, close = function() link:closed() end },
 		json = { encode = function() return "{}" end, decode = function() return current end },
 		on = {
 			snapshot = function(nodes) m:reset(nodes) see() end,

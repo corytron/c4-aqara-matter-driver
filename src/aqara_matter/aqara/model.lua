@@ -5,6 +5,7 @@
 --   m:reset(nodes)                the answer to start_listening
 --   serial, all = m:event(name, data)
 --       serial: the sensor whose values may have changed; all: or its zones, or its being there
+--   m:serial(node_id)             whose event it is, or nil
 --   m:sensors()                   the serial numbers, sorted
 --   m:sensor(serial)              { serial, node, available, product, firmware, room = {}, zones = { [n] = {} },
 --                                 drawn = {}, endpoints = {} }
@@ -61,6 +62,12 @@ function model:_node(n)
 	if not id then
 		return nil
 	end
+	-- News about a known sensor without its values: only whether it can be reached.
+	if type(a) ~= "table" and self.nodes[id] then
+		self.nodes[id].available = n.available == true
+		self:_choose(self.nodes[id].serial)
+		return self.nodes[id].serial
+	end
 	self:_forget(id)
 	if type(a) ~= "table" or a["0/40/2"] ~= AQARA then
 		return nil
@@ -75,27 +82,38 @@ function model:_node(n)
 	if not serial or #ends == 0 then
 		return nil
 	end
-	-- Two nodes with one serial number: a sensor paired again whose old entry
-	-- is still there. The one that can be reached wins, then the newer.
-	local other = self.serials[serial]
-	if other then
-		local old = self.nodes[other]
-		if old.available and n.available ~= true or (old.available == (n.available == true) and other > id) then
-			return nil
-		end
-		self:_forget(other)
-	end
 	self.nodes[id] = { serial = serial, available = n.available == true, a = a }
-	self.serials[serial] = id
+	self:_choose(serial)
 	return serial
+end
+
+-- Two nodes with one serial number: a sensor paired again whose old entry is
+-- still there. The one that can be reached counts, then the newer.
+function model:_choose(serial)
+	local best
+	for id, n in pairs(self.nodes) do
+		if n.serial == serial then
+			local b = best and self.nodes[best]
+			if not b or (n.available and not b.available) or (n.available == b.available and id > best) then
+				best = id
+			end
+		end
+	end
+	self.serials[serial] = best
 end
 
 function model:_forget(id)
 	local n = self.nodes[id]
 	if n then
-		self.nodes[id], self.serials[n.serial] = nil, nil
+		self.nodes[id] = nil
+		self:_choose(n.serial)
 		return n.serial
 	end
+end
+
+function model:serial(node_id)
+	local n = whole(node_id) and self.nodes[node_id]
+	return n and self.serials[n.serial] == node_id and n.serial or nil
 end
 
 function model:event(name, data)

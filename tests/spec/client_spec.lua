@@ -16,7 +16,9 @@ local function start()
 			connect = note("connect"),
 			close = function()
 				note("close")()
-				t.c:closed("closed by us") -- Director may report it at once
+				if not t.late then
+					t.c:closed("closed by us") -- Director may report it at once
+				end
 			end,
 			send = function(bytes)
 				if bytes:sub(1, 4) ~= "GET " then
@@ -77,10 +79,10 @@ describe("the client", function()
 		}) do
 			local t = start()
 			t.info(change)
-			assert.equal("connect refused lost close", t.kinds())
+			assert.equal("connect refused close lost", t.kinds())
 			assert.truthy(t.log[2][2]:find(text, 1, true))
 			t.clock.to(100)
-			assert.equal("connect refused lost close connect", t.kinds())
+			assert.equal("connect refused close lost connect", t.kinds())
 		end
 	end)
 
@@ -96,7 +98,7 @@ describe("the client", function()
 		t.live()
 		t.c:received(lab.frame(9, "x") .. lab.frame(8, "\3\232") .. lab.text({ event = "node_added", data = {} }))
 		assert.same({ 1, 10 }, t.sent)
-		assert.equal("connect snapshot lost close", t.kinds())
+		assert.equal("connect snapshot close lost", t.kinds())
 		t.c:received(lab.frame(9, "late"))
 		assert.same({ 1, 10 }, t.sent)
 	end)
@@ -114,7 +116,7 @@ describe("the client", function()
 		local t = start()
 		t.info()
 		t.c:received(lab.text({ message_id = t.asked[1].message_id, error_code = 9, details = "no" }))
-		assert.equal("connect lost close", t.kinds())
+		assert.equal("connect close lost", t.kinds())
 	end)
 
 	it("answers every request exactly once: result, error, no answer, lost, not connected", function()
@@ -136,6 +138,66 @@ describe("the client", function()
 		t.c:request("d", nil, fn)
 		t.c:closed()
 		assert.same({ "not connected", "fine", "error 5", "no answer", "connection lost" }, got)
+	end)
+
+	it("does not take the late end of an old connection for the new one's", function()
+		local t = start()
+		t.live()
+		t.late = true
+		t.c:stop()
+		t.c:start() -- a new address
+		assert.equal("connect snapshot close", t.kinds())
+		t.clock.to(150)
+		t.c:received(lab.frame(9, "late"))
+		t.c:closed("late")
+		assert.equal("connect snapshot close connect", t.kinds())
+		t.c:received("late bytes")
+		t.info()
+		assert.equal(2, #t.asked)
+		t.c:closed("the new one")
+		assert.equal("connect snapshot close connect lost", t.kinds())
+	end)
+
+	it("waits at most a second for that report", function()
+		local t = start()
+		t.live()
+		t.late = true
+		t.c:received(lab.frame(8, ""))
+		t.clock.to(1099)
+		assert.equal("connect snapshot close lost", t.kinds())
+		t.clock.to(1100)
+		assert.equal("connect snapshot close lost connect", t.kinds())
+		t.info()
+		assert.equal(2, #t.asked)
+	end)
+
+	it("stays stopped when a callback stops it", function()
+		for _, name in ipairs({ "refused", "lost" }) do
+			local t = start()
+			t.c.on[name] = function() t.c:stop() end
+			t.info({ schema_version = 10 })
+			t.clock.to(60000)
+			assert.equal(name == "lost" and "connect refused close" or "connect close", t.kinds())
+			assert.equal(0, t.clock.count())
+		end
+		local t = start()
+		t.live()
+		t.c:request("a", nil, function() t.c:stop() end)
+		t.c:closed()
+		t.clock.to(60000)
+		assert.equal("connect snapshot", t.kinds())
+	end)
+
+	it("ends a doubt with a whole message, not with a part of one", function()
+		local t = start()
+		t.live()
+		t.clock.to(40000)
+		local all = lab.text({ event = "attribute_updated", data = { 1, "3/1030/0", 1 } })
+		t.c:received(all:sub(1, 10))
+		assert.equal("connect snapshot doubt", t.kinds())
+		t.clock.to(60000)
+		t.c:received(all:sub(11))
+		assert.equal("connect snapshot doubt event sure", t.kinds())
 	end)
 
 	it("stops with no timer left, and starts again", function()

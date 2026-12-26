@@ -96,6 +96,7 @@ reconnecting and monitoring switched off (C20, C21).
 | Pings from the server | answered at once |
 | Nothing received at all | after 40 s a ping of our own, 15 s later the connection is given up (M3) |
 | Delay before the next try | 0.1 s, doubling to 15 s; back to 0.1 s after a complete answer to `start_listening` |
+| The driver ends a connection itself | the next try waits until Director reports the end, at most 1 s: a late report must not end the new connection (C23) |
 | Largest message | 8 MB; above that the connection is dropped and Status says so |
 | Status shows an outage | after 60 s |
 | Devices go offline | after 300 s without a complete answer to `start_listening`; being connected is not enough (D8) |
@@ -199,7 +200,7 @@ People Tracked. Composer can compare the other variables as they are.
 - **First state after a start.** Nothing goes to the proxy until the server's
   value is known. The same as the last one sent: `STATE_OPENED` or
   `STATE_CLOSED`, which fires nothing. Different: `OPENED` or `CLOSED`, once
-  (C5, C8).
+  (C5, C8). While Empty Delay holds "empty" back, it is `STATE_OPENED`.
 - **Later** only a real change is sent.
 - **A value counts only while the server calls the sensor available** (M12).
   After a restart the server lists old values: this rule is what keeps it from
