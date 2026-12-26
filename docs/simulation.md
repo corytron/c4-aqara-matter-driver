@@ -113,6 +113,33 @@ matched as well. Before that, one in 3,000 did not: the model said "empty" for
 a zone that had just been deleted, the Lua did not. The Lua was right, and both
 now follow §5.7.
 
+### zonesim, stage 3
+
+One sensor with a room and two zones, the bridge and up to six devices, for an
+hour in which the devices, the bridge and the whole controller restart in any
+order, zones are deleted and drawn again, and devices are added and deleted.
+30,000 such histories take 4 seconds. With the rules of design §6 none of them
+leaves a device without a value or with a wrong one for more than a second, on
+another zone, doubled or missing. Each rule is needed: without it the histories
+that go wrong are
+
+| Left out | Goes wrong | Of 30,000 |
+| --- | --- | --- |
+| The bridge listens to a device that starts | a device without a value | 29,999 |
+| A deleted zone stays given up when its number comes back | a device on another zone | 11,300 |
+| Add Sensor looks at what exists | two devices for a zone | 19,823 |
+| Nothing is said before the server has answered | an old state at the start | 2,175 |
+| Only bound devices count as existing | a zone that cannot be added again | 618 |
+| The end is said again to a device that starts | a deleted zone stays occupied | 35 |
+| A start of the device makes the bridge owe it the state | a device without a value | 36 |
+| The bridge tells everybody after its own start | a device without a value | 23 |
+
+60 histories are kept in `tests/fixtures/zone_histories.jsonl` and replayed
+through both drivers by every test run (`tests/spec/zone_spec.lua`). They found
+one mistake in the drivers: a new device ignored a change that came before its
+first configuration. `tools/gpu/zone_histories.sh check` replays new ones.
+Re-linking, forgetting and replacing the sensor follow in stage 6.
+
 ### framefuzz
 
 524,288 streams of frames, whole, cut anywhere, or with one broken frame, and

@@ -363,16 +363,14 @@ changed; the Hue project's later additions to it (a timer guard,
 
 ### Forwarded trees
 
-Dormant. The loop can also update devices of another driver that are bound
-to the polling device and have no `Dev Server` of their own (the Hue
-project's bridge updates its light and scene devices this way):
-`devloop.TREES` lists those trees, the polling device fetches and verifies
+The loop also updates the presence devices, which are bound to the bridge and
+have no `Dev Server` of their own (the Hue project's bridge updates its light
+and scene devices this way): `devloop.TREES` lists those trees, the polling device fetches and verifies
 their bundles and sends each, unchanged with its MAC, to the bound devices
 of that driver as `DEV_RELOAD`, and each verifies it with its own baked key
-before it loads it. This project has one driver, which polls for itself, so
-`devloop.TREES` is empty; should a later contract bind a second driver's
-devices to it, the Modern Forms project's `docs/dev-loop.md` describes the
-mechanism in full.
+before it loads it. Their log lines, debug lines excepted, come back through
+the bridge as `DEV_LOG`, each with its device's number. The Modern Forms
+project's `docs/dev-loop.md` describes the mechanism in full.
 
 ## Developer workflow
 
@@ -526,7 +524,7 @@ the dev key signed, and the key never crosses the wire.
   commands cover `set_property` (`Dev Server`, `Debug Mode`, ...) and
   Composer's actions alike, and they are the only way to a driver's
   development commands.
-- **`DEV_RELOAD`** (forwarded trees, dormant). A device that runs the loop
+- **`DEV_RELOAD`** (forwarded trees). A device that runs the loop
   itself refuses every `DEV_RELOAD`; any other verifies the forwarded
   payload against its MAC with its own baked key and loads only a payload
   signed for its own tree.

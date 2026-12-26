@@ -1,11 +1,12 @@
 -- The bridge driver's work: it keeps the connection to the Matter server and
 -- the picture of its sensors, and puts both into words for Composer.
--- docs/design.md section 4. (Stage 2: devices are added in stage 3.)
+-- The devices are aqara/registry.lua's. docs/design.md section 4.
 --
 --   local b = bridge.new({
 --     net =, timer =, json =, log =    as aqara/client.lua takes them
 --     now = f() -> ms,
 --     clock = f() -> "14:02",
+--     registry =,                      aqara/registry.lua: told about the connection and the sensors
 --     show = f(row, text),             a property of driver.xml; called only when the text changes
 --   })
 --   b:connect(host, port)              host "" or nil: no address, no connection
@@ -60,8 +61,14 @@ function bridge:connect(host, port)
 			snapshot = function(nodes, info) self:_snapshot(nodes, info) end,
 			event = function(name, data) self:_event(name, data) end,
 			lost = function(reason) self:_lost(reason) end,
-			doubt = function() self.o.log.debug("silence: a ping was sent") end,
-			sure = function() self.o.log.debug("the server answered") end,
+			doubt = function()
+				self.o.log.debug("silence: a ping was sent")
+				self.o.registry:doubt()
+			end,
+			sure = function()
+				self.o.log.debug("the server answered")
+				self.o.registry:sure()
+			end,
 			refused = function(reason) self.refused = reason end,
 		},
 	})
@@ -79,6 +86,9 @@ function bridge:stop()
 	if self.look then
 		self.look:Cancel()
 		self.look = nil
+	end
+	if self.live then
+		self.o.registry:lost()
 	end
 	self.client, self.host, self.refused, self.was_live, self.live = nil, nil, nil, false, false
 	self.model:reset({})
@@ -103,7 +113,9 @@ function bridge:received(bytes)
 		return
 	end
 	local start = self.o.now()
+	self.o.registry.at = start -- the devices measure from here (section 5.7)
 	self.client:received(bytes)
+	self.o.registry.at = nil
 	self.longest = math.max(self.longest or 0, self.o.now() - start)
 end
 
@@ -117,12 +129,16 @@ function bridge:_snapshot(nodes, info)
 	self.down_since = nil
 	self.version = string.format("%s (schema %d)", info.version:match("(%d+%.%d+[%w.%-]*)") or info.version, info.schema)
 	self.model:reset(nodes)
+	self.o.registry:look(self.model)
 	self.back = {}
 	self:_sensors()
 end
 
 function bridge:_event(name, data)
 	local serial, all = self.model:event(name, data)
+	if serial then
+		self.o.registry:look(self.model, serial) -- first: this is what counts
+	end
 	if serial and all then
 		self:_sensors()
 	end
@@ -149,6 +165,7 @@ function bridge:_lost(reason)
 	end
 	if self.live then
 		self.live = false
+		self.o.registry:lost()
 		self.down_since, self.down_clock = self.o.now(), self.o.clock()
 	end
 	self:refresh()
@@ -290,6 +307,8 @@ function bridge:diagnostics()
 	add("Server: %s; connection: %s", self.version or "?", c.state)
 	add("Connects %d, ended %d, messages %d, longest piece of work %d ms, last outage %.1f s", c.counts.connects,
 		c.counts.drops, c.counts.messages, self.longest or 0, (self.outage or 0) / 1000)
+	local took = self.o.registry.took
+	add("From message to event: %d told, last %s ms, longest %d ms", took.count, word(took.last), took.longest)
 	for i, serial in ipairs(self.model:sensors()) do
 		local s = self.model:sensor(serial)
 		add("Sensor %d: %s, firmware %s, available %s, back %s ms after the server's answer", i, s.product, s.firmware,

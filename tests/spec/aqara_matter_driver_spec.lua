@@ -113,9 +113,10 @@ describe("Aqara Matter driver", function()
 			assert.equal("true", field(bare, "combo"))
 			assert.truthy(bare:find('<proxy name="' .. NAME .. '">aqara_matter</proxy>', 1, true))
 			assert.equal("3.3.0", field(bare, "minimum_os_version"))
-			for _, tag in ipairs({ "connections", "capabilities", "events", "commands", "conditionals" }) do
+			for _, tag in ipairs({ "capabilities", "events", "commands", "conditionals" }) do
 				assert.is_nil(bare:find("<" .. tag, 1, true), tag)
 			end
+			assert.equal("AQARA_MATTER", field(field(bare, "connections"), "classname"))
 		end)
 
 		it("declares the rows of design 4.1 in order, and Dev Server in development builds only", function()
@@ -123,7 +124,9 @@ describe("Aqara Matter driver", function()
 			for body in bare:gmatch("<property>(.-)</property>") do names[#names + 1] = field(body, "name") end
 			assert.same({ "Driver Version", "Status", "Server Address", "Server Port", "Server Version", "Sensors",
 				"Attention", "Last Action", "Debug Mode", "Dev Server" }, names)
-			assert.same("Log Diagnostics", field(field(bare, "action"), "command"))
+			local actions = {}
+			for body in bare:gmatch("<action>(.-)</action>") do actions[#actions + 1] = field(body, "command") end
+			assert.same({ "Add Sensor", "Add One Zone", "Log Diagnostics" }, actions)
 			local block = xml:match("<!%-%- DEV%-ONLY BEGIN.-<!%-%- DEV%-ONLY END %-%->")
 			assert.truthy(block and block:find("<name>Dev Server</name>", 1, true))
 		end)

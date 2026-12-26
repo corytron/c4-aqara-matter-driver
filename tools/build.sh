@@ -2,7 +2,7 @@
 # Ported from corytron/c4-appletv-companion@3b8734d tools/build.sh.
 #
 # Build one build/<driver>.c4z per src/<driver>/driver.xml (today
-# aqara_matter alone) with Control4's dp3 packager. That directory list is the one list of
+# aqara_matter and aqara_presence) with Control4's dp3 packager. That directory list is the one list of
 # the packages (docs/prerelease-design.md, section 2): build/manifest.json
 # names them, and the Release workflow and tools/deploy.py read it from there.
 # A second driver is a second src/<driver>/driver.xml, with no change here.

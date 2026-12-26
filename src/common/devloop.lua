@@ -25,8 +25,7 @@
 -- fails with curl error 2. A tick that fires while the previous chain is
 -- still in flight is skipped.
 --
--- Forwarded side (dormant: every driver of this project polls for itself
--- today): a device of another driver, bound to the polling device as a
+-- Forwarded side (the presence devices): a device of another driver, bound to the polling device as a
 -- consumer on FORWARD_BINDING, never talks to the server. The polling device
 -- hands it its tree's signed bundle as a DEV_RELOAD command, which the
 -- handler from devloop.reload_handler verifies and applies with the same
@@ -98,10 +97,9 @@ devloop.REFUSED_RETRY_MS = 60000 -- a refused bundle version is fetched again at
 -- Apple TV project's loop signed is ever valid here, whatever key signed it.
 devloop.DOMAIN = "c4-aqara-devloop/1\n"
 
--- The trees a polling device forwards to its bound devices: none, since every
--- driver of this project polls for its own tree. A driver whose devices get
+-- The trees a polling device forwards to its bound devices. A driver whose devices get
 -- child devices of another driver bound to them lists those drivers' trees
--- here before devloop.start ({ "aqara_remote" }, say); the children are
+-- here before devloop.start ({ "aqara_presence" }); the children are
 -- the consumer devices bound on FORWARD_BINDING whose driver file is
 -- <tree>.c4z (docs/dev-loop.md, "Forwarded trees").
 devloop.TREES = {}

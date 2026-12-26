@@ -1,0 +1,273 @@
+-- Which Control4 device follows which room or zone, and what each is told.
+-- docs/design.md D5, D6 and sections 5.5 and 6; the simulation zonesim
+-- (docs/simulation.md G3) is the reference, tests/spec/zone_spec.lua replays
+-- its histories.
+--
+--   local r = registry.new({
+--     timer =, log =,                   as aqara/bridge.lua takes them
+--     clock = f() -> seconds,
+--     send = f(device_id, command, params),
+--     load = f() -> list or nil, save = f(list),
+--     bound = f() -> { [device_id] = true },   the devices bound to the bridge
+--   })
+--   r:look(model, serial)      the server's picture of one sensor, or of all
+--   r:lost()  r:doubt()  r:sure()   the connection, as aqara/client.lua tells it
+--   r:hello(params)  r:goodbye(id)  r:told(params)   what devices say
+--   r:add(id, serial, zone)    a device was made for a place
+--   r:follower(serial, zone)   the device that follows it, or nil
+--   r:stop()
+--
+-- A device may start before or after the bridge, and a message to a driver
+-- that is not running is lost. So every message is complete, saying it twice
+-- changes nothing, and a device that starts asks.
+
+local num = require("common.num")
+local presence = require("aqara.presence")
+
+local registry = {}
+registry.__index = registry
+
+registry.ROOM = 0
+registry.LONGEST_DELAY = 3600
+
+-- What the zone types of the Aqara app are called, as far as seen.
+registry.TYPES = { [54] = "Bed" }
+
+function registry.new(o)
+	local r = setmetatable({ o = o, devices = {}, took = { count = 0, longest = 0 } }, registry)
+	for _, d in ipairs(o.load() or {}) do
+		local id = type(d) == "table" and num.within(d.id, 1)
+		if id and type(d.serial) == "string" and num.within(d.zone, 0) then
+			r:_follow(id, d)
+		end
+	end
+	return r
+end
+
+local function key(d)
+	return d.serial .. "/" .. d.zone
+end
+
+-- d: { id, serial, zone, delay (s), type, model, firmware, stored = {} }, all of it kept.
+function registry:_follow(id, d)
+	d.id, d.stored = id, type(d.stored) == "table" and d.stored or {}
+	self.devices[id] = d
+	d.owed = true
+	d.rules = presence.new({
+		timer = function(ms, fn)
+			return self.o.timer(ms, function()
+				fn()
+				self:_flush()
+			end)
+		end,
+		stored = d.stored,
+		empty_delay = function() return (d.delay or 0) * 1000 end,
+		contact = function(occupied) self:_tell(d, { occupied = occupied and "1" or "0" }) end,
+		online = function() self:_tell(d, {}) end,
+		ended = function() self:_tell(d, {}) end,
+	})
+	d.rules:start()
+	return d
+end
+
+function registry:_save()
+	local out = {}
+	for _, d in pairs(self.devices) do
+		out[#out + 1] = {
+			id = d.id, serial = d.serial, zone = d.zone, delay = d.delay, type = d.type, model = d.model,
+			firmware = d.firmware, since = d.since, why = d.why, stored = d.stored,
+		}
+	end
+	table.sort(out, function(a, b) return a.id < b.id end)
+	self.o.save(out)
+end
+
+-- The whole state. "occupied" is left out while the server's word is not
+-- known: the device keeps what it has.
+function registry:_tell(d, params)
+	params.key = key(d)
+	if d.stored.ended then
+		params.ended, params.occupied = d.stored.ended, nil
+	elseif d.stored.online == false then
+		params.online, params.why, params.since = "0", d.why or "server", d.since
+	elseif d.stored.online then
+		params.online = "1"
+	end
+	d.owed = nil
+	params.at = self.at and tostring(self.at) or nil
+	self.o.send(d.id, "AQARA_STATE", params)
+	self.dirty = true
+end
+
+function registry:_configure(d)
+	self.o.send(d.id, "AQARA_CONFIGURE", {
+		key = key(d), zone = tostring(d.zone), type = registry.TYPES[d.type], model = d.model, firmware = d.firmware,
+		delay = tostring(d.delay or 0),
+	})
+end
+
+-- Out of reach, since when and why: for the device's Status.
+function registry:_away(d, why)
+	d.since = d.since or self.o.clock()
+	d.why = why
+end
+
+function registry:look(model, serial)
+	local seen = {}
+	for _, d in pairs(self.devices) do
+		if (not serial or d.serial == serial) and not d.stored.ended then
+			local s = seen[d.serial]
+			if s == nil then
+				s = model:sensor(d.serial) or false
+				seen[d.serial] = s
+			end
+			local place = s and (d.zone == registry.ROOM and s.room or s.zones[d.zone]) or nil
+			local here = s and s.available
+			if here then
+				d.since, d.why = nil, nil
+			else
+				self:_away(d, s and "sensor" or "missing")
+			end
+			if s and (d.model ~= s.product or d.firmware ~= s.firmware or (place and d.type ~= place.type)) then
+				d.model, d.firmware, d.type = s.product, s.firmware, place and place.type or d.type
+				d.configured, self.dirty = nil, true
+			end
+			-- Only a sensor that is there can say that one of its zones is not.
+			-- One the server does not list may be paired again, or the address
+			-- is wrong: it is out of reach, not gone.
+			if not d.configured then
+				d.configured = true
+				self:_configure(d)
+			end
+			d.rules:view({ available = here or false, present = place ~= nil, occupied = place and place.occupied })
+			if d.owed and (here or d.stored.online == false) then
+				self:_tell(d, {})
+			end
+		elseif d.stored.ended and not d.configured then
+			d.configured = true
+			self:_tell(d, {})
+		end
+	end
+	self:_flush()
+end
+
+-- Kept after the devices have been told: it takes time.
+function registry:_flush()
+	if self.dirty then
+		self.dirty = false
+		self:_save()
+	end
+end
+
+function registry:lost()
+	for _, d in pairs(self.devices) do
+		if not d.stored.ended then
+			self:_away(d, "server")
+			d.rules:link_lost()
+		end
+	end
+end
+
+function registry:doubt()
+	for _, d in pairs(self.devices) do
+		d.rules:doubt()
+	end
+end
+
+function registry:sure()
+	for _, d in pairs(self.devices) do
+		d.rules:sure()
+	end
+	self:_flush()
+end
+
+function registry:follower(serial, zone)
+	for _, d in pairs(self.devices) do
+		if d.serial == serial and d.zone == zone and not d.stored.ended then
+			return d.id
+		end
+	end
+end
+
+function registry:add(id, serial, zone)
+	if self.devices[id] then
+		self.devices[id].rules:stop()
+	end
+	self:_follow(id, { serial = serial, zone = zone })
+	self:_save()
+end
+
+-- Devices that were deleted while the bridge was not running are still
+-- listed: before adding, the ones that are bound no more are let go.
+function registry:tidy()
+	local bound = self.o.bound()
+	for id, d in pairs(self.devices) do
+		if not bound[id] then
+			self.o.log.info("device %d is gone or unbound; its place is free", id)
+			d.rules:stop()
+			self.devices[id] = nil
+			self.dirty = true
+		end
+	end
+	self:_flush()
+end
+
+-- A device has started, was bound, or its Empty Delay was changed. One that
+-- knows its place and is not listed (the bridge was deleted and added again)
+-- is taken back when nobody else has the place.
+function registry:hello(params)
+	local id = num.within(params.device_id, 1)
+	if not id then
+		return
+	end
+	local d = self.devices[id]
+	if not d then
+		local serial, zone = tostring(params.key or ""):match("^(.+)/(%d+)$")
+		zone = tonumber(zone)
+		if not serial or self:follower(serial, zone) then
+			self.o.send(id, "AQARA_FORGOTTEN", {})
+			return
+		end
+		d = self:_follow(id, { serial = serial, zone = zone })
+		self.dirty = true
+	end
+	local delay = num.within(params.delay, 0, registry.LONGEST_DELAY, 0)
+	if delay ~= d.delay then
+		d.delay, self.dirty = delay, true
+	end
+	d.configured = true
+	self:_configure(d)
+	d.owed = true
+	if d.stored.online == false and not d.stored.ended then
+		self:_tell(d, {})
+	end
+	d.rules:again()
+	self:_flush()
+	return true
+end
+
+function registry:goodbye(id)
+	local d = self.devices[num.within(id, 1, nil, 0)]
+	if d then
+		d.rules:stop()
+		self.devices[d.id] = nil
+		self:_save()
+	end
+end
+
+-- How long it took from the server's message to Director's event.
+function registry:told(params)
+	local ms = num.within(params.ms, 0, 60000)
+	if ms then
+		local t = self.took
+		t.count, t.last, t.longest = t.count + 1, ms, math.max(t.longest, ms)
+	end
+end
+
+function registry:stop()
+	for _, d in pairs(self.devices) do
+		d.rules:stop()
+	end
+end
+
+return registry

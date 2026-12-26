@@ -26,7 +26,7 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 13px; backgro
 
 <h1>Aqara Matter</h1>
 
-<div class="note"><b>Not ready for use.</b> This build connects to a Matter server and shows which sensors and zones it finds. It does not add motion sensors to Control4 yet. This is a community-written driver, neither Aqara's nor Control4's own.</div>
+<div class="note"><b>Not ready for use.</b> This build adds motion sensors for the room and its zones. People count, light level, enter and leave events and positions come later. This is a community-written driver, neither Aqara's nor Control4's own.</div>
 
 <h2>What the driver is for</h2>
 <p>The first device is the Aqara FP400 presence sensor. The driver will bring what the sensor knows into Control4 programming: whether someone is in the room, whether someone is in each zone drawn in the Aqara app, how bright the room is, and how many people it sees. The sensor joins a small Matter server on the home network, and the driver talks to that server. It will work on the local network only: no cloud service, no Aqara hub and no Home Assistant.</p>
@@ -42,6 +42,8 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 13px; backgro
 <ol>
 <li>On the <b>Properties</b> tab, type the server's address into <b>Server Address</b> and press Set.</li>
 <li>Within a few seconds <b>Status</b> says <code>Connected; 1 sensor</code>, and <b>Sensors</b> how many zones there are. The zones are the ones drawn in the Aqara app.</li>
+<li>Install <b>aqara_presence.c4z</b> in Composer as well (Driver, Add or Update Driver).</li>
+<li>On the <b>Actions</b> tab, click <b>Add Sensor</b>, pick the sensor and a room. <b>Last Action</b> says which devices were made: one for the room and one for each zone.</li>
 </ol>
 
 <h2>Properties</h2>
@@ -74,6 +76,8 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 13px; backgro
 </table>
 
 <h2>Actions</h2>
+<p><b>Add Sensor</b> makes a motion sensor for the room and one for each zone, in the Control4 room you pick. What exists already is left alone, so click it again after drawing a new zone. You can rename and move the devices as you like.</p>
+<p><b>Add One Zone</b> makes the device for one place only, for a sensor that looks into two rooms.</p>
 <p><b>Log Diagnostics</b> writes the state of the connection and of every sensor to the Lua output. Serial numbers, names and addresses are left out, so the text can go into a report on GitHub.</p>
 
 <h2>Where to follow the work</h2>

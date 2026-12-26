@@ -10,6 +10,8 @@ issues and in [`CHANGELOG.md`](../CHANGELOG.md).
   ([#10](https://github.com/corytron/c4-aqara-matter-driver/issues/10)). On a
   real controller it lists the sensor and its zones, and after a restart of the
   server it is back by itself.
+- **Built, not yet on a controller:** the presence device for the room and each
+  zone ([#11](https://github.com/corytron/c4-aqara-matter-driver/issues/11)).
 - **Seen on hardware:** an FP400 (firmware 1.2.0.6) paired over Thread with
   matterjs-server 1.6.2, without an Aqara hub. The server reports the room, a
   zone drawn in the Aqara app, the light level, the number of people, activity,
@@ -20,6 +22,6 @@ issues and in [`CHANGELOG.md`](../CHANGELOG.md).
 ## Next
 
 The driver, in the stages of the approved contract
-([`design.md`](design.md) §8). Next: the
-presence device that programming uses
-([#11](https://github.com/corytron/c4-aqara-matter-driver/issues/11)).
+([`design.md`](design.md) §8). Next: the presence device on the controller,
+then people count, light, activity and events
+([#12](https://github.com/corytron/c4-aqara-matter-driver/issues/12)).

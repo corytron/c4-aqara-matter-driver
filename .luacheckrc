@@ -24,15 +24,17 @@ files["src/aqara_matter/driver.lua"] = {
 	-- defines the three lifecycle ones; the others are the network, binding
 	-- and variable entry points the driver is expected to define (its
 	-- connection to the Matter server, its contact bindings), listed now so the first driver PR does not have to touch
-	-- this file. Its CUSTOM_SELECT list functions join this list when
-	-- driver.xml names them.
+	-- this file. The last line has the CUSTOM_SELECT list functions
+	-- driver.xml names.
 	globals = {
 		"OnDriverInit", "OnDriverLateInit", "OnDriverDestroyed", "OnDriverRemovedFromProject",
 		"ExecuteCommand", "OnPropertyChanged", "ReceivedFromProxy", "OnBindingChanged", "OnBindingValidate",
 		"OnSystemEvent", "TestCondition", "ReceivedFromNetwork", "OnNetworkBindingChanged", "OnWatchedVariableChanged",
 		"OnConnectionStatusChanged", "OnServerDataIn",
+		"SensorList", "ZoneList", "RoomList",
 	},
 }
+files["src/aqara_presence/driver.lua"] = files["src/aqara_matter/driver.lua"]
 
 files["tests"] = {
 	std = "+busted",

@@ -1,0 +1,167 @@
+<devicedata>
+	<copyright>Copyright 2026 Cory Fair. Licensed under the Apache License, Version 2.0 (see LICENSE). Not affiliated with Aqara or Snap One.</copyright>
+	<!-- Creator and manufacturer: as in src/aqara_matter/driver.xml. -->
+	<creator>c4-aqara-matter-driver</creator>
+	<manufacturer>corytron (community)</manufacturer>
+	<name>Aqara Presence Sensor</name>
+	<model>Aqara Presence Sensor (Matter)</model>
+	<created>12/25/2026 12:00 PM</created>
+	<modified>12/25/2026 12:00 PM</modified>
+	<!-- tools/build.sh stamps the git commit count here in the staged copy. -->
+	<version>1</version>
+	<!-- The stock motion sensor icons that ship with Composer. -->
+	<small>devices_sm/contactsingle_motionsensor_close.gif</small>
+	<large>devices_lg/contactsingle_motionsensor_close.gif</large>
+	<control>lua_gen</control>
+	<controlmethod>ip</controlmethod>
+	<driver>DriverWorks</driver>
+	<minimum_os_version>3.3.0</minimum_os_version>
+	<composer_categories>
+		<category>Sensors</category>
+	</composer_categories>
+	<config>
+		<script jit="1" file="driver.lua"/>
+		<documentation file="www/documentation.html"/>
+		<!-- docs/design.md section 5.2. -->
+		<properties>
+			<property>
+				<name>Driver Version</name>
+				<default></default>
+				<type>STRING</type>
+				<readonly>true</readonly>
+			</property>
+			<property>
+				<name>Status</name>
+				<default></default>
+				<type>STRING</type>
+				<readonly>true</readonly>
+			</property>
+			<property>
+				<name>Online</name>
+				<default></default>
+				<type>STRING</type>
+				<readonly>true</readonly>
+			</property>
+			<property>
+				<name>Kind</name>
+				<default></default>
+				<type>STRING</type>
+				<readonly>true</readonly>
+			</property>
+			<property>
+				<name>Occupied</name>
+				<default></default>
+				<type>STRING</type>
+				<readonly>true</readonly>
+			</property>
+			<property>
+				<name>Empty Delay (s)</name>
+				<default>0</default>
+				<type>RANGED_INTEGER</type>
+				<minimum>0</minimum>
+				<maximum>3600</maximum>
+				<readonly>false</readonly>
+				<tooltip>Seconds to wait before the sensor reports empty; somebody coming back cancels the wait (0 = report at once)</tooltip>
+			</property>
+			<property>
+				<name>Model</name>
+				<default></default>
+				<type>STRING</type>
+				<readonly>true</readonly>
+			</property>
+			<property>
+				<name>Firmware</name>
+				<default></default>
+				<type>STRING</type>
+				<readonly>true</readonly>
+			</property>
+			<property>
+				<name>Debug Mode</name>
+				<type>LIST</type>
+				<items>
+					<item>Off</item>
+					<item>On</item>
+				</items>
+				<default>Off</default>
+				<readonly>false</readonly>
+			</property>
+		</properties>
+	</config>
+	<!-- The device is the motion sensor: OPENED is occupied, CLOSED is empty
+	     (docs/design.md section 5.1). -->
+	<proxies>
+		<proxy proxybindingid="5001" name="Aqara Presence Sensor">contactsingle_motionsensor</proxy>
+	</proxies>
+	<states>
+		<state>
+			<id>1</id>
+			<small>devices_sm\contactsingle_motionsensor_open.gif</small>
+			<large>devices_lg\contactsingle_motionsensor_open.gif</large>
+		</state>
+		<state>
+			<id>2</id>
+			<small>devices_sm\contactsingle_motionsensor_close.gif</small>
+			<large>devices_lg\contactsingle_motionsensor_close.gif</large>
+		</state>
+	</states>
+	<!-- The numbers stay for ever (docs/design.md section 5.4): programming
+	     refers to them. 1 to 12 and 15 come with the later stages. -->
+	<events>
+		<event>
+			<id>13</id>
+			<name>Offline</name>
+			<description>When NAME goes offline</description>
+		</event>
+		<event>
+			<id>14</id>
+			<name>Online</name>
+			<description>When NAME comes online</description>
+		</event>
+	</events>
+	<!-- TestCondition in driver.lua answers by the name, which stays for ever. -->
+	<conditionals>
+		<conditional>
+			<id>0</id>
+			<name>BOOL_ONLINE</name>
+			<type>BOOL</type>
+			<condition_statement>Online</condition_statement>
+			<description>NAME Online is STRING</description>
+			<true_text>True</true_text>
+			<false_text>False</false_text>
+		</conditional>
+	</conditionals>
+	<connections>
+		<!-- Director binds the motion sensor here itself. -->
+		<connection>
+			<id>5001</id>
+			<facing>6</facing>
+			<connectionname>Motion Sensor</connectionname>
+			<type>2</type>
+			<consumer>False</consumer>
+			<audiosource>False</audiosource>
+			<videosource>False</videosource>
+			<linelevel>False</linelevel>
+			<classes>
+				<class>
+					<classname>CONTACT_SENSOR</classname>
+				</class>
+			</classes>
+		</connection>
+		<connection>
+			<id>1</id>
+			<facing>6</facing>
+			<connectionname>Aqara Matter</connectionname>
+			<type>1</type>
+			<consumer>True</consumer>
+			<audiosource>False</audiosource>
+			<videosource>False</videosource>
+			<linelevel>False</linelevel>
+			<classes>
+				<class>
+					<classname>AQARA_MATTER</classname>
+				</class>
+			</classes>
+			<hidden>False</hidden>
+		</connection>
+	</connections>
+</devicedata>
