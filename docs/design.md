@@ -81,7 +81,8 @@ Q1 to Q3 of the draft became D12 to D14.
 One dynamic network connection (binding 6001, plain TCP), with Director's own
 reconnecting and monitoring switched off (C20, C21).
 
-1. Connect. No answer within **10 s** is a failure (M5).
+1. Connect. Not open within **2 s**, or no first message within **10 s** of
+   opening, is a failure (M5, C22).
 2. Ask for the WebSocket. Anything but a proper 101 answer: "not a Matter
    server" (M6).
 3. Read `server_info`. The driver is written for schema 15 and refuses a
@@ -96,7 +97,7 @@ reconnecting and monitoring switched off (C20, C21).
 | Pings from the server | answered at once |
 | Nothing received at all | after 40 s a ping of our own, 15 s later the connection is given up (M3) |
 | Delay before the next try | 0.1 s, doubling to 5 s; back to 0.1 s after a complete answer to `start_listening` |
-| The driver ends a connection itself | the next try waits until Director reports the end, at most 1 s: a late report must not end the new connection (C23) |
+| The driver ends a connection itself | the next try waits until Director reports the end, at most 1 s: a late report must not end the new connection (C23). The end of one that never opened is reported at once or not at all, so nothing waits for it (C22) |
 | Largest message | 8 MB; above that the connection is dropped and Status says so |
 | Status shows an outage | after 60 s |
 | Devices go offline | after 300 s without a complete answer to `start_listening`; being connected is not enough (D8) |

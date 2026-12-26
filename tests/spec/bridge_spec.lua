@@ -92,8 +92,11 @@ describe("the bridge", function()
 		assert.equal("Connected; 1 sensor", t.is("Status"))
 		t.c4.advance(1000)
 		assert.truthy(t.is("Status"):find("^Matter server not answering since %d%d:%d%d$"))
-		t.status("OFFLINE")
-		t.c4.advance(1100)
+		local tries = t.count("NetConnect")
+		assert.is_true(tries >= 10) -- 2 s to open, 5 s between tries at most
+		repeat
+			t.c4.advance(100)
+		until t.count("NetConnect") > tries
 		t.live(lab.node({}))
 		assert.equal("Connected; 1 sensor", t.is("Status"))
 	end)

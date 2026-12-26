@@ -10,7 +10,7 @@ local model = require("aqara.model")
 local presence = require("aqara.presence")
 
 local FILE = os.getenv("LINK_HISTORIES") or "tests/fixtures/link_histories.jsonl"
-local INPUT = { boot = true, info = true, answer = true, view = true, rx = true, closed = true }
+local INPUT = { boot = true, info = true, answer = true, view = true, rx = true, closed = true, opened = true }
 local quiet = { info = function() end, warn = function() end }
 
 local function bits(v)
@@ -87,8 +87,11 @@ local function run(h)
 
 	local feed = {
 		boot = boot,
-		info = function()
+		opened = function()
+			clock.to(clock.now) -- it answers the connect of this very millisecond
 			link:opened()
+		end,
+		info = function()
 			local all = lab.UPGRADE .. lab.text(lab.INFO)
 			link:received(all:sub(1, 40))
 			link:received(all:sub(41, 150))

@@ -64,6 +64,7 @@ network and never to forward its port.
 | M15 | The sensor restarts | A shutdown event, about 4 seconds of quiet, then a start-up event and new values. The node stayed available. [lab] | Nothing special: the values decide. |
 | M16 | The client reads too slowly | 3,000 changes of one value in 1.3 seconds reached a stalled client as 26 messages. The last value was right. [lab] Old `node_event` messages are dropped. [server doc] | States can be trusted. An event may be missing, so no state may be built from events. |
 | M17 | An event arrives late | After a reconnect the server may hand over events the sensor stored. [assumed] The FP400 stamps events with the time since it started, not with a clock time. [sensor] | Compare an event's stamp with the earlier ones. An event that is clearly late is logged and fires nothing. |
+| M23 | The server's container is made anew (an update, a restart of the app) | The FP400 was away for **91.5 s** after the server answered again. Its container had no usable IPv6 address for the first 3 seconds, the first handshake was sent into that gap and failed, the next came after 45 s, and the sensor then asked for 48 s more. With a server that waits for its network first, the sensor was available before the driver was connected again (3 of 3). [sensor] | Nothing the driver can do: no command reaches a sensor without that handshake. Start the server as in §6. |
 
 ## 4. Zones and nodes on the wire
 
@@ -90,3 +91,34 @@ It should show that:
 
 The inputs are the times above: 2 seconds for a restart, up to 7 minutes for a dead
 sensor, 10 seconds and up for a room to clear, and quiet gaps of 200 seconds.
+
+## 6. Starting the server so that sensors are back at once
+
+A container on its own macvlan network learns its IPv6 address and the route
+to the Thread network from the routers, which takes about 3 seconds. The
+server does not wait for that (matterjs-server 1.6.2), and M23 is the result.
+The stock image can wait by itself. In a compose file, with `matter0` as the
+name of that network interface:
+
+```yaml
+    entrypoint:
+      - bash
+      - -c
+      - |
+        for ((i = 0; i < 150; i++)); do
+          a=0 r=0
+          while read -r _ _ _ scope flags dev; do
+            [[ $$dev == matter0 && $$scope == 00 ]] && (( (0x$$flags & 0x40) == 0 )) && a=1
+          done </proc/net/if_inet6
+          while read -r _ len _ _ gw _ _ _ _ dev; do
+            [[ $$dev == matter0 && $$len != 00 && $$gw =~ [1-9a-f] ]] && r=1
+          done </proc/net/ipv6_route
+          (( a && r )) && break
+          sleep 0.1
+        done
+        exec node --enable-source-maps /app/node_modules/matter-server/dist/esm/MatterServer.js "$$@"
+      - matter-server
+```
+
+It goes on after 15 seconds in any case. The last line is the image's own
+start command: look at it again when the image changes.

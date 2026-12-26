@@ -136,8 +136,8 @@ connection was noticed after 55 s, as §4.3 says.
 - What the sensor does. Only the sensor does:
   [`edge-cases-fp400.md`](edge-cases-fp400.md) §8.
 - How long the FP400 takes to answer again after a restart of the server. The
-  model draws 20 ms to 30 s. This is measured in stage 2, and the 60 s of D8
-  depend on it.
+  model draws 20 ms to 30 s. Measured: 91.5 s with a server that starts before
+  its network is ready, and no time at all with one that waits (M23).
 
 ## 5. How it is built
 

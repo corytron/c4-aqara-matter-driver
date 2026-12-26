@@ -31,7 +31,8 @@ local frames = require("aqara.frames")
 local client = {}
 client.__index = client
 
-client.CONNECT = 10000 -- from connecting to the server's first message
+client.OPEN = 2000 -- for the connection itself: milliseconds on a home network
+client.CONNECT = 10000 -- from there to the server's first message
 client.ANSWER = 30000 -- for start_listening
 client.SILENCE = 40000 -- the server pings every 30 s
 client.GIVE_UP = 15000 -- after our own ping
@@ -99,9 +100,10 @@ function client:start()
 end
 
 -- Ends the connection ourselves. Director reports the end at once or later;
--- until then the report could be taken for the next connection's (C23).
+-- until then the report could be taken for the next connection's (C23). The end
+-- of one that never opened is reported at once or not at all (C22).
 function client:_close()
-	self.closing = true
+	self.closing = self.is_open
 	self.o.net.close()
 end
 
@@ -118,6 +120,12 @@ function client:stop()
 	end
 end
 
+function client:_limit(ms)
+	self:_arm("connect", ms, function()
+		self:_drop("no answer")
+	end)
+end
+
 function client:_connect()
 	if self.closing then
 		self.held = true
@@ -130,9 +138,7 @@ function client:_connect()
 	self.state, self.is_open = "connecting", false
 	self.counts.connects = self.counts.connects + 1
 	self.reader = frames.reader()
-	self:_arm("connect", client.CONNECT, function()
-		self:_drop("no answer")
-	end)
+	self:_limit(client.OPEN)
 	self.o.net.connect()
 end
 
@@ -167,6 +173,7 @@ end
 function client:opened()
 	if self.state == "connecting" and not self.is_open then
 		self.is_open = true
+		self:_limit(client.CONNECT)
 		self.o.net.send(frames.request(self.o.host, self.o.port, self.o.path or "/ws"))
 	end
 end
