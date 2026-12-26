@@ -20,17 +20,16 @@
 	     project's finding, its #43). -->
 	<controlmethod>ip</controlmethod>
 	<driver>DriverWorks</driver>
-	<!-- The scaffold: a combo driver, its own UI in Composer and no Control4
-	     proxy [verified: Fundamentals 5_important_concepts_and_terminology/
+	<!-- A combo driver, its own UI in Composer and no Control4 proxy
+	     [verified: Fundamentals 5_important_concepts_and_terminology/
 	     _2.5-COMBODRIVER.md: the combo element and a proxy entry naming the
-	     driver itself]. Which proxies and connections the driver has is the
-	     design contract's to decide (docs/design.md): a released driver
-	     can never change its proxy, so the choice waits for that contract. No
-	     icons, connections, capabilities, actions or events yet. -->
+	     driver itself]. The motion sensors are devices of the second package
+	     (docs/design.md D1, D2). The connection to the Matter server is a
+	     dynamic one (binding 6001, src/aqara_matter/aqara/net.lua), so there is
+	     no connections element. -->
 	<combo>true</combo>
-	<!-- 3.3.0 is a stand-in, the floor of the owner's Hue and Modern Forms
-	     drivers; the design contract replaces it with the minimum it picks
-	     and justifies. The element is documented as a top-level devicedata
+	<!-- 3.3.0: the floor of the owner's Hue and Modern Forms drivers
+	     (docs/design.md). The element is documented as a top-level devicedata
 	     tag giving the minimum OS for an automatic driver update [verified:
 	     Fundamentals 14_updating_released_drivers/_1-UPDATINGRELEASEDDRIVERS.md];
 	     what it does for a manual install is not documented. -->
@@ -38,9 +37,59 @@
 	<config>
 		<script jit="1" file="driver.lua"/>
 		<documentation file="www/documentation.html"/>
+		<actions>
+			<action>
+				<name>Log Diagnostics</name>
+				<command>Log Diagnostics</command>
+			</action>
+		</actions>
 		<properties>
 			<property>
 				<name>Driver Version</name>
+				<default></default>
+				<type>STRING</type>
+				<readonly>true</readonly>
+			</property>
+			<property>
+				<name>Status</name>
+				<default></default>
+				<type>STRING</type>
+				<readonly>true</readonly>
+			</property>
+			<property>
+				<name>Server Address</name>
+				<default></default>
+				<type>STRING</type>
+				<readonly>false</readonly>
+			</property>
+			<property>
+				<name>Server Port</name>
+				<default>5580</default>
+				<type>RANGED_INTEGER</type>
+				<minimum>1</minimum>
+				<maximum>65535</maximum>
+				<readonly>false</readonly>
+			</property>
+			<property>
+				<name>Server Version</name>
+				<default></default>
+				<type>STRING</type>
+				<readonly>true</readonly>
+			</property>
+			<property>
+				<name>Sensors</name>
+				<default></default>
+				<type>STRING</type>
+				<readonly>true</readonly>
+			</property>
+			<property>
+				<name>Attention</name>
+				<default></default>
+				<type>STRING</type>
+				<readonly>true</readonly>
+			</property>
+			<property>
+				<name>Last Action</name>
 				<default></default>
 				<type>STRING</type>
 				<readonly>true</readonly>

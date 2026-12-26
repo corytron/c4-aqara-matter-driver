@@ -95,7 +95,7 @@ reconnecting and monitoring switched off (C20, C21).
 | --- | --- |
 | Pings from the server | answered at once |
 | Nothing received at all | after 40 s a ping of our own, 15 s later the connection is given up (M3) |
-| Delay before the next try | 0.1 s, doubling to 15 s; back to 0.1 s after a complete answer to `start_listening` |
+| Delay before the next try | 0.1 s, doubling to 5 s; back to 0.1 s after a complete answer to `start_listening` |
 | The driver ends a connection itself | the next try waits until Director reports the end, at most 1 s: a late report must not end the new connection (C23) |
 | Largest message | 8 MB; above that the connection is dropped and Status says so |
 | Status shows an outage | after 60 s |
@@ -109,8 +109,10 @@ table (C24).
 ### 4.4 Status texts
 
 "Enter the Matter server's address", "Connecting", "Connected; 1 sensor",
+"Connected; no Aqara presence sensor",
 "Matter server not answering since 14:02", "Not a Matter server at that
-address", "Matter server too old: schema 9, needs 11".
+address", "Matter server too old: schema 9, needs 11", "The Matter server sent more than
+the driver can take".
 
 ### 4.5 Attention
 
@@ -122,6 +124,9 @@ address", "Matter server too old: schema 9, needs 11".
 - A zone was deleted in the app (Z5), or its number now belongs to a zone of
   another type (Z6).
 - Two devices claim the same zone (C18).
+
+Something is mentioned once it has lasted a minute, so a restart of the server
+is not.
 
 ## 5. The device: Aqara Presence Sensor
 
@@ -298,11 +303,12 @@ A device ignores a message with another key.
 | --- | --- |
 | `src/common/` | log, dispatch, numbers, the development loop; as they are |
 | `src/aqara_matter/aqara/frames.lua` | WebSocket handshake and frames, both ways. Pure |
+| `src/aqara_matter/aqara/net.lua` | Director's network connection, as the client wants it |
 | `src/aqara_matter/aqara/client.lua` | the connection of §4.3: timers, reconnecting, requests and answers |
 | `src/aqara_matter/aqara/model.lua` | from the server's nodes to sensors, zones and values. Pure |
 | `src/aqara_matter/aqara/presence.lua` | one device's rules of §5.5 and §5.7: last state, Online, Offline, Empty Delay, giving a zone up. No Control4 calls |
 | `src/aqara_matter/aqara/registry.lua` | which device follows which key; stored |
-| `src/aqara_matter/aqara/bridge.lua` | compares model and devices, sends messages, Attention |
+| `src/aqara_matter/aqara/bridge.lua` | Status, Sensors, Attention, diagnostics; compares model and devices, sends messages, Attention |
 | `src/aqara_matter/driver.lua` | properties and actions |
 | `src/aqara_presence/driver.lua` | §5 |
 

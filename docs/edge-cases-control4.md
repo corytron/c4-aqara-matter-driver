@@ -59,6 +59,7 @@ Marks:
 | C20 | A connection that stays open for weeks | Use a dynamic network connection, not a web transfer: Director runs only four web transfers at a time for all drivers together. | [Hue] |
 | C21 | Director's own keep-connection and monitoring | Off. A quiet connection would count as down. The driver has its own checks ([M3](edge-cases-matter-server.md)). | [SDK] |
 | C22 | A failed connect may say nothing | A timer of 10 seconds. | [Hue] for refused TLS connections |
+| C28 | The server's address changes from an address to a name | `SetBindingAddress` is documented for addresses only. To be tried on a controller. | [SDK] |
 | C23 | A status report may belong to the previous connection | Count connects, and ignore reports while none is pending. | [Hue] |
 | C24 | JSON `null` arrives as an empty table | Check the type of every value. An empty people count must not become 0. | [Hue] |
 | C25 | JSON is decoded in one go on Director's thread | Large answers block other drivers for a moment. Decode an event only when it concerns a known sensor, and measure the big first answer. | [assumed] |

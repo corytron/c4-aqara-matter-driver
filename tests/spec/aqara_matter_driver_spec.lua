@@ -104,7 +104,7 @@ describe("Aqara Matter driver", function()
 		local xml = read("src/" .. DRIVER .. "/driver.xml")
 		local bare = xml:gsub("<!%-%-.-%-%->", "")
 
-		it("is the scaffold: a combo driver with 3.3.0 as a stand-in minimum OS", function()
+		it("is a combo driver without a Control4 proxy, for OS 3.3.0 and later (D10)", function()
 			assert.equal(NAME, field(bare, "name"))
 			assert.equal("corytron (community)", field(bare, "manufacturer"))
 			assert.equal("Aqara Matter", field(bare, "model"))
@@ -113,27 +113,17 @@ describe("Aqara Matter driver", function()
 			assert.equal("true", field(bare, "combo"))
 			assert.truthy(bare:find('<proxy name="' .. NAME .. '">aqara_matter</proxy>', 1, true))
 			assert.equal("3.3.0", field(bare, "minimum_os_version"))
-			assert.truthy(xml:find("stand-in", 1, true), "the comment says the v1 contract decides it")
-		end)
-
-		it("leaves the Control4 proxy to the design, and says why", function()
-			for _, proxy in ipairs({ ">media_player<", ">avswitch<", ">tv<", "proxybindingid" }) do
-				assert.is_nil(bare:find(proxy, 1, true), proxy)
-			end
-			assert.truthy(xml:find("can never change its proxy", 1, true), "the comment gives the reason")
-		end)
-
-		it("has no connections, capabilities, events, actions, commands, conditionals or icons yet", function()
-			for _, tag in ipairs({ "connections", "capabilities", "events", "actions", "commands", "conditionals",
-				"small", "large" }) do
+			for _, tag in ipairs({ "connections", "capabilities", "events", "commands", "conditionals" }) do
 				assert.is_nil(bare:find("<" .. tag, 1, true), tag)
 			end
 		end)
 
-		it("declares Driver Version and Debug Mode, and Dev Server in development builds only", function()
+		it("declares the rows of design 4.1 in order, and Dev Server in development builds only", function()
 			local names = {}
 			for body in bare:gmatch("<property>(.-)</property>") do names[#names + 1] = field(body, "name") end
-			assert.same({ "Driver Version", "Debug Mode", "Dev Server" }, names)
+			assert.same({ "Driver Version", "Status", "Server Address", "Server Port", "Server Version", "Sensors",
+				"Attention", "Last Action", "Debug Mode", "Dev Server" }, names)
+			assert.same("Log Diagnostics", field(field(bare, "action"), "command"))
 			local block = xml:match("<!%-%- DEV%-ONLY BEGIN.-<!%-%- DEV%-ONLY END %-%->")
 			assert.truthy(block and block:find("<name>Dev Server</name>", 1, true))
 		end)
@@ -148,7 +138,7 @@ describe("Aqara Matter driver", function()
 			assert.same({}, c4.calls)
 			env.OnDriverLateInit("DIT_ADDING")
 			assert.equal("1", env.Properties["Driver Version"])
-			assert.same({ { "Driver Version", "1" } }, c4.calls_to("UpdateProperty"))
+			assert.equal("Enter the Matter server's address", env.Properties["Status"])
 			assert.is_false(log.enabled("debug"))
 			assert.same({}, c4.active_timers())
 		end)
@@ -237,7 +227,7 @@ describe("Aqara Matter driver", function()
 			assert.same({}, lines)
 		end)
 
-		it("makes no network call: no url transfer, no connection, nothing sent", function()
+		it("makes no network call without an address", function()
 			local env, c4 = fake.load_driver(DRIVER, {})
 			env.OnDriverInit("DIT_ADDING")
 			env.OnDriverLateInit("DIT_ADDING")
