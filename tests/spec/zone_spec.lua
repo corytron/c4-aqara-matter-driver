@@ -21,6 +21,7 @@ local function run(h)
 	local world = { zone = { true, true, true }, occ = { h.occ[1] == 1, h.occ[2] == 1, h.occ[3] == 1 } }
 	local slots, stored, bridge = {}, nil, nil
 	local at -- the place in h.log
+	local live, look = true
 
 	local model = {}
 	local function place(z)
@@ -62,7 +63,9 @@ local function run(h)
 		end
 		function c4:SendToDevice(_, name, params)
 			if bridge and name == "AQARA_HELLO" then
-				bridge:hello(params)
+				if bridge:hello(params) then
+					look()
+				end
 			elseif bridge and name == "AQARA_GOODBYE" then
 				bridge:goodbye(params.device_id)
 			elseif bridge and name == "AQARA_TOLD" then
@@ -102,8 +105,7 @@ local function run(h)
 		})
 	end
 
-	local live = true
-	local function look()
+	function look()
 		if bridge and live then
 			bridge:look(model)
 		end
@@ -145,7 +147,7 @@ local function run(h)
 		bridge = function(v)
 			if v == 1 then
 				start()
-			else
+			elseif bridge then -- the controller may restart while it is down already
 				bridge:stop()
 				bridge, live = nil, false
 			end

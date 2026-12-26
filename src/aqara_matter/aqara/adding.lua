@@ -18,7 +18,7 @@ local registry = require("aqara.registry")
 local adding = {}
 adding.__index = adding
 
--- Composer may never call back; then the next click may try again.
+-- For each device. Composer may never call back; then the next click may try again.
 adding.PATIENCE = 60000
 
 function adding.new(o)
@@ -156,13 +156,19 @@ function adding:_add(s, places, params)
 	end
 	local run = { serial = s.serial, todo = todo, room = room, room_name = room_name, there = there, names = {} }
 	self.busy = run
+	self:_next(run)
+end
+
+function adding:_wait(run)
+	if run.timer then
+		run.timer:Cancel()
+	end
 	run.timer = self.o.timer(adding.PATIENCE, function()
 		if self.busy == run then
 			self.busy = nil
 			self.o.result("Composer did not answer; " .. plural(#run.names, "device") .. " added")
 		end
 	end)
-	self:_next(run)
 end
 
 function adding:_next(run)
@@ -172,6 +178,7 @@ function adding:_next(run)
 			run.there > 0 and "; " .. run.there .. " had a device already" or ""))
 	end
 	local name = device_name(place.zone, place.type)
+	self:_wait(run)
 	self.o.create(run.room, name, function(id)
 		id = tonumber(id)
 		if not id or id <= 0 then

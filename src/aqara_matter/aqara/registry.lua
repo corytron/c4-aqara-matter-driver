@@ -109,7 +109,9 @@ end
 -- Out of reach, since when and why: for the device's Status.
 function registry:_away(d, why)
 	d.since = d.since or self.o.clock()
-	d.why = why
+	if d.why ~= why then
+		d.why, d.owed = why, true
+	end
 end
 
 function registry:look(model, serial)
@@ -128,7 +130,7 @@ function registry:look(model, serial)
 			else
 				self:_away(d, s and "sensor" or "missing")
 			end
-			if s and (d.model ~= s.product or d.firmware ~= s.firmware or (place and d.type ~= place.type)) then
+			if s and (d.model ~= s.product or d.firmware ~= s.firmware or (place and place.type and d.type ~= place.type)) then
 				d.model, d.firmware, d.type = s.product, s.firmware, place and place.type or d.type
 				d.configured, self.dirty = nil, true
 			end

@@ -137,11 +137,20 @@ local function stop_looking()
 	end
 end
 
+-- Bound after all, or again: only then does "unbound" end.
+local function linked(id)
+	st.bridge = id
+	if st.ended == "unbound" then
+		st.ended, st.online = nil, nil
+	end
+	show()
+end
+
 local function look(attempt)
 	stop_looking()
 	local found = bound()
 	if found then
-		st.bridge = found
+		linked(found)
 		hello()
 	elseif LOOK[attempt] then
 		look_timer = C4:SetTimer(LOOK[attempt], function()
@@ -237,11 +246,7 @@ local early -- the last word on the binding from before late init
 local function binding(is_bound, other)
 	if is_bound then
 		stop_looking()
-		st.bridge = num.within(other, 1) or bound()
-		if st.ended == "unbound" then
-			st.ended, st.online = nil, nil
-		end
-		show()
+		linked(num.within(other, 1) or bound())
 		hello()
 	elseif st.key or st.bridge then
 		st.bridge = nil

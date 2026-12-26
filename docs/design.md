@@ -221,8 +221,7 @@ People Tracked. Composer can compare the other variables as they are.
   out as a change. Online is stored like the last state, so a restart of the
   controller fires neither Online nor Offline by itself.
 - **Deliberate end** (zone deleted for more than 60 s, counted only while the
-  server and the sensor can be reached; sensor removed from the
-  server, device forgotten or unbound): `CLOSED` once if it was open, Online
+  server and the sensor can be reached; device forgotten or unbound): `CLOSED` once if it was open, Online
   off, Status says why (C12, Z5). A zone that comes back within the 60 s goes
   on as if nothing had happened. Later, a zone with that number is a new zone
   (Z6): it is offered in Attention, and Re-link Device connects it.

@@ -201,6 +201,55 @@ describe("the presence devices", function()
 		assert.same({}, t.dev[ZONE].C4.events_fired)
 	end)
 
+	it("start working again when the binding shows up only at the next start", function()
+		local t = added()
+		local zone = t.dev[ZONE]
+		local real = zone.C4.GetBoundProviderDevice
+		local function restart()
+			fake.as(zone, zone.OnDriverDestroyed)
+			fake.as(zone, zone.OnDriverInit, "DIT_STARTUP")
+			t.late(ZONE)
+		end
+		function zone.C4:GetBoundProviderDevice() return 0 end
+		restart()
+		t.pass(70000)
+		assert.equal("STATE_OPENED CLOSED", t.said(ZONE))
+		zone.C4.GetBoundProviderDevice = real
+		restart()
+		assert.equal("STATE_OPENED CLOSED OPENED", t.said(ZONE))
+		assert.equal("Connected", t.row(ZONE, "Status"))
+		t.node({ occupied = false })
+		assert.equal("STATE_OPENED CLOSED OPENED CLOSED", t.said(ZONE))
+	end)
+
+	it("get the state at once when the bridge takes them back", function()
+		local t = added()
+		t.c4:Unbind(ZONE, 1)
+		t.pump()
+		t.click("Add One Zone", { Zone = "TEST-SERIAL-1/0", Room = "7" }) -- lets the unbound one go
+		t.c4:Bind(t.c4:GetDeviceID(), 1, ZONE, 1, "AQARA_MATTER")
+		t.pump()
+		assert.equal("STATE_OPENED CLOSED OPENED", t.said(ZONE))
+	end)
+
+	it("end a wait that is running when Empty Delay is set to 0", function()
+		local t = added()
+		property(t.dev[ZONE], "Empty Delay (s)", "3600")
+		t.pump()
+		t.node({ occupied = false })
+		property(t.dev[ZONE], "Empty Delay (s)", "0")
+		t.pump()
+		assert.equal("STATE_OPENED CLOSED", t.said(ZONE))
+	end)
+
+	it("name the sensor when the server is back without it", function()
+		local t = added()
+		t.node({ available = false })
+		t.pass(61000)
+		t.bytes(lab.text({ event = "node_removed", data = 1 }))
+		assert.truthy(t.row(ZONE, "Status"):find("^Sensor is not on the Matter server since"))
+	end)
+
 	it("a device added by hand says what to do", function()
 		local t = start()
 		t.late(ZONE)
