@@ -49,4 +49,26 @@ describe("a real restart of the sensor", function()
 		assert.is_true(s:live(t + 6021, 116029))
 		assert.is_true(s:live(t + 9000, 119000))
 	end)
+
+	it("keeps doubting over a new connection to the server", function()
+		local s = stamps.new({ base = 0, starts = 2 })
+		s:listed(1000000, true, 3)
+		s:listed(1020000, true, 3)
+		assert.is_false(s:live(1021000, 2000))
+	end)
+
+	it("takes the running time and the count of starts in either order", function()
+		for _, first in ipairs({ "count", "time" }) do
+			local s = stamps.new({ base = 0, starts = 2 })
+			if first == "count" then
+				s:listed(1000000, true, 3)
+			end
+			s:started(1000000, 110)
+			if first == "time" then
+				s:listed(1000005, true, 3)
+			end
+			assert.is_false(s:live(1002000, 5000), first)
+			assert.is_true(s:live(1003000, 113000), first)
+		end
+	end)
 end)

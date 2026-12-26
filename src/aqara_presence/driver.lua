@@ -34,7 +34,7 @@ local WHY = {
 }
 
 -- { key, zone, type, model, firmware, open, since, online, why, away, ended, bridge,
---   people, counting, lux, lux_told, activity, waiting, mounting, tilt }
+--   people, counting, lux, lux_told, activity, moved, waiting, mounting, tilt }
 local st = {}
 local late, fresh = false, true -- fresh: nothing was said since the start
 local look_timer
@@ -122,9 +122,11 @@ local function values(p)
 	end
 	st.counting = p.counting ~= "0"
 	local lux = num.int(p.lux, 0)
-	if lux and lux ~= st.lux then
+	if lux ~= st.lux then
 		st.lux = lux
-		C4:SetVariable("Light Level", tostring(lux))
+		C4:SetVariable("Light Level", tostring(lux or -1))
+	end
+	if lux then
 		local told = st.lux_told
 		if not told or (math.abs(lux - told) >= 5 and math.abs(lux - told) >= told / 10) then
 			st.lux_told = lux
@@ -133,14 +135,16 @@ local function values(p)
 			end
 		end
 	end
-	if p.activity and p.activity ~= st.activity then
-		local was, news = st.activity, p.activity
-		st.activity = news
-		C4:SetVariable("Moving", news == "Moving" and "1" or "0")
-		if was and news == "Moving" then
-			C4:FireEventByID(MOVING)
-		elseif was == "Moving" and news == "Still" then
-			C4:FireEventByID(STILL)
+	if p.activity ~= st.activity then
+		st.activity = p.activity
+		C4:SetVariable("Moving", p.activity == "Moving" and "1" or "0")
+	end
+	-- "Unknown" in between is no news: compared with the last one that was known.
+	if p.activity == "Moving" or p.activity == "Still" then
+		local was = st.moved
+		st.moved = p.activity
+		if was and was ~= st.moved then
+			C4:FireEventByID(st.moved == "Moving" and MOVING or STILL)
 		end
 	end
 	st.waiting, st.mounting, st.tilt = p.waiting, p.mounting, p.tilt
@@ -323,6 +327,9 @@ function TestCondition(name, params)
 	if name == "BOOL_ONLINE" then
 		is = st.online == true
 	elseif name == "BOOL_MOVING" then
+		if not st.activity then
+			return false -- not known, or a zone: no comparison is true
+		end
 		is = st.activity == "Moving"
 	elseif name == "NUMBER_PEOPLE_COUNT" then
 		number = st.people or -1

@@ -236,7 +236,8 @@ People Tracked. Composer can compare the other variables as they are.
   Missed events are not made up.
 - **People, light and activity:** the variable changes first, then the event
   fires. The first value a new device hears fires nothing. While counting is off
-  or a value is missing, no comparison of it is true. A zone's device has the
+  or a value is missing, its variable is -1 (Moving: 0) and no comparison of it
+  is true. "Unknown" between two activities is no news. A zone's device has the
   room's variables and events too, since both are one driver; they stay unused.
 - **Test Programming** (action): sends the opposite of the current state and
   puts the real one back after 30 s.

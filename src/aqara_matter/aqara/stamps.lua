@@ -5,7 +5,7 @@
 -- tests/spec/stamps_spec.lua replays its histories.
 --
 --   local s = stamps.new(stored)    { base =, starts = }: kept up to date in place, or {}
---   s:listed(now, available, starts)   the driver has connected: what the server lists
+--   s:listed(now, available, starts)   what the server lists: connected, or the count changed
 --   s:available(now, is)               the server says the sensor can be reached, or not
 --   s:started(now, seconds)            the server read the sensor's running time: it started anew
 --   s:live(now, stamp)                 an event; true when it is live
@@ -27,13 +27,18 @@ end
 
 -- What was stored is good while the sensor has not started again.
 function stamps:listed(now, available, starts)
-	self.stamp, self.odd, self.back = nil, nil, nil
-	if self.stored.starts ~= starts then
+	self.stamp, self.odd = nil, nil
+	if self.stored.starts == starts then
+		return
+	end
+	-- The running time may come before the count: then the base is new already.
+	if not self.told or now - self.told > stamps.LATE then
 		if self.stored.starts or not available then
 			self.back = now
 		end
-		self.stored.base, self.stored.starts = nil, starts
+		self.stored.base = nil
 	end
+	self.stored.starts = starts
 end
 
 function stamps:available(now, is)
@@ -43,7 +48,7 @@ function stamps:available(now, is)
 end
 
 function stamps:started(now, seconds)
-	self.stored.base, self.stamp = now - seconds * 1000, nil
+	self.stored.base, self.stamp, self.told = now - seconds * 1000, nil, now
 end
 
 function stamps:live(now, stamp)

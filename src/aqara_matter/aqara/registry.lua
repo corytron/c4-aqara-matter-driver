@@ -195,9 +195,9 @@ end
 function registry:_reachable(s)
 	local c = self:_clock(s.serial)
 	if c.stored.starts ~= s.starts then
-		c.stamps:listed(self.o.now(), false, s.starts)
+		c.stamps:listed(self.o.now(), s.available, s.starts)
 	end
-	if s.available and not c.available then
+	if s.available and c.available == false then
 		c.stamps:available(self.o.now(), true)
 	end
 	c.available = s.available
@@ -240,15 +240,17 @@ end
 
 function registry:look(model, serial)
 	local seen = {}
+	for _, one in ipairs(serial and { serial } or model:sensors()) do
+		seen[one] = model:sensor(one) or false
+		if seen[one] then
+			self:_reachable(seen[one]) -- also for a sensor without a device yet
+		end
+	end
 	for _, d in pairs(self.devices) do
 		if (not serial or d.serial == serial) and not d.stored.ended then
 			local s = seen[d.serial]
 			if s == nil then
-				s = model:sensor(d.serial) or false
-				seen[d.serial] = s
-				if s then
-					self:_reachable(s)
-				end
+				s = false
 			end
 			local place = s and (d.zone == registry.ROOM and s.room or s.zones[d.zone]) or nil
 			local here = s and s.available
