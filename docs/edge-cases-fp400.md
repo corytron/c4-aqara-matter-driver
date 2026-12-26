@@ -46,7 +46,7 @@ them [sensor].
 | F4 | Someone sleeps or sits very still | The sensor sees breathing, but can miss a person in deep sleep, far away or at the edge. [manual] | Nothing in the driver. The manual advises a longer waiting time for a bed, and against switching things off on one "empty" at night. |
 | F5 | A fan, curtain or mirror | Can look like a person, or keep a room occupied. [manual] | Nothing in the driver. The app marks such areas. |
 | F6 | The person is detected late | With AI person detection on, a new target takes 2 to 3 seconds to confirm. [manual] | Mention it. An "enter" event can come earlier than "occupied" then. |
-| F7 | The whole room clears | Seen twice: 10 and 12 seconds after the last person left, with a waiting time of 10 seconds. The zone cleared at the same moment. [sensor] | Nothing special. |
+| F7 | The whole room clears | With a waiting time of 10 seconds: twice 10 and 12 seconds after the last person left. In another room, with a doorway marked as entry and exit in the app, six times within 0 to 8 seconds of the last position, also away from the marked doorway. Once it was occupied again 6 seconds later. [sensor] The manual says that marked exits clear faster. | The app's waiting time is not a least time. Do not rely on it to keep lights on. |
 
 ## 3. People count and activity
 

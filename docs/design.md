@@ -25,7 +25,7 @@ FP400 ── Thread ── border router ── Matter server ── WebSocket �
 
 | # | Question | Proposed | The other way |
 | --- | --- | --- | --- |
-| Q3 | A waiting time of our own before "empty" | **None.** The Aqara app already has one per room and zone, up to 5 minutes. | A second setting in Composer, as the Hue driver has, for longer times. |
+| Q3 | A waiting time of our own before "empty" | **Yes, a setting per device, 0 by default.** The time in the Aqara app is not a promise: with 10 seconds set, a room cleared within 0 to 8 seconds of the last position (F7). | None: the app's time only, up to 5 minutes. |
 
 ## 3. Decided
 
