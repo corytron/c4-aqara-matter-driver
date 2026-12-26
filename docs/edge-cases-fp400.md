@@ -79,11 +79,11 @@ The manual gives the rule, and it is not what the words suggest:
 | # | Case | What happens | What the driver should do |
 | --- | --- | --- | --- |
 | Z1 | Which zone is it? | Each zone carries a zone number of its own beside its endpoint number. [sensor] | The identity is the sensor's serial number and the zone number. |
-| Z2 | A zone without a name | Only the type is sent. [sensor] [guide] | Suggest a name from the type ("Bed", "Desk"), else "Zone 2". The owner renames it in Composer. |
+| Z2 | A zone without a name | Only the type is sent. [sensor] [guide] | The type can come late: a zone was there for 13 minutes before its type changed from "other" to "bed". [sensor] Suggest a name from the type ("Bed", "Desk"), else "Zone 2". The owner renames it in Composer. |
 | Z3 | A zone is drawn but never appears over Matter | [Reported](https://forum.aqara.com/t/fp400-one-zone-not-showing-up-in-home-assistant/365555) on firmware 1.2.0.0 for two sensors. A reset and pairing again did not help. | The sensor lists its zones separately from their endpoints. Compare the two and name the missing one, so nobody searches in Control4. |
 | Z4 | A zone is moved or resized | The list of zones changes. The zone number is the same or not. [assumed; to test] | If the number stays, nothing to do. |
 | Z5 | A zone is deleted | [M19](edge-cases-matter-server.md): no "cleared" is sent. | Wait a minute in case the app is only saving. Then end its presence once and mark the device. Never delete the Control4 device. |
-| Z6 | A deleted zone's number is used for a new one | Likely, since there are only 8. [assumed; to test] | The device would follow the new zone. Tell the owner when the type changed. |
+| Z6 | A deleted zone's number is used for a new one | **Yes.** A zone was deleted and the next one drawn, six minutes later in another room, got the same number. Both had the same type at first. [sensor] | The number alone does not say that it is the same zone. After a zone was given up, its number never brings the device back by itself: the zone is offered as new, and a click links it (D6). |
 | Z7 | A new zone is drawn | It appears within seconds, without pairing again. [sensor] | List it as new. Add a device only when the owner clicks. |
 | Z8 | Zones exist only after the Aqara app has set them up | Paired directly, without the app first, the sensor offers the room and the light only. [guide] | The manual's first step. A sensor without zones is not an error. |
 
@@ -103,7 +103,7 @@ The manual gives the rule, and it is not what the words suggest:
 
 | # | Case | What happens | What the driver should do |
 | --- | --- | --- | --- |
-| T1 | The sensor is unplugged | Up to 5 min 50 s before anyone knows ([M13](edge-cases-matter-server.md)). | Keep the last state, then show offline. |
+| T1 | The sensor is unplugged | About 7 minutes before anyone knows ([M13](edge-cases-matter-server.md)). | Keep the last state, then show offline. |
 | T2 | The only Thread border router restarts or is unplugged | The sensor keeps working by itself, but nothing reaches the server. A short restart may pass unnoticed within the 5 min 38 s. [assumed; to test] | As T1. The manual recommends two border routers. |
 | T3 | The server's machine loses its route into the Thread network | [Reported](https://community.home-assistant.io/t/matter-over-thread-devices-periodically-go-unavailable-host-has-no-ipv6-route-to-thread-subnet-homepod-mini-tbr-apple-home-unaffected/1011614): devices drop 20 to 30 minutes after each reboot while Apple Home goes on working. | Looks like T1 for all sensors at once. The driver says "all sensors offline: check the server's route to Thread". |
 | T4 | A sensor drops some minutes after each server start | [Reported](https://community.home-assistant.io/t/aqara-fp300-goes-offline-in-ha-after-15-minutes-but-still-active-in-apple-home/1022347) for the FP300, a battery model. Not seen with the FP400 in its first 45 minutes, on a server that had not been restarted since. | Watch for it in the first beta. |
@@ -118,6 +118,4 @@ The manual gives the rule, and it is not what the words suggest:
 In this order, each about a minute:
 
 1. A zone is resized: does its number stay (Z4)?
-2. A zone is deleted and a new one drawn: is the number used again (Z6)?
-3. The sensor is unplugged for 7 minutes: when does the server notice (T1)?
-4. The Thread border router restarts: does the server notice at all (T2)?
+2. The Thread border router restarts: does the server notice at all (T2)?

@@ -36,7 +36,7 @@ FP400 ── Thread ── border router ── Matter server ── WebSocket �
 | D3 | Zones are drawn in the Aqara app. The driver never writes to the sensor. The one exception is the request for positions (D13), which changes no setting. | Maintainer. One place for each setting. |
 | D4 | The people count is passed on as reported, without smoothing, until a 1.0 beta has been used in a real room. | Maintainer. |
 | D5 | A device is added, re-linked or forgotten only by a click. | C14, C19. |
-| D6 | A sensor's identity is its serial number, a zone's is the serial number and the zone number. Node and endpoint numbers are looked up afresh. | M20, M21, Z1. |
+| D6 | A sensor's identity is its serial number, a zone's is the serial number and the zone number. Node and endpoint numbers are looked up afresh. A zone number is given again after a zone is deleted, so it counts only until the zone is given up (60 s, §5.5). | M20, M21, Z1, Z6. |
 | D7 | Only states change the contact. Events never do, and events are never made from states. | M16, F13, F14. |
 | D8 | One clock per sensor. It starts when the server is lost or says that the sensor is not available, and stops only when the server calls the sensor available. A sensor is offline after 60 s in which the server says so, or after 5 minutes in all. | A restarted server lists a sensor as not available until it has answered. "At once" would fire Offline each time ([simulation](simulation.md) §3). The 5 minutes are the Hue driver's. |
 | D9 | The server is found by the address the owner enters. No search. | M8. |
@@ -213,8 +213,9 @@ People Tracked. Composer can compare the other variables as they are.
 - **Deliberate end** (zone deleted for more than 60 s, counted only while the
   server and the sensor can be reached; sensor removed from the
   server, device forgotten or unbound): `CLOSED` once if it was open, Online
-  off, Status says why (C12, Z5). If the zone comes back with the same number
-  and type, the device goes on by itself.
+  off, Status says why (C12, Z5). A zone that comes back within the 60 s goes
+  on as if nothing had happened. Later, a zone with that number is a new zone
+  (Z6): it is offered in Attention, and Re-link Device connects it.
 - **Sensor events** are passed on when they arrive live. An event more than
   10 s late, judged by the sensor's own time stamps, is logged and fires
   nothing (M17). The first event after a start has nothing to be compared with;
@@ -310,8 +311,8 @@ not promised.
 
 ## 10. Still unknown
 
-- Whether a zone keeps its number when it is resized, and whether a deleted
-  number is used again (Z4, Z6). If numbers move, D6 needs another answer.
+- Whether a zone keeps its number when it is resized (Z4). If not, D6 needs
+  another answer.
 - Whether the sensor stands being asked for positions all day (P6), and what
   that does to the Thread network.
 - Whether the controller reaches the server (C27).

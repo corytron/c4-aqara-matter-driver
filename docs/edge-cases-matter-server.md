@@ -88,5 +88,5 @@ It should show that:
   pair in five minutes;
 - a late or repeated sensor event never fires programming.
 
-The inputs are the times above: 2 seconds for a restart, 5 min 50 s for a dead
+The inputs are the times above: 2 seconds for a restart, up to 7 minutes for a dead
 sensor, 10 seconds and up for a room to clear, and quiet gaps of 200 seconds.
