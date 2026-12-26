@@ -35,7 +35,7 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 13px; backgro
 <tr><td>senses motion</td><td>The room or zone became occupied.</td></tr>
 <tr><td>stops sensing motion</td><td>It became empty.</td></tr>
 <tr><td>Entered, Left (events)</td><td>The first person came in, or the last one went. Left comes at once, long before the place is confirmed empty: the person may turn round, and Entered follows. A second person who comes in fires no Entered; only the count changes.</td></tr>
-<tr><td>People Count Changed (event), People Count (condition and variable)</td><td>How many people the sensor counts here. The variable is -1, and no condition is true, while counting is off in the Aqara app. The count can jump for a moment when people are close together. Somebody who only lies still stays counted, see <b>Keep Still People</b> below.</td></tr>
+<tr><td>People Count Changed (event), People Count (condition and variable)</td><td>How many people the sensor counts here. The variable is -1, and no condition is true, while counting is off in the Aqara app. The count can jump for a moment when people are close together. The sensor can miss somebody who is hidden behind another person, and it can take a fan or a pet for a person, see <b>When the count is wrong</b> below.</td></tr>
 <tr><td>Approached, Moved Away (events)</td><td>Somebody came closer to the sensor, or moved away from it. They can fire several times a minute.</td></tr>
 <tr><td>Offline, Online (events)</td><td>The sensor or the Matter server could not be reached for a while, and came back. While it is away, the sensor keeps its last state: lights do not go out because of a network problem.</td></tr>
 <tr><td>Online (condition and variable)</td><td>Whether the state can be trusted now.</td></tr>
@@ -50,6 +50,13 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 13px; backgro
 </table>
 <p>A restart of the controller or of the server fires none of these by itself. After a gap in the connection the sensor hands over the events it stored. The driver leaves out those that are more than 10 seconds old, so nothing switches because of something that is over.</p>
 <div class="note">Entered and Left tell what just happened, and one that is missed does not come again. For lights that must not stay on or off by mistake, use senses motion and stops sensing motion, or check the People Count condition as well.</div>
+
+<h2>When the count is wrong</h2>
+<ul>
+<li><b>One person too many:</b> look at the map in the Aqara app. A dot that stays in one spot may be a fan, a curtain or another thing that moves. Switch it off: the dot goes about a minute later. Then mark the spot as an interference area in the app.</li>
+<li><b>One person too few:</b> the sensor sees somebody badly who is right behind another person. Mount it where people sit or lie side by side as seen from the sensor, not one behind the other.</li>
+<li>A person's dot can jump to a fan close by; the person is then found again later as a new dot. Draw no interference area where somebody lies or sits.</li>
+</ul>
 
 <h2>Speed</h2>
 <p>Occupied, Entered, Left and the people count arrive within a fraction of a second. Empty takes as long as <b>Absence Confirmation</b> in the Aqara app says; set it low for zones that people walk through. <b>Empty Delay (s)</b> on the Properties tab adds a wait of its own, for rooms where lights should stay on longer. It is 0 unless you change it.</p>
@@ -70,7 +77,7 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 13px; backgro
 <tr><td><b>Absence Confirmation</b></td><td>The waiting time set in the Aqara app before the place counts as empty.</td></tr>
 <tr><td><b>Mounting</b></td><td>Room only: how the sensor says it is mounted, and its tilt.</td></tr>
 <tr><td><b>Empty Delay (s)</b></td><td>Seconds to wait before the device reports empty, 0 to 3600. Somebody coming back ends the wait.</td></tr>
-<tr><td><b>Keep Still People</b></td><td>The sensor stops counting somebody who stays in an interference area of the Aqara app for 5 minutes, for example in bed. Best draw no such area where somebody lies or sits. <code>On</code> (the default): they stay in the count until the sensor finds them again or the place is empty. <code>Off</code>: the count exactly as the sensor gives it. The sensor can take a pet for a person. Switch it off if something that is nobody, such as a fan, stays in the count.</td></tr>
+<tr><td><b>Keep Still People</b></td><td><code>Off</code> (the default): the count exactly as the sensor gives it. <code>On</code>: somebody the sensor drops after 5 minutes in an interference area of the Aqara app stays in the count until the sensor finds them again or the place is empty. Use it only where a person really lies or sits in such an area; a fan that was taken for a person stays in the count as well.</td></tr>
 <tr><td><b>Model</b>, <b>Firmware</b></td><td>The sensor's.</td></tr>
 <tr><td><b>Debug Mode</b></td><td><code>Off</code> (the default) or <code>On</code>, which writes debug lines to Composer's Lua output.</td></tr>
 </table>

@@ -46,7 +46,7 @@ Q1 to Q3 of the draft became D12 to D14.
 | D14 | **Speed first.** The driver adds no delay to anything the sensor reports while it is connected: no smoothing, no holding back, no polling. "Occupied" is never delayed by any setting. The only waiting time is Empty Delay, for "empty" alone, and it is 0 until the owner sets it (§5.7). | Maintainer: automations as close to real time as the technology allows (settles Q3). |
 | D15 | The bridge's icon is a low-poly square Aqara hub like the figures of the author's other drivers, with the real Matter mark on its top. The sensor's is the FP400, softly shaded, with its light lit blue (§5.8, #35). | Maintainer. He knows that the mark is a trademark of the Connectivity Standards Alliance and takes that risk. The manuals name the owner of the mark and say that the project is not affiliated with it. |
 | D16 | **No borders of its own.** The driver is for anybody's home: it knows no lines, areas or rules that belong to one house. It hands on the zones, the other signals and the positions; the rest is programming (#31). | Maintainer. Zones are drawn in the Aqara app (D3); whoever needs a finer border compares the position variables (§5.6). |
-| D17 | **Somebody the sensor drops stays counted.** After 300 s in an interference area it drops a person who is still there, and says so (F19, #38). The driver keeps them in the people count until the sensor finds them again or the place is empty (§5.9, #34). Nothing is delayed, and the contact is not touched. | Maintainer. People asleep vanished from the count, and programming on it went wrong. |
+| D17 | **Keep Still People: off by default.** After 300 s in an interference area the sensor drops a position from the count. That is right for a fan and wrong for a person, and the driver cannot tell which it was (F19, #38). Set to On, the driver keeps it in the people count until the sensor finds it again or the place is empty (§5.9, #34). Nothing is delayed, and the contact is not touched. | Maintainer. First built as the normal case, because people asleep seemed to vanish from the count; switching the fan off showed that it had been the fan. |
 | D18 | **How long something has lasted is a condition with the time in the line,** answered at the moment a script asks (#40). It starts nothing and waits for nothing, so D14 holds. First: Dark For. | Maintainer (#33). In Composer the same takes two variables, a repeating timer and two event blocks. |
 
 ## 4. The bridge: Aqara Matter
@@ -152,7 +152,7 @@ is not.
 | Kind | yes | yes | "Room" or "Zone 2 (bed)" |
 | Occupied | yes | yes | "Yes since 14:02" |
 | People Count | yes | yes | "2", "2 (1 lying still)" or "Off in the Aqara app" |
-| Keep Still People | yes | yes | On (default), Off: the count as the sensor gives it (§5.9) |
+| Keep Still People | yes | yes | Off (default): the count as the sensor gives it. On: §5.9 |
 | Activity | yes | – | "Moving", "Still", "Unknown" |
 | Light Level | yes | – | "123 lux" |
 | Dark | yes | – | "Yes since 22:41", "No" (§5.5) |
@@ -174,7 +174,7 @@ Created in this order. The numbers stay for ever (C3).
 | # | Name | Type | Notes |
 | --- | --- | --- | --- |
 | 1 | Online | BOOL | |
-| 2 | People Count | INT | with those who lie still (§5.9); −1 while the sensor gives none (F10) |
+| 2 | People Count | INT | as the sensor gives it, or with those who are kept (§5.9); −1 while the sensor gives none (F10) |
 | 3 | Light Level | INT | lux; room only |
 | 4 | Moving | BOOL | room only |
 | 5 | Tracking Positions | BOOL | room only; positions are being asked for |
@@ -351,9 +351,10 @@ list. Both drivers bring a pair of their own under `www/images/`, drawn by
 
 ### 5.9 People who lie still
 
-The sensor drops somebody after 300 s in an interference area drawn in the
-Aqara app (F19): most likely the area is the reason, not that they lie still. It
-cannot be told to keep them, so the bridge does. `aqara/still.lua`:
+The sensor drops a position after 300 s in an interference area drawn in the
+Aqara app (F19). Where a person lies in such an area that is wrong, and the
+sensor cannot be told to keep them; with Keep Still People On the bridge does. It
+is Off by default, because what the area drops is more often a fan (D17). `aqara/still.lua`:
 
 - While a device with Keep Still People On follows a sensor that can be reached,
   the bridge asks for positions as in §5.6: for 120 s, again every 60 s.
@@ -373,8 +374,8 @@ cannot be told to keep them, so the bridge does. `aqara/still.lua`:
 - **Limits.** Somebody kept who is first seen again more than 1.5 m away stays
   counted in the old zone until it is empty. The sensor may find one person and
   the driver take them for another. With AI person detection off a pet is a
-  person to the sensor. Something that is nobody, was counted, and is dropped by
-  the area made for it is kept too: Keep Still People Off is for that.
+  person to the sensor. A fan that was counted and is dropped by the area made
+  for it is kept too.
 - **Better than any rule:** no interference area where somebody lies or sits. The
   manual says so.
 
