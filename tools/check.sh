@@ -21,7 +21,7 @@
 #   lua-limits   python3 tools/lua_limits.py: no function of a Lua file under src/ has more
 #                than 180 locals or 50 upvalues (luac5.1 -p -l -l; Lua 5.1 stops at 200 and 60;
 #                the tool's own description says why)
-#   shell        shellcheck -S style tools/*.sh (and setup-vm.sh if present)
+#   shell        shellcheck -S style tools/*.sh tools/gpu/*.sh (and setup-vm.sh if present)
 #   python-lint  ruff check tools; ruff format --check tools
 #   python-test  python3 -B -m unittest discover -s tools/tests, one process a test module
 #                (tools/parallel.py unittest; -B: no __pycache__, whose constant-folded
@@ -43,6 +43,9 @@
 #                frame, object, embed, form, link or event handler, only relative src
 #                and stylesheet addresses (the Hue project's security review of 2026-11-13,
 #                finding I-7)
+#   gpu          tools/gpu/framefuzz.sh and tools/gpu/link_histories.sh, a short run each:
+#                damaged input and new histories against the real Lua (docs/simulation.md).
+#                Exists only on a machine with the maintainer's GPU toolkit, so not in CI
 #
 # The checks run at the same time (the Hue project's #456): each one's output is kept apart
 # and reported in the order above as soon as it and every check before it are
@@ -64,6 +67,10 @@ cd "$ROOT"
 export PATH="$HOME/.local/bin:$PATH"
 
 ALL_CHECKS=(lua-lint lua-test lua-limits shell python-lint python-test xml powershell workflows secrets house changelog links doc-tabs)
+# Only where the maintainer's GPU toolkit is (docs/simulation.md, section 5).
+if [[ -x "${GPU_TOOLKIT:-$HOME/projects/gpu-toolkit}/.venv/bin/python" ]]; then
+	ALL_CHECKS+=(gpu)
+fi
 
 usage() {
 	echo "usage: tools/check.sh [--strict] [--only <name>...]" >&2
@@ -84,6 +91,7 @@ tools_for() {
 		powershell) echo pwsh ;;
 		workflows) echo actionlint zizmor ;;
 		secrets) echo gitleaks git ;;
+		gpu) echo luajit busted luarocks ;;
 		*) echo "check.sh: no such check: $1" >&2; exit 2 ;;
 	esac
 }
@@ -107,7 +115,7 @@ check_lua_limits() {
 }
 
 check_shell() {
-	local files=(tools/*.sh)
+	local files=(tools/*.sh tools/gpu/*.sh)
 	if [[ -f setup-vm.sh ]]; then
 		files+=(setup-vm.sh)
 	fi
@@ -155,6 +163,13 @@ for path in sys.argv[1:]:
         rc = 1
 sys.exit(rc)
 ' "${files[@]}"
+}
+
+check_gpu() {
+	local rc=0
+	run tools/gpu/framefuzz.sh 65536 40000 || rc=1
+	run tools/gpu/link_histories.sh check 300 || rc=1
+	return "$rc"
 }
 
 check_powershell() {

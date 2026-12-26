@@ -1,0 +1,288 @@
+-- From the server's nodes to sensors, zones and their values. Pure.
+-- docs/design.md D6, section 5; docs/edge-cases-fp400.md.
+--
+--   m = model.new()
+--   m:reset(nodes)                the answer to start_listening
+--   serial, all = m:event(name, data)
+--       serial: the sensor whose values may have changed; all: or its zones, or its being there
+--   m:sensors()                   the serial numbers, sorted
+--   m:sensor(serial)              { serial, node, available, product, firmware, room = {}, zones = { [n] = {} },
+--                                 drawn = {}, endpoints = {} }
+--   model.motion(data)            serial's event: endpoint, name, stamp; nil when it is another
+--   model.positions(data)         { { x =, y =, zone = }, ... }, nearest first
+--
+-- What the server sends is checked before use: an empty value arrives as an
+-- empty table (C24), a wrong type counts as no value, nothing raises.
+
+local model = {}
+model.__index = model
+
+local AQARA = 4447 -- 0x115F
+local OCCUPANCY, LIGHT = 1030, 1024
+local SETTINGS, ZONE, LOCATION = 291503114, 291503115, 291503116 -- 0x115FFC0A to 0C
+
+model.ZONE_CLUSTER, model.LOCATION_CLUSTER = ZONE, LOCATION
+
+local MOTION = {
+	[0] = "Entered", [1] = "Left", [2] = "Entered From Left", [3] = "Left To Right", [4] = "Entered From Right",
+	[5] = "Left To Left", [6] = "Approached", [7] = "Moved Away",
+}
+
+local function number(v)
+	return type(v) == "number" and v == v and v > -1e300 and v < 1e300 and v or nil
+end
+
+local function whole(v)
+	v = number(v)
+	return v and v % 1 == 0 and v or nil
+end
+
+local function text(v)
+	return type(v) == "string" and v ~= "" and v or nil
+end
+
+function model.new()
+	return setmetatable({ nodes = {}, serials = {} }, model)
+end
+
+function model:reset(nodes)
+	self.nodes, self.serials = {}, {}
+	for _, n in pairs(type(nodes) == "table" and nodes or {}) do
+		self:_node(n)
+	end
+end
+
+-- Returns the serial number of an Aqara sensor with presence, else nil.
+function model:_node(n)
+	if type(n) ~= "table" then
+		return nil
+	end
+	local id, a = whole(n.node_id), n.attributes
+	if not id then
+		return nil
+	end
+	self:_forget(id)
+	if type(a) ~= "table" or a["0/40/2"] ~= AQARA then
+		return nil
+	end
+	local serial, ends = text(a["0/40/15"]) or text(a["0/40/18"]), {}
+	for path in pairs(a) do
+		local e = type(path) == "string" and path:match("^(%d+)/" .. OCCUPANCY .. "/0$")
+		if e then
+			ends[#ends + 1] = tonumber(e)
+		end
+	end
+	if not serial or #ends == 0 then
+		return nil
+	end
+	-- Two nodes with one serial number: a sensor paired again whose old entry
+	-- is still there. The one that can be reached wins, then the newer.
+	local other = self.serials[serial]
+	if other then
+		local old = self.nodes[other]
+		if old.available and n.available ~= true or (old.available == (n.available == true) and other > id) then
+			return nil
+		end
+		self:_forget(other)
+	end
+	self.nodes[id] = { serial = serial, available = n.available == true, a = a }
+	self.serials[serial] = id
+	return serial
+end
+
+function model:_forget(id)
+	local n = self.nodes[id]
+	if n then
+		self.nodes[id], self.serials[n.serial] = nil, nil
+		return n.serial
+	end
+end
+
+function model:event(name, data)
+	if type(data) ~= "table" then
+		-- The number alone, as some servers send it.
+		if name == "node_removed" and whole(data) then
+			return self:_forget(data), true
+		end
+		return nil
+	end
+	if name == "attribute_updated" then
+		local n, path = self.nodes[data[1]], data[2]
+		if not n or type(path) ~= "string" then
+			return nil
+		end
+		n.a[path] = data[3]
+		return n.serial, path == "0/29/3" or path == "1/" .. SETTINGS .. "/16"
+	elseif name == "node_updated" or name == "node_added" then
+		local before = whole(data.node_id) and self.nodes[data.node_id]
+		local serial = self:_node(data)
+		return serial or (before and before.serial), true
+	elseif name == "node_removed" then
+		return whole(data.node_id) and self:_forget(data.node_id), true
+	elseif name == "endpoint_removed" then
+		local n, e = self.nodes[data.node_id], whole(data.endpoint_id)
+		if not n or not e then
+			return nil
+		end
+		local gone, prefix = {}, string.format("%d/", e)
+		for path in pairs(n.a) do
+			if type(path) == "string" and path:sub(1, #prefix) == prefix then
+				gone[#gone + 1] = path
+			end
+		end
+		for _, path in ipairs(gone) do
+			n.a[path] = nil
+		end
+		return n.serial, true
+	end
+	return nil
+end
+
+function model:sensors()
+	local out = {}
+	for serial in pairs(self.serials) do
+		out[#out + 1] = serial
+	end
+	table.sort(out)
+	return out
+end
+
+local function occupied(v)
+	v = whole(v)
+	if not v or v < 0 then
+		return nil
+	end
+	return v % 2 == 1
+end
+
+local function people(v)
+	v = whole(v)
+	return v and v >= 0 and v <= 255 and v or nil
+end
+
+-- Matter's light level is logarithmic; 0 is "too dark to measure".
+local function lux(v)
+	v = whole(v)
+	if not v or v < 0 or v > 65534 then
+		return nil
+	end
+	return v == 0 and 0 or math.floor(10 ^ ((v - 1) / 10000) + 0.5)
+end
+
+local ACTIVITY = { [0] = "Unknown", [1] = "Moving", [2] = "Still" }
+
+-- Which endpoints are listed, when the list is there.
+local function listed(a)
+	local l = a["0/29/3"]
+	if type(l) ~= "table" or next(l) == nil then
+		return nil
+	end
+	local out = {}
+	for _, e in pairs(l) do
+		if whole(e) then
+			out[e] = true
+		end
+	end
+	return out
+end
+
+function model:sensor(serial)
+	local id = self.serials[serial]
+	if not id then
+		return nil
+	end
+	local n = self.nodes[id]
+	local a, there = n.a, listed(n.a)
+	local out = {
+		serial = serial, node = id, available = n.available, zones = {}, drawn = {}, endpoints = {},
+		product = text(a["0/40/3"]) or "?", firmware = text(a["0/40/10"]) or "?",
+	}
+	local room
+	for path, value in pairs(a) do
+		local e = type(path) == "string" and path:match("^(%d+)/" .. OCCUPANCY .. "/0$")
+		e = e and tonumber(e)
+		if e and (not there or there[e]) then
+			local at = string.format("%d/", e)
+			local zone = whole(a[at .. ZONE .. "/1"])
+			local v = {
+				endpoint = e, occupied = occupied(value), people = people(a[at .. ZONE .. "/2"]),
+				waiting = number(a[at .. OCCUPANCY .. "/3"]),
+			}
+			if zone then
+				-- Two endpoints for one zone: the newer (higher) one counts.
+				if not out.zones[zone] or out.zones[zone].endpoint < e then
+					out.zones[zone] = v
+				end
+			elseif not room or e < room.endpoint then
+				room = v
+			end
+		end
+	end
+	if room then
+		local at = string.format("%d/", room.endpoint)
+		room.activity = ACTIVITY[a[at .. LOCATION .. "/7"]]
+		room.counting = a[at .. SETTINGS .. "/35"] ~= false
+		room.mounting, room.tilt = whole(a[at .. SETTINGS .. "/7"]), whole(a[at .. SETTINGS .. "/8"])
+		for path, value in pairs(a) do
+			if type(path) == "string" and path:find("^%d+/" .. LIGHT .. "/0$") then
+				room.lux = lux(value)
+			end
+		end
+		-- The zones the sensor says were drawn, with their types, whether or
+		-- not they are offered as endpoints (Z3).
+		local list = a[at .. SETTINGS .. "/16"]
+		for _, z in pairs(type(list) == "table" and list or {}) do
+			local number_of = type(z) == "table" and whole(z["0"])
+			if number_of then
+				out.drawn[number_of] = whole(z["1"]) or 0
+			end
+		end
+		out.room = room
+	end
+	for zone, v in pairs(out.zones) do
+		v.type = out.drawn[zone]
+		out.endpoints[v.endpoint] = zone
+	end
+	return out
+end
+
+local function event_data(d, cluster)
+	if type(d) ~= "table" or d.cluster_id ~= cluster or d.event_id ~= 0 or type(d.data) ~= "table" then
+		return nil
+	end
+	return d.data
+end
+
+function model.motion(d)
+	local data = event_data(d, ZONE)
+	local name = data and MOTION[data.state]
+	if not name or not whole(d.endpoint_id) then
+		return nil
+	end
+	return d.endpoint_id, name, number(d.timestamp)
+end
+
+function model.positions(d)
+	local data = event_data(d, LOCATION)
+	if not data or type(data.location) ~= "table" then
+		return nil
+	end
+	local out = {}
+	for _, p in pairs(data.location) do
+		local x = type(p) == "table" and whole(p.targetXCoordinate)
+		local y = type(p) == "table" and whole(p.targetYCoordinate)
+		if x and y then
+			out[#out + 1] = { x = x, y = y, zone = whole(p.targetZoneId) }
+		end
+	end
+	table.sort(out, function(p, q)
+		local a, b = p.x * p.x + p.y * p.y, q.x * q.x + q.y * q.y
+		if a ~= b then
+			return a < b
+		end
+		return p.x < q.x
+	end)
+	return out
+end
+
+return model
