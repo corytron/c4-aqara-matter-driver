@@ -30,4 +30,4 @@ listed; what a prerelease brought is in the release that follows it.
   which side. Events the sensor stored during a gap in the connection and hands
   over later are left out. While a video source is on in the room, the event for
   the light level takes a larger step, so a film does not fire it all the time
-  (#12, #21).
+  (#12, #21, #23).
