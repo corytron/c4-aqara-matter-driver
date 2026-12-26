@@ -18,7 +18,7 @@ local PEOPLE, LIGHT, MOVING, STILL, OFFLINE, ONLINE = 3, 4, 5, 6, 13, 14
 local FROM_SENSOR = { true, true, [7] = true, [8] = true, [9] = true, [10] = true, [11] = true, [12] = true }
 
 -- Rows only the room's device has.
-local ROOM_ROWS = { "Activity", "Light Level", "Mounting" }
+local ROOM_ROWS = { "Activity", "Light Level", "Dark", "Dark Below (lux)", "Mounting" }
 
 -- After a restart of Director the binding may not be visible at once
 -- [hardware 2026-10-22, the Hue project]: looked for again after these.
@@ -34,7 +34,7 @@ local WHY = {
 }
 
 -- { key, zone, type, model, firmware, open, since, online, why, away, ended, bridge,
---   people, still, counting, lux, lux_told, activity, moved, waiting, mounting, tilt }
+--   people, still, counting, lux, lux_told, dark, activity, moved, waiting, mounting, tilt }
 local st = {}
 local late, fresh = false, true -- fresh: nothing was said since the start
 local look_timer
@@ -63,6 +63,7 @@ local function show()
 		or (st.people or -1) >= 0 and st.people .. (st.still and " (" .. st.still .. " lying still)" or "") or "")
 	base.prop("Activity", st.activity)
 	base.prop("Light Level", st.lux and st.lux .. " lux")
+	base.prop("Dark", st.dark and "Yes since " .. clock(st.dark) or st.lux and "No" or "")
 	base.prop("Absence Confirmation", st.waiting and st.waiting .. " s")
 	base.prop("Mounting", st.mounting and string.format("Status %s, tilt %s°", st.mounting, st.tilt or "?"))
 	base.prop("Model", st.model)
@@ -120,6 +121,17 @@ local function watching()
 	return selected ~= nil and selected == num.finite(C4:GetDeviceVariable(room, VIDEO))
 end
 
+-- `st.dark`: since when the light level is below Dark Below; nil when it is not,
+-- or not known. A moment that is still to come is one from before the clock was set.
+local function darkness()
+	local below = num.within(Properties["Dark Below (lux)"], 1, 1000, 3)
+	if not st.lux or st.lux >= below then
+		st.dark = nil
+	elseif not st.dark or st.dark > os.time() then
+		st.dark = os.time()
+	end
+end
+
 -- People, light and activity: the variable first, so that programming on the
 -- event finds the new value. The first value of a new device is no news.
 local function values(p)
@@ -137,6 +149,7 @@ local function values(p)
 		st.lux = lux
 		C4:SetVariable("Light Level", tostring(lux or -1))
 	end
+	darkness()
 	if lux then
 		local told = st.lux_told
 		local moved = told and math.abs(lux - told)
@@ -331,6 +344,13 @@ local function changed()
 end
 dispatch.properties["Empty_Delay_(s)"] = changed
 dispatch.properties["Keep_Still_People"] = changed
+dispatch.properties["Dark_Below_(lux)"] = function()
+	if late then
+		darkness()
+		save()
+		show()
+	end
+end
 
 local COMPARE = {
 	EQUAL = function(a, b) return a == b end,
@@ -354,6 +374,8 @@ function TestCondition(name, params)
 		number = st.people or -1
 	elseif name == "NUMBER_LIGHT_LEVEL" then
 		number = st.lux or -1
+	elseif name == "NUMBER_DARK_FOR" then
+		number = st.dark and math.max(0, os.time() - st.dark) or st.lux and 0 or -1
 	else
 		return false
 	end

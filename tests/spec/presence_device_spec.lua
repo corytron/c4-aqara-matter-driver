@@ -399,6 +399,82 @@ describe("the presence devices", function()
 		assert.same({}, fired(t, ROOM))
 	end)
 
+	describe("Dark For", function()
+		local now, real = 1800000000, os.time
+		local t
+		local function lux(value) set(t, "2/1024/0", value == 0 and 0 or math.floor(10000 * math.log10(value) + 1.5)) end
+		local function dark(logic, seconds) return test(t, ROOM, "NUMBER_DARK_FOR", logic, tostring(seconds)) end
+		before_each(function()
+			now = 1800000000
+			os.time = function(at) return at and real(at) or now end -- luacheck: ignore 122
+			t = added()
+		end)
+		after_each(function() os.time = real end) -- luacheck: ignore 122
+
+		it("counts the seconds since the light went below the limit, and starts nothing", function()
+			assert.equal("No", t.row(ROOM, "Dark"))
+			assert.is_false(dark("GREATER_THAN_OR_EQUAL", 1))
+			assert.is_true(dark("LESS_THAN", 60), "bright is 0 seconds")
+			lux(2)
+			local events = #fired(t, ROOM)
+			now = now + 59
+			assert.is_false(dark("GREATER_THAN_OR_EQUAL", 60))
+			lux(0)
+			now = now + 1
+			assert.is_true(dark("GREATER_THAN_OR_EQUAL", 60), "darker still is the same dark")
+			assert.truthy(t.row(ROOM, "Dark"):find("^Yes since %d%d:%d%d$"))
+			assert.is_true(#fired(t, ROOM) - events <= 1, "no event but the light's own")
+			lux(3)
+			assert.is_false(dark("GREATER_THAN_OR_EQUAL", 1))
+			lux(0)
+			assert.is_false(dark("GREATER_THAN_OR_EQUAL", 1), "counted anew")
+		end)
+
+		it("is not true of a light level that is not known, nor on a zone", function()
+			lux(0)
+			now = now + 100
+			assert.is_false(test(t, ZONE, "NUMBER_DARK_FOR", "GREATER_THAN_OR_EQUAL", "0"))
+			assert.equal(1, t.dev[ZONE].C4.property_attribs["Dark Below (lux)"])
+			set(t, "2/1024/0", {})
+			assert.is_false(dark("GREATER_THAN_OR_EQUAL", 0))
+			assert.is_false(dark("LESS_THAN", 60))
+			assert.equal("", t.row(ROOM, "Dark"))
+			lux(0)
+			assert.is_false(dark("GREATER_THAN_OR_EQUAL", 60))
+		end)
+
+		it("follows Dark Below, also when the row is not there", function()
+			lux(9)
+			property(t.dev[ROOM], "Dark Below (lux)", "10")
+			now = now + 60
+			assert.is_true(dark("GREATER_THAN_OR_EQUAL", 60))
+			property(t.dev[ROOM], "Dark Below (lux)", "20")
+			assert.is_true(dark("GREATER_THAN_OR_EQUAL", 60), "dark by both")
+			property(t.dev[ROOM], "Dark Below (lux)", nil)
+			assert.is_false(dark("GREATER_THAN_OR_EQUAL", 1))
+		end)
+
+		it("is stored, and stands while the sensor is away until it says otherwise", function()
+			lux(0)
+			now = now + 30
+			t.node({ occupied = true, available = false })
+			now = now + 30
+			assert.is_true(dark("GREATER_THAN_OR_EQUAL", 60))
+			assert.equal(1800000000, t.dev[ROOM].C4:PersistGetValue("state").dark)
+			t.node({ occupied = true, available = true }) -- 100 lux
+			assert.is_false(dark("GREATER_THAN_OR_EQUAL", 1))
+		end)
+
+		it("counts from the next value on when the clock was set back", function()
+			lux(0)
+			now = now - 3600
+			assert.is_true(dark("EQUAL", 0))
+			lux(2)
+			now = now + 60
+			assert.is_true(dark("EQUAL", 60))
+		end)
+	end)
+
 	it("know the clock of a sensor that was paired before it got a device", function()
 		local t = start()
 		t.bytes(lab.text({ event = "node_updated", data = lab.node({ starts = 3, occupied = true }) }))

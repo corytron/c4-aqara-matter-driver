@@ -44,6 +44,7 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 13px; backgro
 <table>
 <tr><th>In Composer</th><th>Meaning</th></tr>
 <tr><td>Light Level Changed (event), Light Level (condition and variable)</td><td>The light at the sensor in lux. The variable follows every change; the event fires when the level has moved by at least 2 lux, which is nearly every change the sensor reports. While a video source is on in the device's room it takes 10 lux and 10 %, or every bright scene of a film would fire it.</td></tr>
+<tr><td>Dark For (condition)</td><td>For how many seconds it has been dark, for example <code>Dark For &gt;= 60 s</code>: the light has been out for a minute, so nobody has just switched it off. Dark is a light level below <b>Dark Below (lux)</b>. While it is not dark, this is 0 seconds. It needs no timer and no variable. Lights that this sensor sees end the dark, also those your programming switches on.</td></tr>
 <tr><td>Started Moving, Became Still (events), Moving (condition and variable)</td><td>Whether anybody in the room moves. This changes often, about once a minute with people in the room.</td></tr>
 <tr><td>Entered From Left, Entered From Right, Left To Left, Left To Right (events)</td><td>With left-right monitoring set in the Aqara app. Entered or Left fires as well, just before.</td></tr>
 </table>
@@ -64,6 +65,8 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 13px; backgro
 <tr><td><b>People Count</b></td><td>The number of people, for example <code>2 (1 lying still)</code>, or <code>Off in the Aqara app</code>.</td></tr>
 <tr><td><b>Activity</b></td><td>Room only: Moving, Still or Unknown.</td></tr>
 <tr><td><b>Light Level</b></td><td>Room only, in lux.</td></tr>
+<tr><td><b>Dark</b></td><td>Room only: whether it is dark, and since when.</td></tr>
+<tr><td><b>Dark Below (lux)</b></td><td>Room only: below this light level it is dark, 1 to 1000. The default, 3, is a room with the lights off at night.</td></tr>
 <tr><td><b>Absence Confirmation</b></td><td>The waiting time set in the Aqara app before the place counts as empty.</td></tr>
 <tr><td><b>Mounting</b></td><td>Room only: how the sensor says it is mounted, and its tilt.</td></tr>
 <tr><td><b>Empty Delay (s)</b></td><td>Seconds to wait before the device reports empty, 0 to 3600. Somebody coming back ends the wait.</td></tr>

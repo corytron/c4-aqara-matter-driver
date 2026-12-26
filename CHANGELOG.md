@@ -35,6 +35,9 @@ listed; what a prerelease brought is in the release that follows it.
   counting a person who stays in an interference area for 5 minutes, for example
   in bed; the driver keeps them until the sensor finds them again or the place is
   empty. **Keep Still People** switches it off (#34, #38).
+- New condition **Dark For** on the room's device: "if it has been dark for 60
+  seconds" in one line, without a timer or a variable. **Dark Below (lux)** sets
+  what counts as dark (#40).
 - Both drivers have their own icon in Composer: a square hub with the Matter mark
   on it for Aqara Matter, and the FP400 with its blue light for the sensors. A
   presence sensor that was added before keeps Composer's stock icon until it is
