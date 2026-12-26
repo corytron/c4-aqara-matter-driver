@@ -44,7 +44,7 @@ Q1 to Q3 of the draft became D12 to D14.
 | D12 | When the sensor or the server cannot be reached, a device **keeps its last state**, turns Online off and fires Offline. It never reports "empty" because of a failure. | Maintainer (was Q1). Lights may stay on in an empty room until the sensor is back; the other way they go off over someone's head ([simulated](simulation.md)). |
 | D13 | Programming by where people are uses the zones first. Positions are available to Control4 programming as well: commands, variables and an event on the room's device (§5.6). | Maintainer (was Q2). The sensor has mains power, so asking often costs no battery. |
 | D14 | **Speed first.** The driver adds no delay to anything the sensor reports while it is connected: no smoothing, no holding back, no polling. "Occupied" is never delayed by any setting. The only waiting time is Empty Delay, for "empty" alone, and it is 0 until the owner sets it (§5.7). | Maintainer: automations as close to real time as the technology allows (settles Q3). |
-| D15 | The bridge's icon is the real Matter mark, not something like it; the sensor's looks like the FP400. | Maintainer. He knows that the mark is a trademark of the Connectivity Standards Alliance and takes that risk. The manuals name the owner of the mark and say that the project is not affiliated with it. |
+| D15 | The bridge's icon is a low-poly square Aqara hub like the figures of the author's other drivers, with the real Matter mark on its top. The sensor's is the FP400, softly shaded, with its light lit blue (§5.8, #35). | Maintainer. He knows that the mark is a trademark of the Connectivity Standards Alliance and takes that risk. The manuals name the owner of the mark and say that the project is not affiliated with it. |
 | D16 | **No borders of its own.** The driver is for anybody's home: it knows no lines, areas or rules that belong to one house. It hands on the zones, the other signals and the positions; the rest is programming (#31). | Maintainer. Zones are drawn in the Aqara app (D3); whoever needs a finer border compares the position variables (§5.6). |
 | D17 | **Somebody who only lies still stays counted.** The sensor drops a person after 300 s without movement and says so. The driver keeps them in the people count until the sensor finds them again or the place is empty (§5.9, #34). Nothing is delayed, and the contact is not touched. | Maintainer. People asleep vanished from the count, and programming on it went wrong. |
 
@@ -311,9 +311,19 @@ list. Both drivers bring a pair of their own under `www/images/`, drawn by
 
 | Driver | Icon |
 | --- | --- |
-| Aqara Matter | the Matter mark, drawn from its geometry (D15) |
-| Aqara Presence Sensor | the FP400 as it hangs on a wall: a round white puck turned a little to the side, the notch at the top, the small badge on the front, the darker base behind it |
+| Aqara Matter | a square hub with round corners, seen from the front and above: dark top, glossy black band, warm grey base. The Matter mark lies on its top, large and light (D15) |
+| Aqara Presence Sensor | the FP400 as it hangs on a wall: a round white puck turned a little to the side, the small badge on the front, the darker base behind it, and at the top the window of its light, lit |
 
+- **The hub's look** is that of the author's projector and receiver drivers: few
+  flat facets in one colour each, mirrored left and right, a soft light from the
+  upper left; no gradient, grain, gloss or shadow.
+- **The sensor's look** is smooth, not faceted: a faceted one was drawn and
+  turned down (#35). Its light shines by itself: a nearly white core, cyan to
+  violet towards its edge, and a blue glow on the white around it. It is always
+  lit; it does not show whether somebody is there (see below).
+- Each size is drawn on its own on the GPU, never scaled, at 16 px with fewer
+  facets and larger marks. The models are numbers in the tool; no picture is
+  traced.
 - The sensor's pair is on the driver and on its proxy, so the device in the tree
   has it too. In Control4's apps the proxy decides: the stock motion sensor.
 - **A device made before its driver had an icon of its own keeps the stock one**
