@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw the Composer icons of both drivers as crisp low-poly figures (docs/design.md section 5.8).
+"""Draw the Composer icons of both drivers (docs/design.md section 5.8).
 
     tools/make_icons.py                 write the four PNGs under src/*/www/images/
     tools/make_icons.py --check         write nothing; exit 1 when a committed file differs from the drawing
@@ -11,16 +11,17 @@ Pillow and takes its turn on the GPU through the maintainer's private gpu-toolki
 
     ~/projects/gpu-toolkit/.venv/bin/python tools/make_icons.py
 
-The look is that of the author's other drivers (c4-awolvision-driver docs/icons-design.md, rules R21 to R29): few
-flat facets, one colour each, mirrored left and right, a soft light from the upper left, no grain and no gradient.
-Each size is built and drawn on its own, never scaled from another one. The models are numbers in this file, read off
-published sizes; no picture is traced or used.
+Each size is drawn on its own, never scaled from another one. The models are numbers in this file, read off published
+sizes; no picture is traced or used.
 
-The bridge: a square hub, 105 mm wide with round corners, a dark top, a glossy black band and a warm grey base. The
+The bridge: a square hub, 105 mm wide with round corners, a dark top, a glossy black band and a warm grey base, in the
+low-poly look of the author's other drivers (c4-awolvision-driver docs/icons-design.md, rules R21 to R29): few flat
+facets, one colour each, mirrored left and right, a soft light from the upper left, no grain and no gradient. The
 Matter mark lies on its top, from its geometry: one arm turned three times about its centre.
 
-The sensor: the FP400, a round white puck 64 mm across, seen a little from the left, with the notch at its top, the
-small badge on its front and the darker base behind it.
+The sensor: the FP400, 64 mm across, as signed distances that rays are marched into: the round front part with soft
+edges, the base behind it, seen a little from the left. The badge is a colour on the front; the notch at the top is the
+window of its light, and it is lit. At 16 px both are drawn larger than they are, or they would vanish.
 """
 
 import argparse
@@ -31,6 +32,7 @@ import sys
 sys.path.insert(0, os.environ.get("GPU_TOOLKIT", os.path.expanduser("~/projects/gpu-toolkit")))
 
 import numpy as np  # noqa: E402
+import torch  # noqa: E402
 from gpu_toolkit import gpu, render  # noqa: E402
 from PIL import Image, ImageChops  # noqa: E402
 
@@ -44,12 +46,17 @@ RAMPS = {
     "top": ("#24272c", "#6d737d"),
     "band": ("#0c0e11", "#3a3f47"),
     "base": ("#4b4844", "#a39d95"),
-    "white": ("#7d8590", "#fbfcfd"),
-    "rim": ("#626a75", "#cfd5dc"),
-    "back": ("#565c66", "#a9afb8"),
 }
-FIXED = {"mark": "#f4f7fa", "led": "#7fd0ff", "badge": "#7a828d", "notch": "#aab1bb", "notch_rim": "#7f8792"}
+FIXED = {"mark": "#f4f7fa", "led": "#7fd0ff"}
 SHADE = {"base": 0.06, "key": 0.92, "fill": 0.14, "sky": 0.04}
+
+
+# The FP400, in mm; z points out of its front. Its light: the colours of a thin film, and what it throws around.
+RADIUS, THICK, SOFT = 32.0, 21.0, 6.5
+BASE_RADIUS, BASE_FROM, BASE_TO = 27.5, -21.0, -12.0
+TURN, TILT = math.radians(-33), math.radians(7)
+CYAN, BLUE, VIOLET, GLOW = (0.16, 0.84, 1.0), (0.13, 0.50, 1.0), (0.50, 0.36, 1.0), (0.40, 0.74, 1.0)
+HALO = (-2.0, 30.5)
 
 
 def unit(v):
@@ -182,45 +189,112 @@ def hub(size):
     return fig
 
 
-def ring(radius, z, n):
-    a = math.pi / 2 + (np.arange(n) + 0.5) * math.tau / n
-    return np.column_stack([radius * np.cos(a), radius * np.sin(a), np.full(n, z)])
+def grid(size, ss, dev):
+    at = (torch.arange(size * ss, device=dev, dtype=torch.float32) + 0.5) / (size * ss)
+    y, x = torch.meshgrid(at, at, indexing="ij")
+    return x, y
 
 
-def sensor(size):
-    small, tiny = size <= 32, size <= 16
-    n = 10 if tiny else 12 if small else 16
-    fig = Figure(-31, 9, (-0.42, 0.66, 0.62))
-    back, base = ring(27.5, -21, n), ring(27.5, -9, n)
-    fig.body(wall(back, base, "back") + [(back, "back", None), (base, "back", None)])
-    # The puck, from behind to its front: a chamfer, the side, a chamfer, and a face of facets in two rows. Its rim
-    # is darker than the face: white on Composer's white would have no edge.
-    rear, low, high = ring(28, -10.5, n), ring(32, -6.5, n), ring(32, 4.0, n)
-    lip, face, middle = ring(29.0, 9.0, n), ring(16.0, 10.5, n), np.array([0.0, 0.0, 10.5])
-    faces = wall(rear, low, "rim") + wall(low, high, "rim") + wall(high, lip, "rim") + [(rear, "white", None)]
-    for i in range(n):
-        j = (i + 1) % n
-        out = unit((lip[i] + lip[j]) / 2 * (1, 1, 0))
-        faces.append(([lip[i], lip[j], face[j], face[i]], "white", out * 0.30 + (0, 0, 1)))
-        faces.append(([middle, face[i], face[j]], "white", out * 0.13 + (0, 0, 1)))
-    fig.body(faces)
-    bold = 1.5 if tiny else 1.25 if small else 1.0
+def pixels(rgb, alpha, size, ss):
+    """Samples to an RGBA image: averaged with premultiplied alpha."""
 
-    def shape(points, z=10.6):
-        return [(x, y, z) for x, y in points]
+    def mean(v):
+        return v.reshape(size, ss, size, ss).mean((1, 3))
 
-    def notch(w):
-        return [(-w, 28.4), (-w, 21.5), (-w * 0.55, 18.6 - (w - 4)), (w * 0.55, 18.6 - (w - 4)), (w, 21.5), (w, 28.4)]
-
-    if not tiny:
-        fig.mark(shape(notch(4.2 * bold + 1.0), 9.6), "notch_rim")
-    fig.mark(shape(notch(4.2 * bold), 9.7), "notch_rim" if tiny else "notch")
-    w, h = 5.2 * bold, 2.3 * bold
-    fig.mark(shape([(-w, -5), (-w + h, -5 + h), (w - h, -5 + h), (w, -5), (w - h, -5 - h), (-w + h, -5 - h)]), "badge")
-    return fig
+    a = mean(alpha)
+    out = [mean(c * alpha) / a.clamp(min=1e-6) for c in rgb]
+    full = torch.stack([*out, a], -1).clamp(0, 1)
+    full[a < 1 / 512] = 0
+    return Image.fromarray((full * 255 + 0.5).to(torch.uint8).cpu().numpy(), "RGBA")
 
 
-DRAWN = {("aqara_matter", "aqara_matter"): hub, ("aqara_presence", "aqara_fp400"): sensor}
+def disc(p, radius, low, high, soft):
+    """Signed distance to a round slab from z = low to high with rounded edges."""
+    half = (high - low) / 2
+    r = torch.hypot(p[0], p[1]) - radius + soft
+    z = (p[2] - (low + high) / 2).abs() - half + soft
+    return torch.hypot(r.clamp(min=0), z.clamp(min=0)) + torch.maximum(r, z).clamp(max=0) - soft
+
+
+def scene(p):
+    return torch.minimum(disc(p, RADIUS, -THICK / 2, THICK / 2, SOFT), disc(p, BASE_RADIUS, BASE_FROM, BASE_TO, 1.0))
+
+
+def pill(x, y, half_width, radius):
+    return torch.hypot((x.abs() - half_width + radius).clamp(min=0), y) - radius
+
+
+def lamp(rgb, p, notch, front, bold):
+    """The window of the sensor's light, lit: nearly white inside, cyan to violet towards its edge, and its glow on
+    the white around it. It shines by itself: no light or shade falls on it."""
+    window = front & (notch < 0)
+    across = ((p[0] / (4.2 * bold) - (p[1] - 23) / 9) / 3 + 0.5).clamp(0, 1)
+    left, right = (across * 2).clamp(0, 1), (across * 2 - 1).clamp(0, 1)
+    core = 0.62 * torch.exp(-((p[0] / (2.0 * bold)) ** 2) - ((p[1] - 22.5) / 4.0) ** 2)
+    glow = 0.62 * torch.exp(-notch.clamp(min=0) / (3.4 * bold)) * front
+    out = []
+    for c, cyan, blue, violet, g in zip(rgb, CYAN, BLUE, VIOLET, GLOW, strict=True):
+        film = cyan + (blue - cyan) * left + (violet - blue) * right
+        out.append(torch.where(window, film + (1 - film) * core, c + (g * c.clamp(max=1) - c) * glow))
+    return out
+
+
+def fp400(size, dev):
+    ss = 24 if size <= 64 else 4
+    bold = 1.55 if size == 16 else 1.25 if size == 32 else 1.0
+    x, y = grid(size, ss, dev)
+    x, y = (x - 0.5) * 69 - 3.1, (0.5 - y) * 69 - 0.4
+    ca, sa, cb, sb = math.cos(TURN), math.sin(TURN), math.cos(TILT), math.sin(TILT)
+
+    def turned(v):  # from the picture to the sensor
+        a, b, c = v
+        b, c = cb * b - sb * c, sb * b + cb * c
+        return ca * a + sa * c, b, -sa * a + ca * c
+
+    zero = torch.zeros_like(x)
+    origin, ray = turned((x, y, zero + 80)), turned((zero, zero, zero - 1))
+    t = zero.clone()
+    for _ in range(90):
+        t = t + scene([o + t * d for o, d in zip(origin, ray, strict=False)]).clamp(max=20) * 0.95
+    p = [o + t * d for o, d in zip(origin, ray, strict=False)]
+    hit = scene(p) < 0.05
+    e = 0.02
+    normal = []
+    for i in range(3):
+        q = [c + (e if k == i else 0) for k, c in enumerate(p)]
+        w = [c - (e if k == i else 0) for k, c in enumerate(p)]
+        normal.append((scene(q) - scene(w)) / (2 * e))
+    key = turned((-0.25 * torch.ones_like(x), 0.62 * torch.ones_like(x), 0.74 * torch.ones_like(x)))
+    lit = sum(n * k for n, k in zip(normal, key, strict=False)).clamp(min=0)
+    face = normal[2].clamp(min=0) ** 3
+    tone = 0.52 + 0.32 * lit + 0.24 * face
+    base = p[2] < -THICK / 2 + 0.3
+    tone = torch.where(base, 0.40 + 0.18 * lit, tone)
+    front = ~base & (p[2] > -THICK / 2 + 1)
+    notch = torch.maximum(pill(p[0], (p[1] - 24.0).clamp(max=0), 4.2 * bold, 4.2 * bold), 14 - p[1])
+    badge = pill(p[0], p[1] + 5.0, 5.0 * bold, 2.3 * bold)
+    tone = torch.where(front & (normal[2] > 0.9) & (badge < 0), tone * 0.58, tone)
+    # White on Composer's white: the outline a little darker.
+    view = turned((zero, zero, zero + 1))
+    edge = 1 - sum(n * v for n, v in zip(normal, view, strict=False)).clamp(0, 1)
+    tone = tone * (1 - 0.42 * edge**3)
+    rgb = [tone * c for c in (1.0, 0.997, 0.985)]
+    rgb = lamp(rgb, p, notch, front, bold)
+    # A soft shadow down and to the left, as on a wall.
+    away = torch.hypot(x + 6.5, (y + 4.5) * 1.02) - 27.5
+    shade = 0.30 * (1 - (away / 7).clamp(0, 1)) ** 2
+    # The light also hangs in the air just above the window.
+    halo = 0.50 * torch.exp(-(((x - HALO[0]) / 7.5) ** 2) - ((y - HALO[1]) / 2.4) ** 2)
+    alpha = torch.where(hit, torch.ones_like(x), torch.maximum(shade, halo))
+    rgb = [torch.where(hit, c, g * (halo > shade)) for c, g in zip(rgb, GLOW, strict=True)]
+    return pixels(rgb, alpha, size, ss)
+
+
+def bridge(size, dev):
+    return hub(size).draw(size, str(dev).split(":")[0])
+
+
+DRAWN = {("aqara_matter", "aqara_matter"): bridge, ("aqara_presence", "aqara_fp400"): fp400}
 
 
 def sheet(pictures):
@@ -241,12 +315,12 @@ def main():
     args.add_argument("--check", action="store_true")
     args.add_argument("--preview", metavar="DIR")
     args = args.parse_args()
-    device = str(gpu.acquire(2000)).split(":")[0]
+    dev = gpu.acquire(3000)
     wrong, pictures = 0, []
-    for (tree, name), figure in DRAWN.items():
-        pair = {size: figure(size).draw(size, device) for size in SIZES}
+    for (tree, name), draw in DRAWN.items():
+        pair = {size: draw(size, dev) for size in SIZES}
         if args.preview:
-            pair[256] = figure(256).draw(256, device)
+            pair[256] = draw(256, dev)
             pictures.append(pair)
             continue
         for size, im in pair.items():

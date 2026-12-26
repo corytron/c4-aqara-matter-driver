@@ -35,5 +35,7 @@ listed; what a prerelease brought is in the release that follows it.
   counting a person after 5 minutes without movement, for example in bed; the
   driver keeps them until the sensor finds them again or the place is empty.
   **Keep Still People** switches it off (#34).
-- Both drivers have their own low-poly icon in Composer: a square hub with the
-  Matter mark on it for Aqara Matter, the FP400 for the sensors (#25, #35).
+- Both drivers have their own icon in Composer: a square hub with the Matter mark
+  on it for Aqara Matter, and the FP400 with its blue light for the sensors. A
+  presence sensor that was added before keeps Composer's stock icon until it is
+  added again (#25, #35).
