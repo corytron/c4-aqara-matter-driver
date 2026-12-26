@@ -33,7 +33,7 @@ Q1 to Q3 of the draft became D12 to D14.
 | D1 | Two packages: the bridge `aqara_matter.c4z` ("Aqara Matter") and `aqara_presence.c4z` ("Aqara Presence Sensor"). The second serves rooms and zones as two kinds of one driver. | Maintainer: one bridge and a device per room or zone. One driver with two kinds is Hue's way (C1). |
 | D2 | The presence device's only proxy is `contactsingle_motionsensor`: occupied is `OPENED`, empty is `CLOSED`. **It can never change** (C2). | Stock icon, programming, Locks & Sensors and history without any binding by hand. |
 | D3 | Zones are drawn in the Aqara app. The driver never writes to the sensor. The one exception is the request for positions (D13), which changes no setting. | Maintainer. One place for each setting. |
-| D4 | The people count is passed on as reported, without smoothing, until a 1.0 beta has been used in a real room. | Maintainer. |
+| D4 | The people count is passed on as reported, without smoothing, until a 1.0 beta has been used in a real room. The one exception is D17. | Maintainer. |
 | D5 | A device is added, re-linked or forgotten only by a click. | C14, C19. |
 | D6 | A sensor's identity is its serial number, a zone's is the serial number and the zone number. Node and endpoint numbers are looked up afresh. A zone number is given again after a zone is deleted, so it counts only until the zone is given up (60 s, §5.5). | M20, M21, Z1, Z6. |
 | D7 | Only states change the contact. Events never do, and events are never made from states. | M16, F13, F14. |
@@ -46,6 +46,7 @@ Q1 to Q3 of the draft became D12 to D14.
 | D14 | **Speed first.** The driver adds no delay to anything the sensor reports while it is connected: no smoothing, no holding back, no polling. "Occupied" is never delayed by any setting. The only waiting time is Empty Delay, for "empty" alone, and it is 0 until the owner sets it (§5.7). | Maintainer: automations as close to real time as the technology allows (settles Q3). |
 | D15 | The bridge's icon is the real Matter mark, not something like it; the sensor's looks like the FP400. | Maintainer. He knows that the mark is a trademark of the Connectivity Standards Alliance and takes that risk. The manuals name the owner of the mark and say that the project is not affiliated with it. |
 | D16 | **No borders of its own.** The driver is for anybody's home: it knows no lines, areas or rules that belong to one house. It hands on the zones, the other signals and the positions; the rest is programming (#31). | Maintainer. Zones are drawn in the Aqara app (D3); whoever needs a finer border compares the position variables (§5.6). |
+| D17 | **Somebody who only lies still stays counted.** The sensor drops a person after 300 s without movement and says so. The driver keeps them in the people count until the sensor finds them again or the place is empty (§5.9, #34). Nothing is delayed, and the contact is not touched. | Maintainer. People asleep vanished from the count, and programming on it went wrong. |
 
 ## 4. The bridge: Aqara Matter
 
@@ -149,7 +150,8 @@ is not.
 | Driver Version, Status, Online | yes | yes | |
 | Kind | yes | yes | "Room" or "Zone 2 (bed)" |
 | Occupied | yes | yes | "Yes since 14:02" |
-| People Count | yes | yes | or "Off in the Aqara app" |
+| People Count | yes | yes | "2", "2 (1 lying still)" or "Off in the Aqara app" |
+| Keep Still People | yes | yes | On (default), Off: the count as the sensor gives it (§5.9) |
 | Activity | yes | – | "Moving", "Still", "Unknown" |
 | Light Level | yes | – | "123 lux" |
 | Absence Confirmation | yes | yes | The app's waiting time, "10 s" |
@@ -169,7 +171,7 @@ Created in this order. The numbers stay for ever (C3).
 | # | Name | Type | Notes |
 | --- | --- | --- | --- |
 | 1 | Online | BOOL | |
-| 2 | People Count | INT | −1 while the sensor gives none (F10) |
+| 2 | People Count | INT | with those who lie still (§5.9); −1 while the sensor gives none (F10) |
 | 3 | Light Level | INT | lux; room only |
 | 4 | Moving | BOOL | room only |
 | 5 | Tracking Positions | BOOL | room only; positions are being asked for |
@@ -275,7 +277,8 @@ X and Y in centimetres, seen from the sensor (P4 of
   is no single condition for an area. For areas, zones are the better tool.
 - **Person 1 is a place in the list, not a person** (P7). Reflections can add
   people who are not there. Nothing is filtered in the first version.
-- Positions never change the contact, the people count or a zone.
+- Positions never change the contact or a zone. The people count uses them only
+  for §5.9.
 
 ### 5.7 Speed
 
@@ -323,13 +326,36 @@ list. Both drivers bring a pair of their own under `www/images/`, drawn by
   tree shows our icon whatever the state.
 - No name or lettering of Aqara is in the picture.
 
+### 5.9 People who lie still
+
+The sensor drops somebody 300 s after their position last moved (F19). It
+cannot be told to keep them, so the bridge does. `aqara/still.lua`:
+
+- While a device with Keep Still People On follows a sensor that can be reached,
+  the bridge asks for positions as in §5.6: for 120 s, again every 60 s.
+- **Kept:** a position says "lost, too still" (hundreds digit 3 of its tracking
+  state) and the count falls within 2 s. That person stays counted, in the zone
+  and in the room.
+- **Found again:** a new position turns up within 1.5 m, and the count rises
+  within 5 s: they are the sensor's again. If the new position is in another
+  zone, they are taken out of the old one at once. With several to choose from
+  it is the nearest. One that went without a reason, as when the app saves its
+  settings, is remembered for 10 minutes for this choice only and not counted.
+- **Given up:** the zone or the room turns empty, or no positions came for 3
+  minutes. Then the sensor's count alone is true.
+- Everybody else who goes is gone at once. Nothing waits, so D14 holds.
+- **Limits.** Somebody kept who is first seen again more than 1.5 m away stays
+  counted in the old zone until it is empty. The sensor may find one person and
+  the driver take them for another. With AI person detection off a pet is a
+  person to the sensor.
+
 ## 6. Between the bridge and a device
 
 Through `C4:SendToDevice` with text values. Every message carries `key`.
 
 | Message | Direction | Content |
 | --- | --- | --- |
-| `AQARA_HELLO` | device → bridge | device id, Empty Delay, key if known. At each start, when bound, and when Empty Delay is changed |
+| `AQARA_HELLO` | device → bridge | device id, Empty Delay, Keep Still People, key if known. At each start, when bound, and when one of the two is changed |
 | `AQARA_CONFIGURE` | bridge → device | zone number and type, model, firmware, the Empty Delay the bridge knows |
 | `AQARA_STATE` | bridge → device | the whole state: occupied, online; offline since when and why (server, sensor, or not on the server); or the deliberate end and why; people, lux, activity, absence time, mounting |
 | `AQARA_EVENT` | bridge → device | the number of one of the sensor's events (§5.4) |
@@ -365,6 +391,7 @@ A device ignores a message with another key.
 | `src/aqara_matter/aqara/model.lua` | from the server's nodes to sensors, zones and values. Pure |
 | `src/aqara_matter/aqara/presence.lua` | one device's rules of §5.5 and §5.7: last state, Online, Offline, Empty Delay, giving a zone up. No Control4 calls |
 | `src/aqara_matter/aqara/stamps.lua` | whether a sensor's event is live or an old one (§5.5). No Control4 calls |
+| `src/aqara_matter/aqara/still.lua` | who lies still and stays counted (§5.9). No Control4 calls |
 | `src/aqara_matter/aqara/registry.lua` | which device follows which key, stored; what each is told. No Control4 calls |
 | `src/aqara_matter/aqara/adding.lua` | Add Sensor and Add One Zone: the lists, the devices one after the other |
 | `src/aqara_matter/aqara/bridge.lua` | Status, Sensors, Attention, diagnostics; tells the registry what the server says |
@@ -396,7 +423,7 @@ of simulation per stage; then the driver goes on.
 
 Posture and falls (the sensor does not offer them), drawing zones from
 Control4, areas of our own finer than the sensor's zones (D16, for good),
-visitor statistics, smoothing of the people count, history entries of our own, warnings when the sensor is moved, and Aqara devices other than the
+visitor statistics, smoothing of the people count beyond D17, history entries of our own, warnings when the sensor is moved, and Aqara devices other than the
 FP400. Another Aqara presence sensor over Matter may work for its room; that is
 not promised.
 

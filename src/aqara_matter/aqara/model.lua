@@ -12,7 +12,8 @@
 --                                 drawn = {}, endpoints = {} }
 --   model.motion(data)            serial's event: endpoint, name, stamp; nil when it is another
 --   model.uptime(data)            an attribute_updated: the seconds the sensor has been running, else nil
---   model.positions(data)         { { x =, y =, zone = }, ... }, nearest first
+--   model.positions(data)         { { x =, y =, zone =, id =, person =, reason = }, ... }, nearest first;
+--                                 reason: the digit that says why it is about to go (F19)
 --
 -- What the server sends is checked before use: an empty value arrives as an
 -- empty table (C24), a wrong type counts as no value, nothing raises.
@@ -297,7 +298,11 @@ function model.positions(d)
 		local x = type(p) == "table" and whole(p.targetXCoordinate)
 		local y = type(p) == "table" and whole(p.targetYCoordinate)
 		if x and y then
-			out[#out + 1] = { x = x, y = y, zone = whole(p.targetZoneId) }
+			local state = whole(p.trackingState)
+			out[#out + 1] = {
+				x = x, y = y, zone = whole(p.targetZoneId), id = whole(p.targetID),
+				person = p.targetType == 0 or nil, reason = state and math.floor(state / 100) % 10,
+			}
 		end
 	end
 	table.sort(out, function(p, q)

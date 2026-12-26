@@ -24,6 +24,9 @@ bridge.__index = bridge
 -- How long something is wrong before Composer says so.
 bridge.PATIENCE = 60000
 
+-- Positions are asked for this long, and again before that ends (section 5.6).
+bridge.POSITIONS, bridge.ASK = 120, 60000
+
 function bridge.new(o)
 	return setmetatable({ o = o, model = model.new(), shown = {}, issues = {}, back = {} }, bridge)
 end
@@ -90,6 +93,7 @@ function bridge:stop()
 	if self.live then
 		self.o.registry:lost()
 	end
+	self:_quiet()
 	self.client, self.host, self.refused, self.was_live, self.live = nil, nil, nil, false, false
 	self.model:reset({})
 	self.issues, self.back, self.version = {}, {}, nil
@@ -132,6 +136,39 @@ function bridge:_snapshot(nodes, info)
 	self.o.registry:listed(self.model)
 	self.back = {}
 	self:_sensors()
+	self:_ask()
+end
+
+function bridge:_quiet()
+	if self.asking then
+		self.asking:Cancel()
+		self.asking = nil
+	end
+end
+
+-- The sensors with a device that keeps still people send positions while
+-- they are asked to. A request that fails is made again with the next round.
+function bridge:_ask()
+	self:_quiet()
+	self.asking = self.o.timer(bridge.ASK, function()
+		self.asking = nil
+		self:_ask()
+	end)
+	for _, serial in ipairs(self.model:sensors()) do
+		local s = self.model:sensor(serial)
+		if s.available and s.room and self.o.registry:keeps(serial) then
+			self.asked = (self.asked or 0) + 1
+			self.client:request("device_command", {
+				node_id = s.node, endpoint_id = s.room.endpoint, cluster_id = model.LOCATION_CLUSTER,
+				command_name = "subscribeLocationData", payload = { timeout = bridge.POSITIONS },
+			}, function(_, reason)
+				if reason then
+					self.refusals = (self.refusals or 0) + 1
+					self.o.log.info("no positions: %s", reason)
+				end
+			end)
+		end
+	end
 end
 
 function bridge:_event(name, data)
@@ -167,6 +204,7 @@ function bridge:_lost(reason)
 	elseif reason ~= self.refused then
 		self.refused = nil -- what answered wrongly before does not answer now
 	end
+	self:_quiet()
 	if self.live then
 		self.live = false
 		self.o.registry:lost()
@@ -314,12 +352,15 @@ function bridge:diagnostics()
 	local took = self.o.registry.took
 	add("From message to event: %d told, last %s ms, longest %d ms; old events left out: %d",
 		took.count, word(took.last), took.longest, took.old)
+	add("Positions: asked %d times, refused %d, readings %d", self.asked or 0, self.refusals or 0, took.readings)
 	for i, serial in ipairs(self.model:sensors()) do
 		local s = self.model:sensor(serial)
 		add("Sensor %d: %s, firmware %s, available %s, back %s ms after the server's answer", i, s.product, s.firmware,
 			word(s.available), word(self.back[serial]))
 		local r = s.room
 		if r then
+			local w = self.o.registry.still[serial]
+			add("  lying still and kept in the count: %d", w and w:kept(0) or 0)
 			add("  room: occupied %s, people %s, activity %s, light %s lx, absence time %s s, mounting %s, tilt %s",
 				word(r.occupied), word(r.people), word(r.activity), word(r.lux), word(r.waiting), word(r.mounting),
 				word(r.tilt))

@@ -74,6 +74,7 @@ The manual gives the rule, and it is not what the words suggest:
 | F16 | Approach and depart | Reported for the room and for the zone, several in a minute. [sensor] | Offer them as events. |
 | F17 | An event is lost | Events can be dropped on the way ([M16](edge-cases-matter-server.md)). | Never build a state from events. |
 | F18 | How fast is it? | Arriving in a zone was reported 0.08 to 0.14 s after the position crossed its edge, the people count of the zone left behind dropped after 0.1 s (a handful of cases). "Empty" followed after 7 to 12 s with a waiting time of 10 s. The first sight of a person in an empty room took 0.1 s, and 1.0 s after the app's AI recognition was switched on (one case each). [sensor] The manual names 2 to 3 seconds for AI recognition. | For speed: AI recognition off unless pets or a robot vacuum need it, and a waiting time of 0 or 1 s for zones people walk through. Zones for sleeping or sitting need more, or they may clear under a still person. [assumed] |
+| F19 | Somebody lies still | Dropped from the count exactly 300 s after their position last moved, three times in a night; the zone stayed occupied. About 0.3 s before a position goes, the hundreds digit of its tracking state says why: 3 for this, 8 for nearly everybody who walked out of view. [sensor] Aqara does not document it. The sensor takes no command to keep somebody. | Keep them in the count (contract §5.9). |
 
 ## 5. Zones
 

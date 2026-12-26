@@ -31,6 +31,10 @@ listed; what a prerelease brought is in the release that follows it.
   over later are left out. While a video source is on in the room, the event for
   the light level takes a larger step, so a film does not fire it all the time
   (#12, #21, #23).
+- Somebody who only lies still stays in the people count. The sensor stops
+  counting a person after 5 minutes without movement, for example in bed; the
+  driver keeps them until the sensor finds them again or the place is empty.
+  **Keep Still People** switches it off (#34).
 - Both drivers have their own icon in Composer: the Matter mark for Aqara
   Matter, and the FP400 for the presence sensors. A presence sensor that was
   added before keeps Composer's stock icon until it is added again (#25).
