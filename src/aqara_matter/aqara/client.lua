@@ -36,7 +36,7 @@ client.ANSWER = 30000 -- for start_listening
 client.SILENCE = 40000 -- the server pings every 30 s
 client.GIVE_UP = 15000 -- after our own ping
 client.FIRST_RETRY = 100
-client.LAST_RETRY = 15000
+client.LAST_RETRY = 5000
 client.REQUEST = 30000
 client.CLOSING = 1000 -- for the report that a connection we ended is closed
 

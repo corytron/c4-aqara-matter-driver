@@ -171,7 +171,7 @@ local function connect()
 		return
 	end
 	local host, typed = bridge.parse(Properties["Server Address"])
-	local port = typed or num.within(Properties["Server Port"], 1, 65535, 5580)
+	local port = num.within(typed, 1, 65535) or num.within(Properties["Server Port"], 1, 65535, 5580)
 	local wanted = host .. " " .. port
 	if wanted ~= current then
 		current = wanted

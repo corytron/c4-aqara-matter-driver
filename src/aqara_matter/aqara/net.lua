@@ -51,7 +51,11 @@ function net:send(bytes)
 end
 
 function net:close()
-	C4:NetDisconnect(net.BINDING, self.used)
+	-- An error here must not keep the client from trying again.
+	local ok, err = pcall(C4.NetDisconnect, C4, net.BINDING, self.used)
+	if not ok then
+		self.log.warn("NetDisconnect failed: %s", tostring(err))
+	end
 end
 
 -- Is this report about the port the connection uses now?

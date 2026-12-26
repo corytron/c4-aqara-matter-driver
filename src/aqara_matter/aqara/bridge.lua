@@ -142,6 +142,11 @@ end
 
 function bridge:_lost(reason)
 	self.o.log.info("not connected: %s", tostring(reason))
+	if tostring(reason):find("^a message larger") then
+		self.refused = reason
+	elseif reason ~= self.refused then
+		self.refused = nil -- what answered wrongly before does not answer now
+	end
 	if self.live then
 		self.live = false
 		self.down_since, self.down_clock = self.o.now(), self.o.clock()
@@ -176,17 +181,17 @@ function bridge:_wrong()
 		end
 	end
 	if away > 1 and away == #sensors then
-		return { all = "All sensors are offline since %s although the server answers:"
-			.. " check the server's way into the Thread network" }
+		wrong.all = "All sensors are offline since %s although the server answers:"
+			.. " check the server's way into the Thread network"
 	end
 	return wrong
 end
 
 function bridge:_attention()
-	if self.host and not self.live then
+	if self.was_live and not self.live then
 		return self.shown["Attention"] or "" -- nothing new is known; Status says why
 	end
-	local now, wrong, lines, soonest = self.o.now(), self:_wrong(), {}, nil
+	local now, wrong, lines, soonest, all = self.o.now(), self:_wrong(), {}, nil, nil
 	for key in pairs(self.issues) do
 		if not wrong[key] then
 			self.issues[key] = nil
@@ -201,12 +206,13 @@ function bridge:_attention()
 		local left = i.since + bridge.PATIENCE - now
 		if left <= 0 then
 			lines[#lines + 1] = (text:gsub("%%s", i.clock))
+			all = key == "all" and lines[#lines] or all
 		elseif not soonest or left < soonest then
 			soonest = left
 		end
 	end
 	table.sort(lines)
-	return table.concat(lines, "; "), soonest
+	return all or table.concat(lines, "; "), soonest
 end
 
 function bridge:_status()
@@ -221,6 +227,8 @@ function bridge:_status()
 	if self.refused and (not self.was_live or left <= 0) then
 		if self.refused:find("^Matter server too") then
 			return self.refused
+		elseif self.refused:find("^a message larger") then
+			return "The Matter server sent more than the driver can take"
 		end
 		return "Not a Matter server at that address"
 	end

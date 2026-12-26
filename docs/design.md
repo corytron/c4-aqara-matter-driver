@@ -95,7 +95,7 @@ reconnecting and monitoring switched off (C20, C21).
 | --- | --- |
 | Pings from the server | answered at once |
 | Nothing received at all | after 40 s a ping of our own, 15 s later the connection is given up (M3) |
-| Delay before the next try | 0.1 s, doubling to 15 s; back to 0.1 s after a complete answer to `start_listening` |
+| Delay before the next try | 0.1 s, doubling to 5 s; back to 0.1 s after a complete answer to `start_listening` |
 | The driver ends a connection itself | the next try waits until Director reports the end, at most 1 s: a late report must not end the new connection (C23) |
 | Largest message | 8 MB; above that the connection is dropped and Status says so |
 | Status shows an outage | after 60 s |
@@ -111,7 +111,8 @@ table (C24).
 "Enter the Matter server's address", "Connecting", "Connected; 1 sensor",
 "Connected; no Aqara presence sensor",
 "Matter server not answering since 14:02", "Not a Matter server at that
-address", "Matter server too old: schema 9, needs 11".
+address", "Matter server too old: schema 9, needs 11", "The Matter server sent more than
+the driver can take".
 
 ### 4.5 Attention
 

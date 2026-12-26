@@ -49,7 +49,7 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 13px; backgro
 <tr><th>Row</th><th>What it shows</th></tr>
 <tr><td><b>Driver Version</b></td><td>The driver's build number; a newer build has a higher one. A development build adds <code>-dev</code>.</td></tr>
 <tr><td><b>Status</b></td><td>How the connection is. See the table below.</td></tr>
-<tr><td><b>Server Address</b></td><td>The Matter server's address or name.</td></tr>
+<tr><td><b>Server Address</b></td><td>The Matter server's address or name. A port typed behind it (<code>address:port</code>) counts instead of Server Port.</td></tr>
 <tr><td><b>Server Port</b></td><td>5580, unless you changed it on the server.</td></tr>
 <tr><td><b>Server Version</b></td><td>What the server says it is.</td></tr>
 <tr><td><b>Sensors</b></td><td>How many presence sensors and zones the server offers.</td></tr>
@@ -68,6 +68,7 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 13px; backgro
 <tr><td>Connected; no Aqara presence sensor</td><td>Pair the sensor with the Matter server first.</td></tr>
 <tr><td>Matter server not answering since 14:02</td><td>Check that the server is running and that the address is right. The driver keeps trying by itself.</td></tr>
 <tr><td>Not a Matter server at that address</td><td>Something else answers there. Check the address and the port.</td></tr>
+<tr><td>The Matter server sent more than the driver can take</td><td>Report it on GitHub, with how many Matter devices the server has.</td></tr>
 <tr><td>Matter server too old</td><td>Update the Matter server.</td></tr>
 <tr><td>Matter server too new</td><td>Look for a newer version of this driver.</td></tr>
 </table>

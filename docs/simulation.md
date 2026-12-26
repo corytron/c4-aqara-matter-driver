@@ -65,7 +65,7 @@ The first column is from the prototype, whose world was a little milder.
 | Shown as online long after the sensor was out of reach | 0.98 % | 0.04 % |
 | Two Offline events within 5 minutes | 0.21 % | 0.05 % |
 | "Empty" sent for an occupied zone | 0.011 % | 0.001 % |
-| Longest time wrong after everything works again: half / 99 % of histories | 17 s / 808 s | 0.2 s / 24 s |
+| Longest time wrong after everything works again: half / 99 % of histories | 17 s / 808 s | 0.2 s / 20 s |
 
 The shares rank rules against each other. They do **not** say how often
 something happens in a house.
@@ -82,7 +82,7 @@ real outages close together.
 | "Offline at once when the server says so" fired on every restart of the server | One clock per sensor (D8) |
 | Every restart of the controller fired Online | Online is stored, like the last state (§5.5) |
 | The 60 s until a deleted zone is given up went on while the server was away | It runs only while the server and the sensor are there (§5.5) |
-| Up to a minute without light after an outage | The longest delay between tries is 15 s, not 60 s (§4.3) |
+| Up to a minute without light after an outage | The longest delay between tries is 5 s, not 60 s (§4.3). It was 15 s until a server that took a few seconds to start was missed by 13 s in the lab; less than 5 s gains nothing |
 | Empty Delay could run out during an outage and say "empty" about a zone that had filled up meanwhile | In doubt, "empty" waits for the next good answer (§5.7) |
 | A deleted zone was given up while the connection was already dead and not yet known to be | It waits until our ping is answered (§5.7) |
 
