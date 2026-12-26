@@ -129,15 +129,19 @@ function bridge:_snapshot(nodes, info)
 	self.down_since = nil
 	self.version = string.format("%s (schema %d)", info.version:match("(%d+%.%d+[%w.%-]*)") or info.version, info.schema)
 	self.model:reset(nodes)
-	self.o.registry:look(self.model)
+	self.o.registry:listed(self.model)
 	self.back = {}
 	self:_sensors()
 end
 
 function bridge:_event(name, data)
+	if name == "node_event" then
+		return self.o.registry:event(self.model, data)
+	end
 	local serial, all = self.model:event(name, data)
 	if serial then
 		self.o.registry:look(self.model, serial) -- first: this is what counts
+		self.o.registry:uptime(serial, name == "attribute_updated" and self.model.uptime(data) or nil)
 	end
 	if serial and all then
 		self:_sensors()
@@ -308,7 +312,8 @@ function bridge:diagnostics()
 	add("Connects %d, ended %d, messages %d, longest piece of work %d ms, last outage %.1f s", c.counts.connects,
 		c.counts.drops, c.counts.messages, self.longest or 0, (self.outage or 0) / 1000)
 	local took = self.o.registry.took
-	add("From message to event: %d told, last %s ms, longest %d ms", took.count, word(took.last), took.longest)
+	add("From message to event: %d told, last %s ms, longest %d ms; old events left out: %d",
+		took.count, word(took.last), took.longest, took.old)
 	for i, serial in ipairs(self.model:sensors()) do
 		local s = self.model:sensor(serial)
 		add("Sensor %d: %s, firmware %s, available %s, back %s ms after the server's answer", i, s.product, s.firmware,

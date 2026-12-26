@@ -54,7 +54,7 @@ them [sensor].
 | --- | --- | --- | --- |
 | F8 | The count is wrong | Aqara calls a deviation of 1 to 3 people normal with several people present. [manual] With two people in the room it moved between 2 and 3 seven times in 17 minutes. [sensor] | Pass it on as it is (decided). The manual says to compare with "more than", not with an exact number. |
 | F9 | The count changes briefly | 2, 1 and 2 within 10 seconds in a zone. [sensor] | As F8. Smoothing waits for real use of a 1.0 beta. |
-| F10 | Counting is switched off in the app | The value is empty or missing. [assumed; it may be empty by its definition, server code] | Show "Off in the Aqara app". Never show 0. |
+| F10 | Counting is switched off in the app | The sensor has a setting that says so, and the server lists it. The count may then be empty or missing. [assumed; it may be empty by its definition, server code] | Show "Off in the Aqara app". Never show 0. |
 | F11 | Activity flips often | About 58 changes in 45 minutes. [sensor] It turns active above about 50 cm of movement. [manual] | A state and two events. The manual warns that they fire often. |
 
 ## 4. Enter and leave

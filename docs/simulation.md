@@ -42,7 +42,7 @@ result, and where there are too many orders to write down as tests.
 | G1 | **linksim**: connection and presence | Can any order of restarts, cut cables, lost radio and zone edits clear an occupied room, hang, or fire Online and Offline without reason? Does any rule delay a live change (D14)? | before 1; recorded runs with 1 to 3 | **Built**, §3 |
 | G2 | **framefuzz**: broken input | Does any split, cut, oversized or damaged WebSocket frame, or any value of the wrong type, raise an error, hang or give a wrong value? | 1 | **Built**, §3. The GPU makes the damaged input, the real Lua reads it on the processor |
 | G3 | **zonesim**: devices and zones | Can any order of adding, redrawing, deleting, re-linking, forgetting, replacing the sensor and restarting leave a device on the wrong zone, or without a first value? | 3 and 6 | **Yes**, after the sensor has shown whether a resized zone keeps its number (Z4) |
-| G4 | late events | Which rule tells a late "entered" from a live one, when the sensor's clock starts at zero after each restart? | 4 | **Yes**, inside linksim. First record what the server really hands over (M17, assumed today) |
+| G4 | **stampsim**: late events | Which rule tells a late "entered" from a live one, when the sensor's clock starts at zero after each restart? | 4 | **Built**, §3, after what the real server handed over was recorded (M17) |
 | G5 | **peoplesim**: people count | How much smoothing removes the flicker, and how much delay does it cost? | after the 1.0 beta | **Later** (D4). It needs days of recordings from a real room; invented people would only confirm the inventor |
 | – | Mounting, field of view, zone shapes | | | No. One room, one wall: the positions answer it better (D13) |
 | – | Radio and Thread | | | No. Nothing to calibrate it with, and the driver cannot change it |
@@ -139,6 +139,31 @@ through both drivers by every test run (`tests/spec/zone_spec.lua`). They found
 one mistake in the drivers: a new device ignored a change that came before its
 first configuration. `tools/gpu/zone_histories.sh check` replays new ones.
 Re-linking, forgetting and replacing the sensor follow in stage 6.
+
+### stampsim
+
+One sensor for twelve hours: its restarts, with and without a report of its
+running time, gaps in the connection with and without a word from the server,
+restarts of the driver, and a controller whose clock is set. After a gap up to
+two minutes of stored events arrive in one go. 10,000 such histories take about
+5 seconds.
+
+| Rule left out | Goes wrong | Of 10,000 |
+| --- | --- | --- |
+| none | an event more than 10 s old fires | 19 |
+| none | live events stay out for more than 75 s | 10 |
+| none | live events left out, of all | 0.11 % |
+| The age is looked at | an old event fires | 9,751 |
+| Without a known start, nothing counts for 60 s | an old event fires | 1,229 |
+| The start is stored over a restart of the driver | an old event fires | 555 |
+| The running time sets the start | live events left out, of all | 0.90 % |
+| Two late ones that agree are live | live events stay out | 1,487 |
+
+These histories have far more trouble than a house; the numbers rank rules. A
+correction for the drift of the sensor's clock was tried and made no difference,
+so there is none. 30 histories are kept in `tests/fixtures/event_stamps.jsonl`
+and replayed by `tests/spec/stamps_spec.lua`, which also replays the recorded
+restart of the real sensor. `tools/gpu/event_stamps.sh check` replays new ones.
 
 ### framefuzz
 

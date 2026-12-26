@@ -7,9 +7,11 @@
 --       serial: the sensor whose values may have changed; all: or its zones, or its being there
 --   m:serial(node_id)             whose event it is, or nil
 --   m:sensors()                   the serial numbers, sorted
---   m:sensor(serial)              { serial, node, available, product, firmware, room = {}, zones = { [n] = {} },
+--   m:sensor(serial)              { serial, node, available, starts, product, firmware,
+--                                   room = {}, zones = { [n] = {} },
 --                                 drawn = {}, endpoints = {} }
 --   model.motion(data)            serial's event: endpoint, name, stamp; nil when it is another
+--   model.uptime(data)            an attribute_updated: the seconds the sensor has been running, else nil
 --   model.positions(data)         { { x =, y =, zone = }, ... }, nearest first
 --
 -- What the server sends is checked before use: an empty value arrives as an
@@ -213,7 +215,7 @@ function model:sensor(serial)
 	local a, there = n.a, listed(n.a)
 	local out = {
 		serial = serial, node = id, available = n.available, zones = {}, drawn = {}, endpoints = {},
-		product = text(a["0/40/3"]) or "?", firmware = text(a["0/40/10"]) or "?",
+		starts = whole(a["0/51/1"]), product = text(a["0/40/3"]) or "?", firmware = text(a["0/40/10"]) or "?",
 	}
 	local room
 	for path, value in pairs(a) do
@@ -277,7 +279,12 @@ function model.motion(d)
 	if not name or not whole(d.endpoint_id) then
 		return nil
 	end
-	return d.endpoint_id, name, number(d.timestamp)
+	-- Type 0 counts from the sensor's start; any other kind is no stamp to us.
+	return d.endpoint_id, name, d.timestamp_type == 0 and number(d.timestamp) or nil
+end
+
+function model.uptime(d)
+	return type(d) == "table" and d[2] == "0/51/2" and whole(d[3]) or nil
 end
 
 function model.positions(d)

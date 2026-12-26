@@ -103,9 +103,9 @@ local wire = net.new(log, {
 
 local function make_server()
 	devices = registry.new({
-		timer = timer, clock = os.time, log = log, send = send, bound = bound,
-		load = function() return C4:PersistGetValue("devices") end,
-		save = function(list) C4:PersistSetValue("devices", list) end,
+		timer = timer, clock = os.time, now = now, log = log, send = send, bound = bound,
+		load = function(name) return C4:PersistGetValue(name) end,
+		save = function(name, value) C4:PersistSetValue(name, value) end,
 	})
 	server = bridge.new({
 		net = {
