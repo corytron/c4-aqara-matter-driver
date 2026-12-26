@@ -9,14 +9,17 @@
 [Security policy](SECURITY.md) · [Code of conduct](CODE_OF_CONDUCT.md) ·
 [License](LICENSE) and [notice](NOTICE)
 
-**Status: design stage. There is no driver to download yet.**
+**Status: beta.** The first version, 1.0, is being tested. Its prereleases are on the
+[Releases page](https://github.com/corytron/c4-aqara-matter-driver/releases);
+each one says what is in it, what it cannot do yet, how to install it and how to
+remove it.
 
-These drivers will connect Aqara devices that speak Matter to Control4 over the
+These drivers connect Aqara devices that speak Matter to Control4 over the
 local network. The first device is the Aqara Spatial Multi-Sensor FP400, a radar
 presence sensor: the whole room and each zone you draw become sensors that
 Composer Pro programming can use.
 
-## How it will work
+## How it works
 
 1. The Aqara device joins your Thread network through a border router you already
    own, such as an Apple TV 4K with Thread.
@@ -31,11 +34,13 @@ the Control4 side needs no Home Assistant and no cloud service.
 The Matter server has no login of its own, so keep it on your home network and
 never open its port to the internet ([Security policy](SECURITY.md)).
 
-## Planned for the first version
+## What it does
 
 - Presence for the whole room and for each zone
-- Light level
+- Light level, and for how long it has been dark
 - People count, activity, and enter and leave events
+
+Positions of people for programming are planned for a later beta.
 
 ## License
 

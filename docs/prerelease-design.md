@@ -5,7 +5,7 @@ TV project's prerelease contract, which took it from the Modern Forms
 and Hue projects ([`scaffold-design.md`](scaffold-design.md)). The Release
 workflow, [`tools/changelog.py`](../tools/changelog.py) and
 [`tools/deploy.py`](../tools/deploy.py) implement it from the first commit;
-no prerelease has been cut yet. A prerelease may come before the first
+the first prerelease is `1.0-beta.1`. A prerelease may come before the first
 release, as `1.0-beta.N` (section 7). What a prerelease is for in this
 project (another Aqara sensor, a sensor firmware or a network the house does
 not have, a dealer's room set-up) is decided per feature;

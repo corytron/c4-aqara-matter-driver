@@ -446,6 +446,9 @@ Each is one issue and one pull request, tested before the next starts.
 | 6 | re-link, forget, deleted zones, Attention, diagnostics, Test Programming | zonesim (G3) in full; the checks of [`edge-cases-fp400.md`](edge-cases-fp400.md) §8 |
 | 7 | the manual in Composer, then the first beta | installed in the house |
 
+The maintainer had the first beta cut on 2026-12-26, before stages 5 and 6 (#15).
+They come in later betas; until then the notes name what is missing.
+
 G1 to G4 are described in [`simulation.md`](simulation.md). At most two rounds
 of simulation per stage; then the driver goes on.
 

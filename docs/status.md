@@ -1,9 +1,12 @@
 # Status
 
-The one page about the present, 2026-12-25. Anything older or longer is in the
+The one page about the present, 2026-12-26. Anything older or longer is in the
 issues and in [`CHANGELOG.md`](../CHANGELOG.md).
 
-- **Released:** nothing. **On the author's house:** a
+- **Released:** no stable release. The first prerelease is 1.0 beta 1, on the
+  [Releases page](https://github.com/corytron/c4-aqara-matter-driver/releases).
+  It comes before stages 5 and 6 of the contract; what is missing is under Known
+  limits in [`CHANGELOG.md`](../CHANGELOG.md). **On the author's house:** a
   development build of both drivers.
 - **Built:** the bridge driver connects to the Matter server and shows its
   sensors and zones
@@ -20,6 +23,12 @@ issues and in [`CHANGELOG.md`](../CHANGELOG.md).
   real controller 11 of 11 changes and events arrived within 6 ms in the first
   two minutes. Composer offers all 14 events and the conditions, and its values
   match the sensor's recording to the second.
+- **Built:** Keep Still People, off by default
+  ([#38](https://github.com/corytron/c4-aqara-matter-driver/issues/38)), and the
+  condition Dark For
+  ([#40](https://github.com/corytron/c4-aqara-matter-driver/issues/40)). Dark For
+  is in use in the author's programming, but has not switched anything on a real
+  walk yet.
 - **Seen on hardware:** an FP400 (firmware 1.2.0.6) paired over Thread with
   matterjs-server 1.6.2, without an Aqara hub. The server reports the room, a
   zone drawn in the Aqara app, the light level, the number of people, activity,
@@ -30,6 +39,8 @@ issues and in [`CHANGELOG.md`](../CHANGELOG.md).
 
 ## Next
 
-The driver, in the stages of the approved contract
-([`design.md`](design.md) §8). Next: positions
-([#13](https://github.com/corytron/c4-aqara-matter-driver/issues/13)).
+Testing the beta, and where the sensor sees two people apart. Then the stages of
+the approved contract ([`design.md`](design.md) §8) that are left: positions
+([#13](https://github.com/corytron/c4-aqara-matter-driver/issues/13)), and
+re-link, forget and deleted zones
+([#14](https://github.com/corytron/c4-aqara-matter-driver/issues/14)).
