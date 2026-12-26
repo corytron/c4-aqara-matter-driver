@@ -308,13 +308,16 @@ list. Both drivers bring a pair of their own under `www/images/`, drawn by
 | Driver | Icon |
 | --- | --- |
 | Aqara Matter | the Matter mark, drawn from its geometry (D15) |
-| Aqara Presence Sensor | the FP400 as it hangs on a wall: a round white puck turned a little to the side, the notch at the top, the small badge on the front, the darker base behind it |
+| Aqara Presence Sensor | the FP400 as it hangs on a wall: a round white puck turned a little to the side, the notch at the top, the small badge on the front, the darker base behind it. **While somebody is there** the notch, the window of the sensor's light, is a darker pale blue |
 
 - The sensor's pair is on the driver and on its proxy, so the device in the tree
   has it too. In Control4's apps the proxy decides: the stock motion sensor.
 - **A device made before its driver had an icon of its own keeps the stock one**
   (the Hue project, seen in Composer). An update does not change that; only a
   device added again gets the new icon.
+- Occupied and empty are the two `<states>` of `driver.xml` (1 and 2), as with
+  Control4's own motion sensor. Its documentation shows state icons that ship
+  with Composer only, none from a package. [not seen yet]
 - No name or lettering of Aqara is in the picture.
 
 ## 6. Between the bridge and a device

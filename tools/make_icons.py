@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draw the Composer icons of both drivers (docs/design.md section 5.8).
 
-    tools/make_icons.py                 write the four PNGs under src/*/www/images/
+    tools/make_icons.py                 write the PNGs under src/*/www/images/
     tools/make_icons.py --check         write nothing; exit 1 when a committed file differs from the drawing
     tools/make_icons.py --preview DIR   also write a large one of each and a sheet on light and dark under DIR
 
@@ -18,7 +18,8 @@ round the arm's tip; no file of anybody's is used.
 
 The sensor: the FP400, 64 mm across, as signed distances that rays are marched into: the round front part with
 soft edges, the base behind it, seen a little from the left. The notch and the badge are colours on the front.
-At 16 px they are drawn larger than they are, or they would vanish.
+At 16 px they are drawn larger than they are, or they would vanish. While somebody is there the notch, the
+window of the sensor's light, is blue.
 """
 
 import argparse
@@ -42,6 +43,7 @@ INK = (0.047, 0.071, 0.129)
 
 # The FP400, in mm; z points out of its front.
 RADIUS, THICK, SOFT = 32.0, 21.0, 6.5
+BLUE = (0.44, 0.69, 0.93)
 BASE_RADIUS, BASE_FROM, BASE_TO = 27.5, -21.0, -12.0
 TURN, TILT = math.radians(-33), math.radians(7)
 
@@ -101,7 +103,11 @@ def pill(x, y, half_width, radius):
     return torch.hypot((x.abs() - half_width + radius).clamp(min=0), y) - radius
 
 
-def fp400(size, dev):
+def occupied(size, dev):
+    return fp400(size, dev, lit=True)
+
+
+def fp400(size, dev, lit=False):
     ss = 24 if size <= 64 else 4
     bold = 1.55 if size == 16 else 1.25 if size == 32 else 1.0
     x, y = grid(size, ss, dev)
@@ -127,15 +133,17 @@ def fp400(size, dev):
         w = [c - (e if k == i else 0) for k, c in enumerate(p)]
         normal.append((scene(q) - scene(w)) / (2 * e))
     key = turned((-0.25 * torch.ones_like(x), 0.62 * torch.ones_like(x), 0.74 * torch.ones_like(x)))
-    lit = sum(n * k for n, k in zip(normal, key, strict=False)).clamp(min=0)
+    light = sum(n * k for n, k in zip(normal, key, strict=False)).clamp(min=0)
     face = normal[2].clamp(min=0) ** 3
-    tone = 0.52 + 0.32 * lit + 0.24 * face
+    tone = 0.52 + 0.32 * light + 0.24 * face
     base = p[2] < -THICK / 2 + 0.3
-    tone = torch.where(base, 0.40 + 0.18 * lit, tone)
+    tone = torch.where(base, 0.40 + 0.18 * light, tone)
     front = ~base & (p[2] > -THICK / 2 + 1)
     notch = torch.maximum(pill(p[0], (p[1] - 24.0).clamp(max=0), 4.2 * bold, 4.2 * bold), 14 - p[1])
     rim = 0.6 * bold
-    tone = torch.where(front & (notch < 0), tone * 0.88, tone)
+    window = front & (notch < 0)
+    if not lit:
+        tone = torch.where(window, tone * 0.88, tone)
     tone = torch.where(front & (notch.abs() < rim), tone * 0.74, tone)
     badge = pill(p[0], p[1] + 5.0, 5.0 * bold, 2.3 * bold)
     tone = torch.where(front & (normal[2] > 0.9) & (badge < 0), tone * 0.58, tone)
@@ -144,6 +152,8 @@ def fp400(size, dev):
     edge = 1 - sum(n * v for n, v in zip(normal, view, strict=False)).clamp(0, 1)
     tone = tone * (1 - 0.42 * edge**3)
     rgb = [tone * c for c in (1.0, 0.997, 0.985)]
+    if lit:
+        rgb = [torch.where(window, c * tone, v) for c, v in zip(BLUE, rgb, strict=True)]
     # A soft shadow down and to the left, as on a wall.
     away = torch.hypot(x + 6.5, (y + 4.5) * 1.02) - 27.5
     shade = 0.30 * (1 - (away / 7).clamp(0, 1)) ** 2
@@ -152,12 +162,16 @@ def fp400(size, dev):
     return pixels(rgb, alpha, size, ss)
 
 
-DRAWN = {("aqara_matter", "aqara_matter"): matter, ("aqara_presence", "aqara_fp400"): fp400}
+DRAWN = {
+    ("aqara_matter", "aqara_matter"): matter,
+    ("aqara_presence", "aqara_fp400"): fp400,
+    ("aqara_presence", "aqara_fp400_occupied"): occupied,
+}
 
 
 def sheet(pictures):
-    out = Image.new("RGBA", (1180, 560), "#ffffff")
-    out.paste("#2b2b2b", (0, 280, 1180, 560))
+    out = Image.new("RGBA", (590 * len(pictures), 560), "#ffffff")
+    out.paste("#2b2b2b", (0, 280, 590 * len(pictures), 560))
     for row in range(2):
         for i, pair in enumerate(pictures):
             x = 20 + 590 * i
