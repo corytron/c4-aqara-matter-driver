@@ -47,6 +47,7 @@ Q1 to Q3 of the draft became D12 to D14.
 | D15 | The bridge's icon is a low-poly square Aqara hub like the figures of the author's other drivers, with the real Matter mark on its top. The sensor's is the FP400, softly shaded, with its light lit blue (§5.8, #35). | Maintainer. He knows that the mark is a trademark of the Connectivity Standards Alliance and takes that risk. The manuals name the owner of the mark and say that the project is not affiliated with it. |
 | D16 | **No borders of its own.** The driver is for anybody's home: it knows no lines, areas or rules that belong to one house. It hands on the zones, the other signals and the positions; the rest is programming (#31). | Maintainer. Zones are drawn in the Aqara app (D3); whoever needs a finer border compares the position variables (§5.6). |
 | D17 | **Somebody the sensor drops stays counted.** After 300 s in an interference area it drops a person who is still there, and says so (F19, #38). The driver keeps them in the people count until the sensor finds them again or the place is empty (§5.9, #34). Nothing is delayed, and the contact is not touched. | Maintainer. People asleep vanished from the count, and programming on it went wrong. |
+| D18 | **How long something has lasted is a condition with the time in the line,** answered at the moment a script asks (#40). It starts nothing and waits for nothing, so D14 holds. First: Dark For. | Maintainer (#33). In Composer the same takes two variables, a repeating timer and two event blocks. |
 
 ## 4. The bridge: Aqara Matter
 
@@ -154,6 +155,8 @@ is not.
 | Keep Still People | yes | yes | On (default), Off: the count as the sensor gives it (§5.9) |
 | Activity | yes | – | "Moving", "Still", "Unknown" |
 | Light Level | yes | – | "123 lux" |
+| Dark | yes | – | "Yes since 22:41", "No" (§5.5) |
+| Dark Below (lux) | yes | – | 3 (default), 1 to 1000 |
 | Absence Confirmation | yes | yes | The app's waiting time, "10 s" |
 | Mounting | yes | – | Status and tilt |
 | Empty Delay (s) | yes | yes | 0 (default) to 3600, §5.7 |
@@ -204,8 +207,10 @@ The proxy brings "senses motion" (occupied) and "stops sensing motion"
 | 14 | Online | both | |
 | 15 | Positions Updated | room | a new reading, about three a second while people move (§5.6) |
 
-Conditionals: Online, Moving, People Count, Light Level, Tracking Positions and
-People Tracked. Composer can compare the other variables as they are.
+Conditionals: Online (0), Moving (1), People Count (2), Light Level (3), Dark For
+(4), later Tracking Positions and People Tracked. The numbers stay for ever.
+Composer can compare the other variables as they are. Dark For reads "Room
+A->Presence Dark For >= 60 s", 0 to 86400.
 
 ### 5.5 Behaviour
 
@@ -251,6 +256,14 @@ People Tracked. Composer can compare the other variables as they are.
   CURRENT_VIDEO_DEVICE (1002) name the same device, not 0. [controller] The room is
   the one the device is in. Not known counts as off. The Light Level variable
   follows every change either way.
+- **Dark For** (D18): the seconds since the light level went below Dark Below, on
+  the room's device. Brighter is 0 seconds. The moment is taken from every value of
+  the sensor, also while a film runs, and stored: after a restart, and after the
+  sensor was away, it stands if the next value is still dark. A light level that is
+  not known ends it, and no comparison is true then. A new Dark Below keeps the
+  moment if it is dark by both. If the controller's clock was set back behind the
+  moment, it counts from then on. Lights that reach the sensor end it as daylight
+  does. (#40)
 - **Test Programming** (action): sends the opposite of the current state and
   puts the real one back after 30 s.
 

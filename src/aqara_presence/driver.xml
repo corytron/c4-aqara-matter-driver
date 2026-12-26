@@ -74,6 +74,21 @@
 				<readonly>true</readonly>
 			</property>
 			<property>
+				<name>Dark</name>
+				<default></default>
+				<type>STRING</type>
+				<readonly>true</readonly>
+			</property>
+			<property>
+				<name>Dark Below (lux)</name>
+				<default>3</default>
+				<type>RANGED_INTEGER</type>
+				<minimum>1</minimum>
+				<maximum>1000</maximum>
+				<readonly>false</readonly>
+				<tooltip>The room counts as dark while the light level is below this. The condition Dark For says for how long</tooltip>
+			</property>
+			<property>
 				<name>Absence Confirmation</name>
 				<default></default>
 				<type>STRING</type>
@@ -257,6 +272,15 @@
 			<description>NAME Light Level LOGIC INTEGER lux</description>
 			<minimum>0</minimum>
 			<maximum>100000</maximum>
+		</conditional>
+		<conditional>
+			<id>4</id>
+			<name>NUMBER_DARK_FOR</name>
+			<type>NUMBER</type>
+			<condition_statement>Dark For (seconds)</condition_statement>
+			<description>NAME Dark For LOGIC INTEGER s</description>
+			<minimum>0</minimum>
+			<maximum>86400</maximum>
 		</conditional>
 	</conditionals>
 	<connections>
