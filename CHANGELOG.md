@@ -15,7 +15,8 @@ listed; what a prerelease brought is in the release that follows it.
 ## Unreleased
 
 ### Added
-- A first, empty driver, `aqara_matter.c4z`, listed in Composer as
-  **Aqara Matter**: it shows its Driver Version and a Debug Mode setting,
-  and its Documentation tab says that it is not ready for use. It does not
-  talk to a sensor yet (#1).
+- **Aqara Matter** (`aqara_matter.c4z`), the first driver of the project,
+  connects to a Matter server on the home network and shows how many Aqara
+  presence sensors and zones it finds, what needs attention, and why it is
+  not connected when it is not. It does not add motion sensors to Control4
+  yet (#1, #10).

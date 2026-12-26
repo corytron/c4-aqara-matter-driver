@@ -75,7 +75,7 @@
 -- the clock and fires what falls due on the way; t:fail(code, msg),
 -- t.finished and c4.open_transfers() for url transfers; c4.json_decode_raises;
 -- fake.link_keypad / fake.unlink_keypad for a keypad button on a Button Link;
--- the dynamic network calls (CreateNetworkConnection, NetPortOptions,
+-- the dynamic network calls (CreateNetworkConnection, SetBindingAddress, NetPortOptions,
 -- NetConnect, NetDisconnect, SendToNetwork) and fake.network_receive.
 --
 -- Added in the Apple TV project for its first version:
@@ -595,6 +595,11 @@ local function new_c4(env)
 	-- fake.network_receive.
 	function c4:CreateNetworkConnection(binding, address, kind)
 		record("CreateNetworkConnection", binding, address, kind)
+	end
+
+	-- [SDK 32_serial_network_device/_16-SetBindingAddress]
+	function c4:SetBindingAddress(binding, address)
+		record("SetBindingAddress", binding, address)
 	end
 
 	function c4:NetPortOptions(binding, port, kind, options)

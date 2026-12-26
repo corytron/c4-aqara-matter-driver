@@ -26,19 +26,54 @@ code { font-family: Consolas, "Courier New", monospace; font-size: 13px; backgro
 
 <h1>Aqara Matter</h1>
 
-<div class="note"><b>Not ready for use.</b> This build is the first step of a new, community-written driver for Aqara devices that speak Matter: it proves that the driver can be built, tested and packaged, and it does not talk to any device. Do not add it to a project. What the driver will do is being written down as its first contract. This is neither Aqara's nor Control4's own driver.</div>
+<div class="note"><b>Not ready for use.</b> This build connects to a Matter server and shows which sensors and zones it finds. It does not add motion sensors to Control4 yet. This is a community-written driver, neither Aqara's nor Control4's own.</div>
 
 <h2>What the driver is for</h2>
 <p>The first device is the Aqara FP400 presence sensor. The driver will bring what the sensor knows into Control4 programming: whether someone is in the room, whether someone is in each zone drawn in the Aqara app, how bright the room is, and how many people it sees. The sensor joins a small Matter server on the home network, and the driver talks to that server. It will work on the local network only: no cloud service, no Aqara hub and no Home Assistant.</p>
 
-<h2>What this build does</h2>
-<p>Nothing that reaches a sensor. It has no connections, actions, events or programming, and shows no device on Navigators. Its <b>Properties</b> tab has two rows:</p>
+<h2>What you need</h2>
+<ul>
+<li>A Matter server (matterjs-server 1.6 or newer) on the home network, with the sensor already paired to it. It needs a Thread border router, for example an Apple TV or HomePod with Thread.</li>
+<li>The server's address. Give the server a fixed address in your router, so that it stays the same.</li>
+</ul>
+<div class="note">The Matter server has no password. Keep it on the home network and never open it to the internet.</div>
+
+<h2>Setting it up</h2>
+<ol>
+<li>On the <b>Properties</b> tab, type the server's address into <b>Server Address</b> and press Set.</li>
+<li>Within a few seconds <b>Status</b> says <code>Connected; 1 sensor</code>, and <b>Sensors</b> how many zones there are. The zones are the ones drawn in the Aqara app.</li>
+</ol>
+
+<h2>Properties</h2>
 <table>
 <tr><th>Row</th><th>What it shows</th></tr>
-<tr><td><b>Driver Version</b></td><td>The driver's build number, for example <code>12</code>; a newer build has a higher one. A development build adds <code>-dev</code>, for example <code>12-dev</code>.</td></tr>
+<tr><td><b>Driver Version</b></td><td>The driver's build number; a newer build has a higher one. A development build adds <code>-dev</code>.</td></tr>
+<tr><td><b>Status</b></td><td>How the connection is. See the table below.</td></tr>
+<tr><td><b>Server Address</b></td><td>The Matter server's address or name.</td></tr>
+<tr><td><b>Server Port</b></td><td>5580, unless you changed it on the server.</td></tr>
+<tr><td><b>Server Version</b></td><td>What the server says it is.</td></tr>
+<tr><td><b>Sensors</b></td><td>How many presence sensors and zones the server offers.</td></tr>
+<tr><td><b>Attention</b></td><td>What to look at, for example a sensor that has been offline for more than a minute. Empty when all is well.</td></tr>
+<tr><td><b>Last Action</b></td><td>The result of the last click on the Actions tab.</td></tr>
 <tr><td><b>Debug Mode</b></td><td><code>Off</code> (the default) or <code>On</code>. On, the driver writes its debug lines to Composer's Lua output; off, only warnings and errors.</td></tr>
 </table>
 <p>A development build also shows a <b>Dev Server</b> row, for the developer's test setup; release builds do not have it.</p>
+
+<h2>What Status says</h2>
+<table>
+<tr><th>Status</th><th>What to do</th></tr>
+<tr><td>Enter the Matter server's address</td><td>Fill in Server Address.</td></tr>
+<tr><td>Connecting</td><td>Wait. It takes a second or two.</td></tr>
+<tr><td>Connected; 1 sensor</td><td>Nothing. A restart of the server that takes less than a minute is not shown.</td></tr>
+<tr><td>Connected; no Aqara presence sensor</td><td>Pair the sensor with the Matter server first.</td></tr>
+<tr><td>Matter server not answering since 14:02</td><td>Check that the server is running and that the address is right. The driver keeps trying by itself.</td></tr>
+<tr><td>Not a Matter server at that address</td><td>Something else answers there. Check the address and the port.</td></tr>
+<tr><td>Matter server too old</td><td>Update the Matter server.</td></tr>
+<tr><td>Matter server too new</td><td>Look for a newer version of this driver.</td></tr>
+</table>
+
+<h2>Actions</h2>
+<p><b>Log Diagnostics</b> writes the state of the connection and of every sensor to the Lua output. Serial numbers, names and addresses are left out, so the text can go into a report on GitHub.</p>
 
 <h2>Where to follow the work</h2>
 <p>The project, its plans and its issues are on GitHub: <a href="https://github.com/corytron/c4-aqara-matter-driver">github.com/corytron/c4-aqara-matter-driver</a>. The changes of every release are listed at the end of this page.</p>

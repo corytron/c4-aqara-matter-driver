@@ -109,6 +109,7 @@ table (C24).
 ### 4.4 Status texts
 
 "Enter the Matter server's address", "Connecting", "Connected; 1 sensor",
+"Connected; no Aqara presence sensor",
 "Matter server not answering since 14:02", "Not a Matter server at that
 address", "Matter server too old: schema 9, needs 11".
 
@@ -122,6 +123,9 @@ address", "Matter server too old: schema 9, needs 11".
 - A zone was deleted in the app (Z5), or its number now belongs to a zone of
   another type (Z6).
 - Two devices claim the same zone (C18).
+
+Something is mentioned once it has lasted a minute, so a restart of the server
+is not.
 
 ## 5. The device: Aqara Presence Sensor
 
@@ -298,11 +302,12 @@ A device ignores a message with another key.
 | --- | --- |
 | `src/common/` | log, dispatch, numbers, the development loop; as they are |
 | `src/aqara_matter/aqara/frames.lua` | WebSocket handshake and frames, both ways. Pure |
+| `src/aqara_matter/aqara/net.lua` | Director's network connection, as the client wants it |
 | `src/aqara_matter/aqara/client.lua` | the connection of §4.3: timers, reconnecting, requests and answers |
 | `src/aqara_matter/aqara/model.lua` | from the server's nodes to sensors, zones and values. Pure |
 | `src/aqara_matter/aqara/presence.lua` | one device's rules of §5.5 and §5.7: last state, Online, Offline, Empty Delay, giving a zone up. No Control4 calls |
 | `src/aqara_matter/aqara/registry.lua` | which device follows which key; stored |
-| `src/aqara_matter/aqara/bridge.lua` | compares model and devices, sends messages, Attention |
+| `src/aqara_matter/aqara/bridge.lua` | Status, Sensors, Attention, diagnostics; compares model and devices, sends messages, Attention |
 | `src/aqara_matter/driver.lua` | properties and actions |
 | `src/aqara_presence/driver.lua` | §5 |
 

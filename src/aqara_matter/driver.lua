@@ -1,13 +1,11 @@
--- Aqara Matter driver: the skeleton of the scaffold (#1,
--- docs/scaffold-design.md section 4). It proves the pipeline (lint, tests,
--- the package, the Documentation tab) and talks to no Matter server and no
--- sensor: its rows are Driver Version and Debug Mode, and in a dev build Dev
--- Server, which starts the dev loop (docs/dev-loop.md). The design contract
--- (docs/design.md) replaces it; it is never installed on the house.
+-- Aqara Matter driver: the bridge between a Matter server and the presence
+-- devices (docs/design.md section 4). This file holds what only a driver can
+-- do: properties, the action, Director's entry points. The connection and the
+-- texts are aqara/bridge.lua's.
 --
 -- Ported from corytron/c4-appletv-companion@9aaa899
 -- src/appletv_companion/driver.lua, that project's skeleton, with this
--- driver's names; the code is unchanged. The DriverWorks entry points go
+-- driver's names. The DriverWorks entry points go
 -- through common/dispatch.lua, the log through common/log.lua, and the dev
 -- loop hooks in through a guarded require of common/devloop.lua, which only a
 -- dev build ships, a Dev Server property handler, and the loop started last
@@ -28,6 +26,9 @@
 
 local log = require("common.log")
 local dispatch = require("common.dispatch")
+local num = require("common.num")
+local bridge = require("aqara.bridge")
+local net = require("aqara.net")
 
 -- Prefix of every line this driver logs.
 local LOG_PREFIX = "Aqara Matter"
@@ -128,6 +129,87 @@ dispatch.properties["Debug_Mode"] = function(value)
 	log.set_debug(value == "On")
 end
 
+-- The Matter server --------------------------------------------------------
+
+-- C4:JsonDecode says of itself both that it raises and that it answers nil
+-- for text that is no JSON; either is nil here.
+local json = {
+	encode = function(value) return C4:JsonEncode(value) end,
+	decode = function(text)
+		local ok, value = pcall(C4.JsonDecode, C4, text)
+		return ok and value or nil
+	end,
+}
+
+local function clock()
+	return os.date("%H:%M")
+end
+
+local server -- aqara/bridge.lua
+local wire = net.new(log, {
+	opened = function() server:opened() end,
+	received = function(bytes) server:received(bytes) end,
+	closed = function(reason) server:closed(reason) end,
+})
+server = bridge.new({
+	net = {
+		connect = function() wire:connect() end,
+		send = function(bytes) wire:send(bytes) end,
+		close = function() wire:close() end,
+	},
+	timer = function(ms, fn)
+		return C4:SetTimer(ms, function() fn() end)
+	end,
+	json = json, log = log, clock = clock, show = prop,
+	now = function() return C4:GetTime() end,
+})
+
+local current -- "host port" of the connection that runs or is tried
+
+local function connect()
+	if not late_init_done then
+		return
+	end
+	local host, typed = bridge.parse(Properties["Server Address"])
+	local port = typed or num.within(Properties["Server Port"], 1, 65535, 5580)
+	local wanted = host .. " " .. port
+	if wanted ~= current then
+		current = wanted
+		-- The old connection is closed under its own port, before the new address.
+		server:stop()
+		wire:address(host, port)
+		server:connect(host, port)
+	end
+end
+
+dispatch.properties["Server_Address"] = connect
+dispatch.properties["Server_Port"] = connect
+
+dispatch.actions["Log_Diagnostics"] = function()
+	log.always("diagnostics, build %s", driver_version())
+	for _, line in ipairs(server:diagnostics()) do
+		log.always("%s", line)
+	end
+	prop("Last Action", "Diagnostics written to the Lua output at " .. clock())
+end
+
+-- An error in here must not end what Director called us for: it is logged,
+-- and the connection's own timers bring the driver back.
+local function guarded(name, fn, ...)
+	local ok, err = pcall(fn, ...)
+	if not ok then
+		log.error("%s: %s", name, tostring(err))
+	end
+end
+
+function OnConnectionStatusChanged(binding, port, status)
+	guarded("OnConnectionStatusChanged", wire.status, wire, binding, port, status)
+end
+
+function ReceivedFromNetwork(binding, port, data)
+	guarded("ReceivedFromNetwork", wire.data, wire, binding, port, data)
+end
+
 -- Dev loop -------------------------------------------------------------------
 
 local function trimmed(value)
@@ -173,6 +255,8 @@ function OnDriverLateInit()
 	dispatch.replay_properties(Properties)
 	show_driver_version(1)
 	late_init_done = true
+	current = nil
+	connect()
 	-- Dev builds: the dev loop starts last, so a reload pushed through it
 	-- sees a fully initialised driver.
 	if devloop then
@@ -189,4 +273,6 @@ end
 -- 22_miscellaneous/_24-OnDriverDestroyed.md].
 function OnDriverDestroyed()
 	cancel_version_timer()
+	late_init_done = false
+	server:stop()
 end
