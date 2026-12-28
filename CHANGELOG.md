@@ -51,6 +51,12 @@ listed; what a prerelease brought is in the release that follows it.
   room's device. For now it only shows what it would report, in **Engine
   State** and in the log, and changes nothing that programming can see (#47).
 
+### Fixed
+- A zone drawn in the Aqara app later could be left out by the Presence Engine
+  ("its squares are not known") and had no type, because the Matter server went
+  on holding an old list of zones. The driver now reads the list from the sensor
+  itself (#50).
+
 ### Known limits
 - Positions of people cannot be used in programming yet (#13).
 - A sensor that is replaced by another one needs new devices: there is no way yet

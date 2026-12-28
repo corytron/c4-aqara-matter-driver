@@ -131,6 +131,7 @@ function model:_node(n)
 		self:_choose(self.nodes[id].serial)
 		return self.nodes[id].serial
 	end
+	local before = self.nodes[id]
 	self:_forget(id)
 	if type(a) ~= "table" or a["0/40/2"] ~= AQARA then
 		return nil
@@ -145,7 +146,12 @@ function model:_node(n)
 	if not serial or #ends == 0 then
 		return nil
 	end
-	self.nodes[id] = { serial = serial, available = n.available == true, a = a }
+	-- The server's news holds its own copy of the zone list, which can be old:
+	-- the one read from the sensor stays (Z9).
+	self.nodes[id] = {
+		serial = serial, available = n.available == true, a = a,
+		zones = before and before.serial == serial and before.zones or nil,
+	}
 	self:_choose(serial)
 	return serial
 end
@@ -193,6 +199,9 @@ function model:event(name, data)
 			return nil
 		end
 		n.a[path] = data[3]
+		if path:find("^%d+/" .. SETTINGS .. "/16$") then
+			n.zones = nil -- newer than what a read gave (Z9)
+		end
 		return n.serial, path == "0/29/3" or path == "1/" .. SETTINGS .. "/16"
 	elseif name == "node_updated" or name == "node_added" then
 		local before = whole(data.node_id) and self.nodes[data.node_id]
@@ -311,7 +320,7 @@ function model:sensor(serial)
 		end
 		-- The zones the sensor says were drawn, with their types, whether or
 		-- not they are offered as endpoints (Z3).
-		local list = a[at .. SETTINGS .. "/16"]
+		local list = n.zones or a[at .. SETTINGS .. "/16"]
 		for _, z in pairs(type(list) == "table" and list or {}) do
 			local number_of = type(z) == "table" and whole(z["0"])
 			if number_of then
@@ -324,8 +333,32 @@ function model:sensor(serial)
 	for zone, v in pairs(out.zones) do
 		v.type = out.drawn[zone]
 		out.endpoints[v.endpoint] = zone
+		if v.type == nil then
+			out.unlisted = true -- offered, but not in the zone list (Z9)
+		end
 	end
 	return out
+end
+
+-- Where a sensor's zone list is read from the sensor itself (Z9): the node and
+-- the path of the list, or nil for a sensor without a room.
+function model:zone_list(serial)
+	local s = self:sensor(serial)
+	if not s or not s.room then
+		return nil
+	end
+	return s.node, string.format("%d/%d/16", s.room.endpoint, SETTINGS)
+end
+
+-- The zone list as the sensor gave it to a read. It counts until the server
+-- reports a change of the list. Returns the sensor's serial number.
+function model:zones_read(node_id, list)
+	local n = whole(node_id) and self.nodes[node_id]
+	if not n or type(list) ~= "table" then
+		return nil
+	end
+	n.zones = list
+	return self:serial(node_id)
 end
 
 local function event_data(d, cluster)

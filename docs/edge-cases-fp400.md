@@ -89,6 +89,7 @@ The manual gives the rule, and it is not what the words suggest:
 | Z6 | A deleted zone's number is used for a new one | **Yes.** A zone was deleted and the next one drawn, six minutes later in another room, got the same number. Both had the same type at first. [sensor] | The number alone does not say that it is the same zone. After a zone was given up, its number never brings the device back by itself: the zone is offered as new, and a click links it (D6). |
 | Z7 | A new zone is drawn | It appears within seconds, without pairing again. [sensor] | List it as new. Add a device only when the owner clicks. |
 | Z8 | Zones exist only after the Aqara app has set them up | Paired directly, without the app first, the sensor offers the room and the light only. [guide] | The manual's first step. A sensor without zones is not an error. |
+| Z9 | A zone drawn later is missing from the zone list | The sensor reported the new endpoint and the new zone number, but no change of its zone list (P9). Two days later the server's copy still had four zones, across restarts of the driver, while a read from the sensor gave five ([M24](edge-cases-matter-server.md)). [sensor] | Read the zone list from the sensor itself: after every listing, whenever the sensor's endpoints change, and again while a zone that is offered is missing from it. |
 
 ## 6. Positions
 

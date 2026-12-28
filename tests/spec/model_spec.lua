@@ -147,4 +147,33 @@ describe("the model", function()
 		end
 		assert.same({}, with(lab.node({})):sensor(S).squares, "a zone without a map has no squares")
 	end)
+
+	it("takes the zone list read from the sensor over the server's copy, until the server reports a change", function()
+		-- Z9: a second zone is offered, but the server's copy of the list has the first only.
+		local node = lab.node({})
+		local old = { { ["0"] = 1, ["1"] = 54, ["2"] = lab.zone_map({ { 5, 5 } }), ["3"] = true } }
+		node.attributes["0/29/3"] = { 1, 2, 3, 4 }
+		node.attributes["4/1030/0"], node.attributes["4/291503115/1"] = 0, 2
+		node.attributes["1/291503114/16"] = old
+		local m = with(node)
+		assert.is_true(m:sensor(S).unlisted)
+		assert.is_nil(m:sensor(S).squares[2])
+		assert.is_nil(m:sensor(S).zones[2].type)
+		assert.same({ 1, "1/291503114/16" }, { m:zone_list(S) })
+		local read = { old[1], { ["0"] = 2, ["1"] = 0, ["2"] = lab.zone_map({ { 0, 0 }, { 1, 0 } }), ["3"] = true } }
+		assert.equal(S, m:zones_read(1, read))
+		assert.same({ { 0, 0 }, { 1, 0 } }, m:sensor(S).squares[2])
+		assert.equal(0, m:sensor(S).zones[2].type)
+		assert.is_nil(m:sensor(S).unlisted)
+		m:event("node_updated", node) -- the server's news still holds its old copy
+		assert.same({ { 0, 0 }, { 1, 0 } }, m:sensor(S).squares[2])
+		m:event("attribute_updated", { 1, "1/291503114/16", old }) -- a change it does report is newer
+		assert.is_nil(m:sensor(S).squares[2])
+		assert.is_true(m:sensor(S).unlisted)
+		assert.is_nil(m:zones_read(9, read), "an unknown node")
+		assert.is_nil(m:zones_read(1, "no list"))
+		assert.is_nil(m:zone_list("NOBODY"))
+		m:reset({ node }) -- a new listing starts from the server's copy again
+		assert.is_nil(m:sensor(S).squares[2])
+	end)
 end)

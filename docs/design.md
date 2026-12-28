@@ -115,6 +115,7 @@ reconnecting and monitoring switched off (C20, C21).
 | Largest message | 8 MB; above that the connection is dropped and Status says so |
 | Status shows an outage | after 60 s |
 | Devices go offline | after 300 s without a complete answer to `start_listening`; being connected is not enough (D8) |
+| A sensor's zone list (P9) | read from the sensor itself (`read_attribute`) after every complete answer to `start_listening` and whenever the sensor's endpoints or the list change; again with the next round of §5.6 while a zone that is offered is missing from it. The server's copy can be days old (Z9, M24). The answer counts until the server reports a change of the list. Nothing is written (D3) |
 
 A frame is put together from any split. Frames in several parts are accepted
 although the server sends none today. 64-bit numbers are never used (C26).
@@ -405,8 +406,9 @@ What it answers, its rules and their numbers, and what was measured:
 - **It runs** while Presence Engine is Shadow and Sensor Position is a place on
   the grid (X -400 to 400, Y 0 to 1000; Engine State says so otherwise), with
   whatever roles there are. The bridge then asks for positions as in §5.6 and
-  reads each zone's squares from the sensor (P9); a zone with a role whose
-  squares it does not get is named in Engine State and left out. When a role,
+  takes each zone's squares from the sensor's zone list (P9, read as in
+  §4.3); a zone with a role whose squares it does not get is named in Engine
+  State and left out. When a role,
   the squares of a zone with a role or the sensor's place change, it starts
   again with nobody counted. A role belongs to the device: it follows a
   re-link, and the role of a device whose zone was deleted counts for nothing.

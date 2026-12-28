@@ -65,6 +65,55 @@ describe("the bridge", function()
 		assert.equal("1 sensor, 0 zones", t.is("Sensors"))
 	end)
 
+	it("reads a sensor's zone list from the sensor itself, and again while an offered zone is missing", function()
+		-- Z9, M24: the server's copy can be days old, and a read does not renew it.
+		local t = start()
+		local function reads()
+			local out = {}
+			for _, call in ipairs(t.c4.calls_to("SendToNetwork")) do
+				local opcode, data
+				if call[3]:sub(1, 4) ~= "GET " then
+					opcode, data = lab.unmask(call[3])
+				end
+				local m = opcode == 1 and lab.decode(data)
+				if m and m.command == "read_attribute" then
+					out[#out + 1] = m
+				end
+			end
+			return out
+		end
+		local node = lab.node({})
+		node.attributes["0/29/3"] = { 1, 2, 3, 4 }
+		node.attributes["4/1030/0"], node.attributes["4/291503115/1"] = 0, 2
+		t.live(node)
+		local function wait(ms) -- with the server's traffic, so that the connection stays
+			for _ = 1, ms / 20000 do
+				t.c4.advance(20000)
+				t.bytes(lab.text({ event = "attribute_updated", data = { 1, "2/1024/0", 20001 } }))
+			end
+		end
+		local function parts() t.bytes(lab.text({ event = "attribute_updated", data = { 1, "0/29/3", { 1, 2, 3, 4 } } })) end
+		assert.equal(1, #reads(), "once after the listing")
+		assert.same({ node_id = 1, attribute_path = "1/291503114/16" }, reads()[1].args)
+		parts()
+		assert.equal(1, #reads(), "one read at a time")
+		t.bytes(lab.text({ message_id = reads()[1].message_id, error_code = 1, details = "no answer from the node" }))
+		wait(bridge.ASK)
+		assert.equal(2, #reads(), "again with the next round: zone 2 is offered and not listed")
+		local list = {
+			{ ["0"] = 1, ["1"] = 4, ["2"] = "", ["3"] = true }, { ["0"] = 2, ["1"] = 0, ["2"] = "", ["3"] = true },
+		}
+		t.bytes(lab.text({ message_id = reads()[2].message_id, result = { ["1/291503114/16"] = list } }))
+		wait(3 * bridge.ASK)
+		assert.equal(2, #reads(), "the list has every offered zone: no more reads")
+		parts()
+		assert.equal(3, #reads(), "its endpoints changed: read again")
+		t.bytes(lab.text({ message_id = reads()[3].message_id, result = {} }))
+		wait(bridge.ASK)
+		assert.equal(3, #reads(), "an answer without the list changes nothing: the last one still counts")
+		assert.equal("", t.is("Attention"))
+	end)
+
 	it("says when there is no sensor", function()
 		local t = start()
 		t.live()
