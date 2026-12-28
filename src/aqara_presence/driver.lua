@@ -17,8 +17,15 @@ local PROXY, BRIDGE = 5001, 1 -- the bindings of driver.xml
 local PEOPLE, LIGHT, MOVING, STILL, OFFLINE, ONLINE = 3, 4, 5, 6, 13, 14
 local FROM_SENSOR = { true, true, [7] = true, [8] = true, [9] = true, [10] = true, [11] = true, [12] = true }
 
--- Rows only the room's device has.
-local ROOM_ROWS = { "Activity", "Light Level", "Dark", "Dark Below (lux)", "Mounting" }
+-- Rows only the room's device has, and rows only a zone's has.
+local ROOM_ROWS = {
+	"Activity", "Light Level", "Dark", "Dark Below (lux)", "Mounting", "Presence Engine", "Sensor Position (cm)",
+	"Engine State",
+}
+local ZONE_ROWS = { "Zone Role" }
+
+-- Zone Role, as the bridge is told it (design 5.10).
+local ROLES = { ["Rest"] = "rest", ["Path Door"] = "path", ["Room Door"] = "room" }
 
 -- After a restart of Director the binding may not be visible at once
 -- [hardware 2026-10-22, the Hue project]: looked for again after these.
@@ -74,6 +81,9 @@ end
 local function hide()
 	for _, name in ipairs(ROOM_ROWS) do
 		C4:SetPropertyAttribs(name, st.zone and st.zone > 0 and 1 or 0)
+	end
+	for _, name in ipairs(ZONE_ROWS) do
+		C4:SetPropertyAttribs(name, st.zone == 0 and 1 or 0)
 	end
 end
 
@@ -206,8 +216,14 @@ local function keep()
 	return Properties["Keep Still People"] == "On" and "1" or "0"
 end
 
+-- The presence engine's settings (design 5.10): the bridge takes the first two
+-- from the room's device and the role from a zone's.
 local function hello()
-	send("AQARA_HELLO", { key = st.key, delay = tostring(delay()), keep = keep() })
+	send("AQARA_HELLO", {
+		key = st.key, delay = tostring(delay()), keep = keep(),
+		engine = Properties["Presence Engine"] == "Shadow" and "shadow" or nil,
+		at = Properties["Sensor Position (cm)"], role = ROLES[Properties["Zone Role"]],
+	})
 	flush_log()
 end
 
@@ -322,6 +338,10 @@ told("AQARA_STATE", function(p)
 	show()
 end)
 
+-- What the presence engine would report: shown, and nothing else (D19).
+told("AQARA_ENGINE", function(p)
+	base.prop("Engine State", p.text)
+end)
 told("AQARA_FORGOTTEN", function()
 	if st.ended ~= "forgotten" then
 		finish("forgotten")
@@ -345,6 +365,9 @@ local function changed()
 end
 dispatch.properties["Empty_Delay_(s)"] = changed
 dispatch.properties["Keep_Still_People"] = changed
+dispatch.properties["Presence_Engine"] = changed
+dispatch.properties["Sensor_Position_(cm)"] = changed
+dispatch.properties["Zone_Role"] = changed
 dispatch.properties["Dark_Below_(lux)"] = function()
 	if late then
 		darkness()

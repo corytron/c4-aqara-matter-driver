@@ -12,6 +12,7 @@
 --   b:connect(host, port)              host "" or nil: no address, no connection
 --   b:stop()
 --   b:opened()  b:received(bytes)  b:closed(reason)
+--   b:ask()                            a device wants positions, or wants them no more: asked for at once
 --   b:diagnostics()                    lines without names, serial numbers or addresses
 --   bridge.parse(text)                 what the owner typed -> host, port or nil
 
@@ -146,8 +147,15 @@ function bridge:_quiet()
 	end
 end
 
--- The sensors with a device that keeps still people send positions while
--- they are asked to. A request that fails is made again with the next round.
+function bridge:ask()
+	if self.live then
+		self:_ask()
+	end
+end
+
+-- The sensors with a device that keeps still people, or whose presence engine
+-- runs, send positions while they are asked to. A request that fails is made
+-- again with the next round.
 function bridge:_ask()
 	self:_quiet()
 	self.asking = self.o.timer(bridge.ASK, function()
@@ -157,7 +165,7 @@ function bridge:_ask()
 	end)
 	for _, serial in ipairs(self.model:sensors()) do
 		local s = self.model:sensor(serial)
-		if s.available and s.room and self.o.registry:keeps(serial) then
+		if s.available and s.room and self.o.registry:wants(serial) then
 			self.asked = (self.asked or 0) + 1
 			self.client:request("device_command", {
 				node_id = s.node, endpoint_id = s.room.endpoint, cluster_id = model.LOCATION_CLUSTER,
@@ -362,6 +370,10 @@ function bridge:diagnostics()
 		if r then
 			local w = self.o.registry.still[serial]
 			add("  lying still and kept in the count: %d", w and w:kept(0) or 0)
+			local engine = self.o.registry:engine(serial)
+			for _, line in ipairs(engine and engine:lines() or {}) do
+				add("  %s", line)
+			end
 			add("  room: occupied %s, people %s, activity %s, light %s lx, absence time %s s, mounting %s, tilt %s",
 				word(r.occupied), word(r.people), word(r.activity), word(r.lux), word(r.waiting), word(r.mounting),
 				word(r.tilt))

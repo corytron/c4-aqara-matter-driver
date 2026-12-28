@@ -16,11 +16,14 @@
 --   r:uptime(serial, seconds)  the sensor's running time, or nil: just told by the server
 --   r:expire(model)            once a minute, for the people who lie still
 --   r:lost()  r:doubt()  r:sure()   the connection, as aqara/client.lua tells it
---   r:hello(params)  r:goodbye(id)  r:told(params)   what devices say
+--   r:hello(params)  r:goodbye(id)  r:told(params)   what devices say; hello answers whether the device is
+--                              known and whether its sensor's need for positions has changed
 --   r:add(id, serial, zone)    a device was made for a place
 --   r:relink(id, serial, zone) a device follows another place from now on
 --   r:follower(serial, zone)   the device that follows it, or nil
 --   r:keeps(serial)            whether one of its devices keeps still people, which needs positions
+--   r:wants(serial)            whether positions are needed: for that, or for its presence engine
+--   r:engine(serial)           aqara/shadow.lua of that sensor, or nil
 --   r:stop()
 --
 -- A device may start before or after the bridge, and a message to a driver
@@ -30,6 +33,7 @@
 local num = require("common.num")
 local presence = require("aqara.presence")
 local stamps = require("aqara.stamps")
+local shadow = require("aqara.shadow")
 local still = require("aqara.still")
 
 local registry = {}
@@ -41,6 +45,9 @@ registry.LONGEST_DELAY = 3600
 -- What the zone types of the Aqara app are called, as far as seen.
 registry.TYPES = { [54] = "Bed" }
 
+-- What a zone can be to the presence engine (section 5.10).
+registry.ROLES = { rest = true, path = true, room = true }
+
 -- The sensor's events by their numbers in Programming (section 5.4). With
 -- left-right monitoring the room reports only the side: the plain event goes
 -- out too, so programming goes on working when the setting changes (F15).
@@ -51,7 +58,7 @@ registry.EVENTS = {
 }
 
 function registry.new(o)
-	local r = setmetatable({ o = o, devices = {}, clocks = {}, still = {} }, registry)
+	local r = setmetatable({ o = o, devices = {}, clocks = {}, still = {}, shadows = {} }, registry)
 	r.took = { count = 0, longest = 0, old = 0, readings = 0 }
 	local clocks = o.load("clocks")
 	for serial, c in pairs(type(clocks) == "table" and clocks or {}) do
@@ -81,8 +88,9 @@ local function key(d)
 	return d.serial .. "/" .. d.zone
 end
 
--- d: { id, serial, zone, delay (s), keep, type, model, firmware, stored = {} }, all of it kept.
--- keep: Keep Still People is on.
+-- d: { id, serial, zone, delay (s), keep, engine, at, role, type, model, firmware, stored = {} }, all of it kept.
+-- keep: Keep Still People is on. For the presence engine: engine (the room's device says Shadow), at (where the
+-- sensor sits on its grid, "x,y"), role (what the zone is).
 function registry:_follow(id, d)
 	d.id, d.stored = id, type(d.stored) == "table" and d.stored or {}
 	self.devices[id] = d
@@ -100,9 +108,13 @@ function registry:_follow(id, d)
 			self.dirty = true
 			self:_tell(d, { occupied = occupied and "1" or "0" })
 		end,
-		online = function()
+		online = function(is)
 			self.dirty = true
 			self:_tell(d, {})
+			local engine = is == false and d.zone == registry.ROOM and self.shadows[d.serial]
+			if engine then
+				engine:offline() -- D8 has run out: what the sensor showed last is stale
+			end
 		end,
 		ended = function()
 			self.dirty = true
@@ -119,6 +131,7 @@ function registry:_save()
 		out[#out + 1] = {
 			id = d.id, serial = d.serial, zone = d.zone, delay = d.delay, keep = d.keep, type = d.type, model = d.model,
 			firmware = d.firmware, since = d.since, why = d.why, stored = d.stored,
+			engine = d.engine, at = d.at, role = d.role,
 		}
 	end
 	table.sort(out, function(a, b) return a.id < b.id end)
@@ -262,7 +275,86 @@ function registry:_positions(model, data)
 		if self:_still(serial):reading(list, self.o.now()) then
 			self:look(model, serial)
 		end
+		if self.shadows[serial] then
+			self.shadows[serial]:reading(list)
+		end
 	end
+end
+
+function registry:wants(serial)
+	for _, d in pairs(self.devices) do
+		if d.serial == serial and not d.stored.ended and (d.keep or (d.engine and d.zone == registry.ROOM)) then
+			return true
+		end
+	end
+	return false
+end
+
+function registry:engine(serial)
+	return self.shadows[serial]
+end
+
+local function place_of(text)
+	local x, y = tostring(text or ""):match("^(-?%d+),(-?%d+)$")
+	x, y = tonumber(x), tonumber(y)
+	if x and y and x >= -400 and x <= 400 and y >= 0 and y <= 1000 then
+		return { x, y }
+	end
+end
+
+-- The presence engine of a sensor (section 5.10): it runs while the room's
+-- device says Shadow, with the roles of the zones' devices and the squares the
+-- sensor reports for those zones. A sensor that is out of reach keeps what it
+-- had: its attributes are the last ones known.
+function registry:_engine(s)
+	local room, roles = nil, {}
+	for _, d in pairs(self.devices) do
+		if d.serial == s.serial and not d.stored.ended then
+			if d.zone == registry.ROOM then
+				room = d
+			elseif registry.ROLES[d.role] then
+				roles[d.zone] = d.role
+			end
+		end
+	end
+	local serial, sh = s.serial, self.shadows[s.serial]
+	if not room then
+		if sh then
+			sh:stop()
+			self.shadows[serial] = nil
+		end
+		return
+	end
+	if not sh then
+		sh = shadow.new({
+			timer = self.o.timer, now = self.o.now, log = self.o.log,
+			show = function(text)
+				local id = self:follower(serial, registry.ROOM)
+				if id then
+					self.o.send(id, "AQARA_ENGINE", { key = serial .. "/" .. registry.ROOM, text = text })
+				end
+			end,
+		})
+		self.shadows[serial] = sh
+	end
+	if not room.engine then
+		return sh:setup(nil, "Off")
+	end
+	local at = place_of(room.at)
+	if not at then
+		return sh:setup(nil, "Sensor Position (cm) needs two numbers on the sensor's grid, such as -400, 0")
+	end
+	local zones, unknown = {}, {}
+	for zone, role in pairs(roles) do
+		local squares = s.zones[zone] and s.squares and s.squares[zone]
+		if squares and #squares > 0 then
+			zones[zone] = { role = role, squares = squares }
+		elseif s.zones[zone] then
+			unknown[#unknown + 1] = zone -- drawn, but its map is missing or not understood
+		end
+	end
+	table.sort(unknown)
+	sh:setup({ at = at, zones = zones, unknown = unknown })
 end
 
 function registry:keeps(serial)
@@ -305,6 +397,7 @@ function registry:look(model, serial)
 		if seen[one] then
 			self:_reachable(seen[one]) -- also for a sensor without a device yet
 			self:_kept(seen[one])
+			self:_engine(seen[one])
 		end
 	end
 	for _, d in pairs(self.devices) do
@@ -414,7 +507,9 @@ end
 function registry:relink(id, serial, zone)
 	local old = self.devices[id]
 	old.rules:stop()
-	local d = self:_follow(id, { serial = serial, zone = zone, delay = old.delay, keep = old.keep })
+	local d = self:_follow(id, {
+		serial = serial, zone = zone, delay = old.delay, keep = old.keep, engine = old.engine, at = old.at, role = old.role,
+	})
 	d.configured = true
 	self:_configure(d, key(old))
 	self:_save()
@@ -459,8 +554,16 @@ function registry:hello(params)
 		d.delay, self.dirty = delay, true
 	end
 	local keep = params.keep == "1" or nil
-	if keep ~= d.keep then
-		d.keep, self.dirty = keep, true
+	local engine = params.engine == "shadow" or nil
+	local at = tostring(params.at or ""):gsub("%s", "")
+	at = at ~= "" and at or nil
+	local role = registry.ROLES[params.role] and params.role or nil
+	local wanted = self:wants(d.serial)
+	if keep ~= d.keep or engine ~= d.engine or at ~= d.at or role ~= d.role then
+		d.keep, d.engine, d.at, d.role, self.dirty = keep, engine, at, role, true
+	end
+	if d.zone == registry.ROOM and self.shadows[d.serial] then
+		self.shadows[d.serial]:again() -- it may have started anew: Engine State is said again
 	end
 	d.configured = true
 	self:_configure(d, params.key)
@@ -470,7 +573,7 @@ function registry:hello(params)
 	end
 	d.rules:again()
 	self:_flush()
-	return true
+	return true, wanted ~= self:wants(d.serial)
 end
 
 function registry:goodbye(id)
@@ -494,6 +597,9 @@ end
 function registry:stop()
 	for _, d in pairs(self.devices) do
 		d.rules:stop()
+	end
+	for _, engine in pairs(self.shadows) do
+		engine:stop()
 	end
 end
 

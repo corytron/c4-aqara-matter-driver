@@ -402,18 +402,25 @@ What it answers, its rules and their numbers, and what was measured:
   to at night; Room Door for the door of a small room such as a closet. The
   room's device gets Presence Engine: Shadow and the sensor's place on its grid.
   Nothing is written to the sensor (D3).
-- **It runs** while Presence Engine is Shadow and the sensor's zones are known,
-  with whatever roles there are. The bridge then asks for positions as in §5.6
-  and reads each zone's squares from the sensor. When a role, the squares of a
-  zone with a role or the sensor's place change, it starts again with nobody
-  counted.
+- **It runs** while Presence Engine is Shadow and Sensor Position is a place on
+  the grid (X -400 to 400, Y 0 to 1000; Engine State says so otherwise), with
+  whatever roles there are. The bridge then asks for positions as in §5.6 and
+  reads each zone's squares from the sensor (P9); a zone with a role whose
+  squares it does not get is named in Engine State and left out. When a role,
+  the squares of a zone with a role or the sensor's place change, it starts
+  again with nobody counted. A role belongs to the device: it follows a
+  re-link, and the role of a device whose zone was deleted counts for nothing.
 - **Signals:** somebody is up, for the room; for each door, lit, and how many
   people and unknown bodies are counted behind it.
 - **Time.** A reading counts from the moment it arrives. The rules run in steps
   of 0.25 s, driven by a timer that runs only while a signal is on, somebody is
   counted or a reading has not been looked at; an idle engine costs nothing.
   The engine adds up to 0.25 s to what it reports and nothing to the sensor's
-  own signals (D14).
+  own signals (D14). A step runs a millisecond after it is due, so that a
+  reading of that millisecond counts first, as in the reference. The engine's
+  time never runs backwards, and a step that comes over a minute late (the
+  clock was set, the controller stood still) counts as one step: nobody is
+  forgotten for it.
 - **Shadow.** Every change of a signal or a count goes to the log with what
   caused it, and Engine State shows where things stand. No variable, event,
   condition or contact knows about it (D19).

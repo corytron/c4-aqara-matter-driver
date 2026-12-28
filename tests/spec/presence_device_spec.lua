@@ -4,6 +4,7 @@
 local fake = require("helpers.fake_c4")
 local lab = require("helpers.link_lab")
 local log = require("common.log")
+local shadow = require("aqara.shadow")
 
 local ROOM, ZONE = 901, 902 -- the two devices
 
@@ -670,5 +671,225 @@ describe("the presence devices", function()
 		local asked = requests()
 		t.pass(180000)
 		assert.equal(asked, (requests()), "nobody needs positions")
+	end)
+
+	-- docs/design.md section 5.10: the bridge works out who is up and who is
+	-- behind a door, and only shows it.
+	describe("with the presence engine in shadow mode", function()
+		local scene -- "one person: closet and back" of the reference's scenes
+		for line in io.lines("tests/fixtures/presence_vectors.jsonl") do
+			scene = scene or lab.decode(line)
+		end
+		local CLOSET = scene.doors[2][2]
+
+		local function zone_map(t, squares)
+			t.bytes(lab.text({ event = "attribute_updated", data = { 1, "1/291503114/16",
+				{ { ["0"] = 1, ["1"] = 4, ["2"] = lab.zone_map(squares), ["3"] = 0 } } } }))
+		end
+		local function requests(t)
+			local n = 0
+			for _, call in ipairs(t.c4.calls_to("SendToNetwork")) do
+				if call[3]:sub(1, 4) ~= "GET " then
+					local opcode, data = lab.unmask(call[3])
+					local m = opcode == 1 and lab.decode(data)
+					n = n + (m and m.command == "device_command" and m.args.command_name == "subscribeLocationData" and 1 or 0)
+				end
+			end
+			return n
+		end
+		local function reading(t, list)
+			local location = {}
+			for i, p in ipairs(list) do
+				location[i] = { targetID = p[1], targetXCoordinate = p[2], targetYCoordinate = p[3], dynPnts = p[4],
+					mmsPnts = p[5], targetType = 0, targetZoneId = 0, trackingState = 2000, targetPosture = 0 }
+			end
+			t.bytes(lab.text({ event = "node_event", data = { node_id = 1, endpoint_id = 1, cluster_id = 291503116,
+				event_id = 0, data = { location = location } } }))
+		end
+		-- Every Engine State the room's device was given, in order.
+		local function states(t, id)
+			local out = {}
+			for _, call in ipairs(t.dev[id or ROOM].C4.calls_to("UpdateProperty")) do
+				if call[1] == "Engine State" and call[2] ~= out[#out] then
+					out[#out + 1] = call[2]
+				end
+			end
+			return out
+		end
+		local function logged(t, text)
+			local n = 0
+			for _, line in ipairs(t.lines) do
+				n = n + (line:find(text, 1, true) and 1 or 0)
+			end
+			return n
+		end
+
+		it("is off until it is switched on, and says what it needs", function()
+			local t = added()
+			assert.equal("Off", t.row(ROOM, "Engine State"))
+			assert.equal("", t.row(ZONE, "Engine State"))
+			assert.same({ 0, 0, 0, 1 }, { t.dev[ROOM].C4.property_attribs["Presence Engine"],
+				t.dev[ROOM].C4.property_attribs["Sensor Position (cm)"], t.dev[ROOM].C4.property_attribs["Engine State"],
+				t.dev[ROOM].C4.property_attribs["Zone Role"] }, "the room's rows")
+			assert.same({ 1, 1, 1, 0 }, { t.dev[ZONE].C4.property_attribs["Presence Engine"],
+				t.dev[ZONE].C4.property_attribs["Sensor Position (cm)"], t.dev[ZONE].C4.property_attribs["Engine State"],
+				t.dev[ZONE].C4.property_attribs["Zone Role"] }, "a zone's rows")
+			t.pass(180000)
+			assert.equal(0, requests(t), "nobody needs positions")
+			assert.equal(0, logged(t, "presence engine"))
+
+			property(t.dev[ROOM], "Sensor Position (cm)", "in the left corner")
+			property(t.dev[ROOM], "Presence Engine", "Shadow")
+			t.pump()
+			assert.equal("Sensor Position (cm) needs two numbers on the sensor's grid, such as -400, 0",
+				t.row(ROOM, "Engine State"))
+			assert.equal(1, requests(t), "asked for positions at once")
+			property(t.dev[ROOM], "Sensor Position (cm)", "-400, 1200")
+			t.pump()
+			assert.truthy(t.row(ROOM, "Engine State"):find("^Sensor Position"))
+			property(t.dev[ROOM], "Sensor Position (cm)", " -400 ,0 ")
+			t.pump()
+			assert.equal("Up: no", t.row(ROOM, "Engine State"))
+			assert.equal(1, logged(t, "presence engine: started in shadow mode, sensor at -400, 0; no zone has a role"))
+
+			property(t.dev[ZONE], "Zone Role", "Room Door")
+			t.pump()
+			assert.equal("Up: no. Zone 1: its squares are not known", t.row(ROOM, "Engine State"))
+			zone_map(t, CLOSET)
+			assert.equal("Up: no. Zone 1: off", t.row(ROOM, "Engine State"))
+			assert.equal(1, logged(t, "sensor at -400, 0; zone 1 room (3 squares)"))
+			zone_map(t, CLOSET)
+			t.bytes(lab.text({ event = "attribute_updated", data = { 1, "3/1030/0", 0 } }))
+			assert.equal(3, logged(t, "started in shadow mode"), "an unchanged zone starts nothing")
+			zone_map(t, { { 1, 0 }, { 2, 0 } })
+			assert.equal(1, logged(t, "zone 1 room (2 squares)"))
+			property(t.dev[ZONE], "Zone Role", "Path Door")
+			t.pump()
+			assert.equal(1, logged(t, "zone 1 path (2 squares)"))
+			property(t.dev[ZONE], "Zone Role", "Rest")
+			t.pump()
+			assert.equal(1, logged(t, "zone 1 rest (2 squares)"))
+			assert.equal("Up: no", t.row(ROOM, "Engine State"))
+
+			local kept = {}
+			for _, d in ipairs(t.c4:PersistGetValue("devices")) do
+				kept[d.zone] = { d.engine, d.at, d.role }
+			end
+			assert.same({ [0] = { true, "-400,0" }, [1] = { nil, "0,0", "rest" } }, kept)
+
+			t.click("Log Diagnostics", {})
+			assert.equal(1, logged(t, "presence engine (shadow): Up: no"))
+			assert.equal(0, logged(t, "TEST-SERIAL"))
+
+			local asked = requests(t)
+			t.pass(120000)
+			assert.is_true(requests(t) >= asked + 2, "positions are asked for every minute")
+			property(t.dev[ROOM], "Presence Engine", "Off")
+			t.pump()
+			assert.equal("Off", t.row(ROOM, "Engine State"))
+			assert.equal(1, logged(t, "presence engine: stopped (Off)"))
+			asked = requests(t)
+			t.pass(180000)
+			assert.equal(asked, requests(t), "nobody needs positions any more")
+		end)
+
+		it("shows what the engine says, and tells Control4 nothing else", function()
+			local t = added()
+			zone_map(t, CLOSET)
+			property(t.dev[ZONE], "Zone Role", "Room Door")
+			property(t.dev[ROOM], "Sensor Position (cm)", "-400, 0")
+			property(t.dev[ROOM], "Presence Engine", "Shadow")
+			t.pump()
+			local said = { t.said(ROOM), t.said(ZONE), #t.dev[ROOM].C4.events_fired, #t.dev[ZONE].C4.events_fired }
+			local before = #states(t)
+
+			-- The same readings to the engine alone, on a clock of its own.
+			local clock, wanted = lab.clock(), {}
+			local alone = shadow.new({
+				timer = clock.timer, now = function() return clock.now end, log = { always = function() end },
+				show = function(text) wanted[#wanted + 1] = text end,
+			})
+			alone:setup({ at = { -400, 0 }, zones = { { role = "room", squares = CLOSET } } })
+			local at = 0
+			for _, r in ipairs(scene.readings) do
+				clock.to(r[1])
+				alone:reading((function()
+					local dots = {}
+					for i, p in ipairs(r[2]) do
+						dots[i] = { id = p[1], x = p[2], y = p[3], dyn = p[4], mms = p[5] }
+					end
+					return dots
+				end)())
+				t.pass(r[1] - at)
+				at = r[1]
+				reading(t, r[2])
+			end
+			clock.to(at + 60000)
+			t.pass(60000)
+
+			local shown = states(t)
+			for _ = 1, before - 1 do
+				table.remove(shown, 1)
+			end
+			assert.same(wanted, shown)
+			assert.truthy(table.concat(wanted, "; "):find("Up: yes. Zone 1: lit, 1 person; Up: yes. Zone 1: lit; ", 1, true))
+			assert.equal("Up: no. Zone 1: off", t.row(ROOM, "Engine State"))
+			assert.equal(#wanted - 1, logged(t, "presence engine: Up:"), "every change is in the log, once")
+			assert.equal(1, logged(t, "[zone 1: 1 person in"))
+			assert.same(said, { t.said(ROOM), t.said(ZONE), #t.dev[ROOM].C4.events_fired, #t.dev[ZONE].C4.events_fired },
+				"no state, no event: the engine only shows")
+			assert.same({}, states(t, ZONE))
+		end)
+
+		it("takes a zone's role from the device that follows the zone, through a re-link too", function()
+			local t = added()
+			zone_map(t, CLOSET)
+			property(t.dev[ZONE], "Zone Role", "Room Door")
+			property(t.dev[ROOM], "Sensor Position (cm)", "-400, 0")
+			property(t.dev[ROOM], "Presence Engine", "Shadow")
+			t.pump()
+			assert.equal("Up: no. Zone 1: off", t.row(ROOM, "Engine State"))
+			t.node({ zone = false })
+			assert.equal("Up: no", t.row(ROOM, "Engine State"), "the zone was deleted in the app")
+			t.pass(61000)
+			t.node({ occupied = true })
+			zone_map(t, CLOSET)
+			t.pass(1000)
+			assert.equal("The zone was deleted in the Aqara app", t.row(ZONE, "Status"))
+			assert.equal("Up: no", t.row(ROOM, "Engine State"), "a new zone 1: the device does not follow it yet")
+			t.dev[ZONE].Properties["Zone Role"] = nil -- a device that says nothing of a role: the bridge kept it
+			t.click("Re-link Device", { Device = tostring(ZONE), Zone = "TEST-SERIAL-1/1" })
+			assert.equal("Connected", t.row(ZONE, "Status"))
+			assert.equal("Up: no. Zone 1: off", t.row(ROOM, "Engine State"))
+		end)
+
+		it("drops the dots of a sensor that is offline, and says its state again to a device that starts", function()
+			local t = added()
+			zone_map(t, CLOSET)
+			property(t.dev[ZONE], "Zone Role", "Room Door")
+			property(t.dev[ROOM], "Sensor Position (cm)", "-400, 0")
+			property(t.dev[ROOM], "Presence Engine", "Shadow")
+			t.pump()
+			local at = 0
+			for i = 1, 12 do -- somebody is walking across the room
+				local r = scene.readings[i]
+				t.pass(r[1] - at)
+				at = r[1]
+				reading(t, r[2])
+			end
+			assert.equal("Up: yes. Zone 1: off", t.row(ROOM, "Engine State"))
+			t.bytes(lab.text({ event = "node_updated", data = { node_id = 1, available = false } }))
+			t.pass(30000)
+			assert.equal(0, logged(t, "the sensor is offline"), "half a minute out of reach is not offline (D8)")
+			t.pass(31000)
+			assert.equal(1, logged(t, "presence engine: the sensor is offline; its dots are dropped"))
+			assert.equal("No", t.row(ROOM, "Online"))
+			t.pass(60000)
+			assert.equal("Up: no. Zone 1: off", t.row(ROOM, "Engine State"))
+
+			t.dev[ROOM].Properties["Engine State"] = "" -- as after a restart of the device's driver
+			t.late(ROOM)
+			assert.equal("Up: no. Zone 1: off", t.row(ROOM, "Engine State"))
+		end)
 	end)
 end)

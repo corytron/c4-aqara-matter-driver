@@ -121,6 +121,43 @@
 				<tooltip>On: somebody the sensor drops in an interference area stays in People Count until the sensor finds them again or the place is empty. A fan it took for a person stays too</tooltip>
 			</property>
 			<property>
+				<name>Presence Engine</name>
+				<type>LIST</type>
+				<items>
+					<item>Off</item>
+					<item>Shadow</item>
+				</items>
+				<default>Off</default>
+				<readonly>false</readonly>
+				<tooltip>Experimental. Shadow: works out who is up and walking about the room and who is behind a door, and only shows it in Engine State and in the log. Give the zones a Zone Role first</tooltip>
+			</property>
+			<property>
+				<name>Sensor Position (cm)</name>
+				<type>STRING</type>
+				<default>0, 0</default>
+				<readonly>false</readonly>
+				<tooltip>For the Presence Engine: where the sensor sits on its own grid, X and Y. 0, 0 in the middle of a wall; -400, 0 or 400, 0 in a corner</tooltip>
+			</property>
+			<property>
+				<name>Engine State</name>
+				<default></default>
+				<type>STRING</type>
+				<readonly>true</readonly>
+			</property>
+			<property>
+				<name>Zone Role</name>
+				<type>LIST</type>
+				<items>
+					<item>None</item>
+					<item>Rest</item>
+					<item>Path Door</item>
+					<item>Room Door</item>
+				</items>
+				<default>None</default>
+				<readonly>false</readonly>
+				<tooltip>For the Presence Engine of the room's device. Rest: a bed or a sofa, drawn over all of it. Path Door: the floor in front of a door people walk to at night. Room Door: the floor in front of the door of a small room such as a closet</tooltip>
+			</property>
+			<property>
 				<name>Model</name>
 				<default></default>
 				<type>STRING</type>

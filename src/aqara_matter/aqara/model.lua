@@ -9,11 +9,13 @@
 --   m:sensors()                   the serial numbers, sorted
 --   m:sensor(serial)              { serial, node, available, starts, product, firmware,
 --                                   room = {}, zones = { [n] = {} },
---                                 drawn = {}, endpoints = {} }
+--                                 drawn = {}, endpoints = {},
+--                                   squares = { [n] = { { column, row }, ... } } }   of the zone's map (P9)
 --   model.motion(data)            serial's event: endpoint, name, stamp; nil when it is another
 --   model.uptime(data)            an attribute_updated: the seconds the sensor has been running, else nil
---   model.positions(data)         { { x =, y =, zone =, id =, person =, reason = }, ... }, nearest first;
---                                 reason: the digit that says why it is about to go (F19)
+--   model.positions(data)         { { x =, y =, zone =, id =, person =, reason =, dyn =, mms = }, ... }, nearest
+--                                 first; reason: the digit that says why it is about to go (F19); dyn and
+--                                 mms: its radar points, moving and nearly still (P8)
 --
 -- What the server sends is checked before use: an empty value arrives as an
 -- empty table (C24), a wrong type counts as no value, nothing raises.
@@ -43,6 +45,64 @@ end
 
 local function text(v)
 	return type(v) == "string" and v ~= "" and v or nil
+end
+
+local SIXTY_FOUR = {}
+for i = 1, 64 do
+	SIXTY_FOUR[("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"):byte(i)] = i - 1
+end
+
+-- The squares of a zone from its map (P9): base64 of 20 rows of 16 bits, the
+-- high byte first; row r is Y from 50 r, bit b is X from -400 + 50 b. Anything
+-- else is no map: nil.
+local function decode(map)
+	local bytes, bits, held = {}, 0, 0
+	for i = 1, #map do
+		local v = SIXTY_FOUR[map:byte(i)]
+		if v then
+			bits, held = bits * 64 + v, held + 6
+			if held >= 8 then
+				held = held - 8
+				local byte = math.floor(bits / 2 ^ held)
+				bytes[#bytes + 1], bits = byte, bits - byte * 2 ^ held
+			end
+		elseif map:sub(i, i) ~= "=" then
+			return nil
+		end
+	end
+	if #bytes ~= 40 then
+		return nil
+	end
+	local out = {}
+	for row = 0, 19 do
+		local word = bytes[2 * row + 1] * 256 + bytes[2 * row + 2]
+		for bit = 0, 15 do
+			if word % 2 == 1 then
+				out[#out + 1] = { bit, row }
+			end
+			word = math.floor(word / 2)
+		end
+	end
+	return out
+end
+
+-- The same map gives the same table every time: a sensor is looked at with
+-- every change, and whoever compares two looks can tell an unchanged zone at
+-- once. Nobody writes to these tables.
+local read, held = {}, 0
+local function squares(map)
+	if type(map) ~= "string" then
+		return nil
+	end
+	local out = read[map]
+	if out == nil then
+		if held >= 64 then
+			read, held = {}, 0
+		end
+		out = decode(map) or false
+		read[map], held = out, held + 1
+	end
+	return out or nil
 end
 
 function model.new()
@@ -215,7 +275,7 @@ function model:sensor(serial)
 	local n = self.nodes[id]
 	local a, there = n.a, listed(n.a)
 	local out = {
-		serial = serial, node = id, available = n.available, zones = {}, drawn = {}, endpoints = {},
+		serial = serial, node = id, available = n.available, zones = {}, drawn = {}, endpoints = {}, squares = {},
 		starts = whole(a["0/51/1"]), product = text(a["0/40/3"]) or "?", firmware = text(a["0/40/10"]) or "?",
 	}
 	local room
@@ -256,6 +316,7 @@ function model:sensor(serial)
 			local number_of = type(z) == "table" and whole(z["0"])
 			if number_of then
 				out.drawn[number_of] = whole(z["1"]) or 0
+				out.squares[number_of] = squares(z["2"])
 			end
 		end
 		out.room = room
@@ -302,6 +363,7 @@ function model.positions(d)
 			out[#out + 1] = {
 				x = x, y = y, zone = whole(p.targetZoneId), id = whole(p.targetID),
 				person = p.targetType == 0 or nil, reason = state and math.floor(state / 100) % 10,
+				dyn = whole(p.dynPnts), mms = whole(p.mmsPnts),
 			}
 		end
 	end
