@@ -48,6 +48,11 @@ Q1 to Q3 of the draft became D12 to D14.
 | D16 | **No borders of its own.** The driver is for anybody's home: it knows no lines, areas or rules that belong to one house. It hands on the zones, the other signals and the positions; the rest is programming (#31). | Maintainer. Zones are drawn in the Aqara app (D3); whoever needs a finer border compares the position variables (§5.6). |
 | D17 | **Keep Still People: off by default.** After 300 s in an interference area the sensor drops a position from the count. That is right for a fan and wrong for a person, and the driver cannot tell which it was (F19, #38). Set to On, the driver keeps it in the people count until the sensor finds it again or the place is empty (§5.9, #34). Nothing is delayed, and the contact is not touched. | Maintainer. First built as the normal case, because people asleep seemed to vanish from the count; switching the fan off showed that it had been the fan. |
 | D18 | **How long something has lasted is a condition with the time in the line,** answered at the moment a script asks (#40). It starts nothing and waits for nothing, so D14 holds. First: Dark For. | Maintainer (#33). In Composer the same takes two variables, a repeating timer and two event blocks. |
+| D19 | **A presence engine in the bridge, in shadow first.** From the positions it works out who is up in the room and who is behind a door (§5.10). Off by default. In Shadow it writes what it would report to the log and to one property, and changes no variable, event or contact. | Maintainer (#47). Zones and the people count cannot say who got out of bed, and they lose a person behind a door (#33). |
+| D20 | **The engine's rules hold with two or more people in the room.** Every dot is judged on its own, doors count bodies in and out, and no rule reads the people count of a bed. | Maintainer (#47). Two people in a bed are often one dot to the sensor. |
+| D21 | **The engine's margins are worked out by rule** from the zones the owner gave a role: the ring around a bed, the floor in front of a door. The same rule serves every room, so this is no border of one house (D16), and the owner draws nothing but zones (D3). | On two days of recording the rule gave the same signals as margins drawn by hand. The other way is four more zones to draw in every room. |
+| D22 | **`tools/presence_ref.py` is the engine's contract in code.** The Lua engine gives the same signals and counts on every step of the test vectors that file writes. A rule changes there first. | D11. The reference gives the same signals as the GPU model on all 615,771 recorded steps. |
+| D23 | **The engine tells a person from a pet by the radar points of a walking dot.** It uses neither the sensor's target type nor AI person detection, so it works with that switched on or off. | With it on, the sensor called a person who left the bed interference; with it off, a pet is a person. |
 
 ## 4. The bridge: Aqara Matter
 
@@ -165,6 +170,10 @@ is not.
 | Empty Delay (s) | yes | yes | 0 (default) to 3600, §5.7 |
 | Track Positions | yes | – | Off (default), On: all the time (§5.6) |
 | Positions | yes | – | "2 people: 332, 97; 221, 280", or "Not tracking" |
+| Presence Engine | yes | – | Off (default), Shadow: §5.10 |
+| Sensor Position (cm) | yes | – | where the sensor sits on its grid: "0, 0" (default), in a corner "-400, 0" or "400, 0" |
+| Engine State | yes | – | "Up: yes. Zone 4: lit, 1 person. Zone 5: off", or why it does not run |
+| Zone Role | – | yes | None (default), Rest, Path Door, Room Door: §5.10 |
 | Model, Firmware | yes | yes | |
 | Last Action, Debug Mode | yes | yes | |
 
@@ -382,18 +391,52 @@ is Off by default, because what the area drops is more often a fan (D17). `aqara
 - **Better than any rule:** no interference area where somebody lies or sits. The
   manual says so.
 
+### 5.10 The presence engine (experimental, shadow only)
+
+What it answers, its rules and their numbers, and what was measured:
+[`presence-engine.md`](presence-engine.md). `aqara/engine.lua` is the rules,
+`aqara/shadow.lua` runs one engine for each sensor.
+
+- **Setup.** Each zone's device gets a Zone Role: Rest for a bed or a sofa,
+  drawn over all of it; Path Door for the floor in front of a door people walk
+  to at night; Room Door for the door of a small room such as a closet. The
+  room's device gets Presence Engine: Shadow and the sensor's place on its grid.
+  Nothing is written to the sensor (D3).
+- **It runs** while Presence Engine is Shadow and the sensor's zones are known,
+  with whatever roles there are. The bridge then asks for positions as in §5.6
+  and reads each zone's squares from the sensor. When a role, the squares of a
+  zone with a role or the sensor's place change, it starts again with nobody
+  counted.
+- **Signals:** somebody is up, for the room; for each door, lit, and how many
+  people and unknown bodies are counted behind it.
+- **Time.** A reading counts from the moment it arrives. The rules run in steps
+  of 0.25 s, driven by a timer that runs only while a signal is on, somebody is
+  counted or a reading has not been looked at; an idle engine costs nothing.
+  The engine adds up to 0.25 s to what it reports and nothing to the sensor's
+  own signals (D14).
+- **Shadow.** Every change of a signal or a count goes to the log with what
+  caused it, and Engine State shows where things stand. No variable, event,
+  condition or contact knows about it (D19).
+- **Failure.** Silence means nothing: a sensor with nobody moving sends nothing.
+  While a sensor is out of reach the signals and counts stay (D12); once it
+  counts as offline (D8) its dots are dropped without being counted anywhere.
+  After a restart of the driver the engine starts with nobody counted.
+- **Limits:** [`presence-engine.md`](presence-engine.md) §3 and §8. Two people
+  the sensor shows as one dot are one person to the engine.
+
 ## 6. Between the bridge and a device
 
 Through `C4:SendToDevice` with text values. Every message carries `key`.
 
 | Message | Direction | Content |
 | --- | --- | --- |
-| `AQARA_HELLO` | device → bridge | device id, Empty Delay, Keep Still People, key if known. At each start, when bound, and when one of the two is changed |
+| `AQARA_HELLO` | device → bridge | device id, Empty Delay, Keep Still People, Presence Engine, Sensor Position, Zone Role, key if known. At each start, when bound, and when one of them is changed |
 | `AQARA_CONFIGURE` | bridge → device | after a re-link the key it had before; zone number and type, model, firmware, the Empty Delay the bridge knows |
 | `AQARA_STATE` | bridge → device | the whole state: occupied, online; offline since when and why (server, sensor, or not on the server); or the deliberate end and why; people, lux, activity, absence time, mounting |
 | `AQARA_EVENT` | bridge → device | the number of one of the sensor's events (§5.4) |
 | `AQARA_TRACK` | device → bridge | once, for a time, always, or stop |
 | `AQARA_POSITIONS` | bridge → device | a reading |
+| `AQARA_ENGINE` | bridge → device | to the room's device: the text of Engine State (§5.10) |
 | `AQARA_FORGOTTEN` | bridge → device | the device has no room or zone |
 | `AQARA_GOODBYE` | device → bridge | removed from the project |
 | `AQARA_TOLD` | device → bridge | milliseconds from the server's message to Director's event (§5.7) |
@@ -427,6 +470,8 @@ old key and is told then.
 | `src/aqara_matter/aqara/presence.lua` | one device's rules of §5.5 and §5.7: last state, Online, Offline, Empty Delay, giving a zone up. No Control4 calls |
 | `src/aqara_matter/aqara/stamps.lua` | whether a sensor's event is live or an old one (§5.5). No Control4 calls |
 | `src/aqara_matter/aqara/still.lua` | who lies still and stays counted (§5.9). No Control4 calls |
+| `src/aqara_matter/aqara/engine.lua` | the presence engine's rules (§5.10), equal to `tools/presence_ref.py` on every step of `tests/fixtures/presence_vectors.jsonl`. Pure |
+| `src/aqara_matter/aqara/shadow.lua` | one engine for each sensor: its zones and roles, its steps, what it logs and shows (§5.10). No Control4 calls |
 | `src/aqara_matter/aqara/registry.lua` | which device follows which key, stored; what each is told. No Control4 calls |
 | `src/aqara_matter/aqara/adding.lua` | Add Sensor, Add One Zone and Re-link Device: the lists, the devices one after the other |
 | `src/aqara_matter/aqara/bridge.lua` | Status, Sensors, Attention, diagnostics; tells the registry what the server says |
@@ -450,6 +495,7 @@ Each is one issue and one pull request, tested before the next starts.
 | 5 | positions (§5.6) | a day of tracking without a gap or a slower sensor (P6); the Aqara app opened in between |
 | 6 | re-link, forget, deleted zones, Attention, diagnostics, Test Programming | zonesim (G3) in full; the checks of [`edge-cases-fp400.md`](edge-cases-fp400.md) §8 |
 | 7 | the manual in Composer, then the first beta | installed in the house |
+| 8 | the presence engine in shadow (§5.10, #47) | the test vectors; two days of recording through the Lua engine; days in the house beside the reference |
 
 The maintainer had the first beta cut on 2026-12-26, before stages 5 and 6 (#15).
 They come in later betas; until then the notes name what is missing.
@@ -460,7 +506,9 @@ of simulation per stage; then the driver goes on.
 ## 9. Not in the first version
 
 Posture and falls (the sensor does not offer them), drawing zones from
-Control4, areas of our own finer than the sensor's zones (D16, for good),
+Control4, areas drawn anywhere but in the Aqara app (D16, for good; the
+engine's margins follow from the zones by rule, D21), the engine's signals in
+programming (after the shadow run, #47),
 visitor statistics, smoothing of the people count beyond D17, history entries of our own, warnings when the sensor is moved, and Aqara devices other than the
 FP400. Another Aqara presence sensor over Matter may work for its room; that is
 not promised.
@@ -474,3 +522,6 @@ not promised.
   that does to the Thread network.
 - Whether the controller reaches the server (C27).
 - Whether a short restart of the only border router is noticed (T2).
+- Which attribute tells where the sensor sits on its grid, how the sensor shows
+  two people side by side, and how often it misses somebody walking out of a
+  door ([`presence-engine.md`](presence-engine.md) §8).

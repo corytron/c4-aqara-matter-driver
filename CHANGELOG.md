@@ -44,6 +44,12 @@ listed; what a prerelease brought is in the release that follows it.
 - Both drivers have their own icon in Composer: a square hub with the Matter mark
   on it for Aqara Matter, and the FP400 with its blue light for the sensors
   (#25, #35).
+- **Presence Engine** (experimental, off by default) works out from the sensor's
+  positions who is up and walking about a room and who is behind a door, for two
+  or more people, and tells a person from a pet. Give each zone a **Zone Role**
+  (Rest, Path Door, Room Door) and set **Presence Engine** to Shadow on the
+  room's device. For now it only shows what it would report, in **Engine
+  State** and in the log, and changes nothing that programming can see (#47).
 
 ### Known limits
 - Positions of people cannot be used in programming yet (#13).

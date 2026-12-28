@@ -1,0 +1,865 @@
+"""The presence engine, reference implementation (docs/design.md, section 5.10).
+
+The driver's Lua engine (src/aqara_matter/aqara/engine.lua) is held to this file step for step by the test vectors that
+`python3 tools/presence_ref.py vectors` writes. Change a rule here first, then there, then write the vectors again.
+
+What goes in: every positions reading of one sensor, as (time in ms, [(id, x, y, dynPnts, mmsPnts), ...]), and the
+squares of the zones with a role: the rest zones (bed, sofa) and the door zones (the strip of floor in front of a door
+to a room the sensor cannot see). What comes out, four times a second: "somebody is up" for the room, and for every
+door "lit" (somebody is at or behind it) with how many people and how many unknown bodies are counted behind it.
+
+Nothing here knows a room: the squares come from the zones drawn on the sensor, the margins around them are worked
+out by rule (derive), and every number is in the tables below.
+
+All comparisons of places, distances, speeds and times are made on whole numbers (cm, ms), so the Lua port agrees to
+the last bit; only the size scores are floating point, added up in the same order there.
+"""
+
+import math
+import random
+import sys
+
+STEP = 250  # ms between two steps
+CELL, X0, COLS, ROWS = 50, -400, 16, 20  # the sensor's grid: squares of 50 cm, 16 wide from x = -400, 20 deep
+FLOOR, REST, RING, NEAR = 0, 1, 2, 3  # what a square is to the engine; door i: strip 4 + 2 i, apron 5 + 2 i
+PATH, ROOM = "path", "room"  # the two kinds of door
+LONG_AGO = 1 << 30
+
+# The rules' numbers, in steps where they are times.
+HOLD = 80  # no walker for this long: the room signal ends (20 s)
+HOLD_BEHIND = 240  # the same while somebody is counted behind a door (60 s)
+MOST = 2  # the most a door counts of one kind
+EMPTY = 12  # a room door's strip is empty this long and nobody is counted behind it: its signal ends (3 s)
+FORGET = 7200  # after the last activity at a door, people counted behind it are forgotten (30 min)
+FORGET_UNKNOWN = 1200  # unknown bodies behind a room door (5 min)
+RING_SQUARES = 1  # the ring around a rest zone
+PICKUP_SQUARES = 4  # around a door: a dot first seen here can be somebody who came out of a room door
+
+# The tracker's and the size test's numbers (cm, ms, radar points).
+JUMP2 = 200 * 200  # a dot that jumps further than 2 m between two readings is a new dot
+BACK, BACK_MIN = 600, 150  # speed is measured against the oldest sample of the last 0.6 s, at least 0.15 s old
+WALK2, ANY2 = 40 * 40, 8 * 8  # cm/s, squared: walking; moving at all
+BAND0, BAND1, BAND_REST, FAR = 50 * 50, 380 * 380, 450 * 450, 450 * 450  # cm from the sensor, squared
+BESIDE2 = 60 * 60  # closer than this to a rest zone, the returns may be the sleeper's
+GATE2 = 30 * 30  # beside a rest zone a sample counts once the dot has come this far from where it left
+MOVED2 = 75 * 75  # "has walked": this far from where it was first seen
+QUICK2, QUICK_MS = 75 * 75, 4000  # left the rest zone far out and came this far within this time
+STILL_MS = 10000  # still for this long beside a rest zone: it rests
+MID, WIDTH, STRONG, LIMIT = 60.0, 25.0, 130, 3.0  # the score: (points - 60) / 25 a sample, within -1..1, kept in -3..3
+BIG, SMALL, BIG_QUICK = 2.0, -3.0, 1.0  # verdicts at these scores
+USUAL = ((290.0, 105.0), (350.0, 43.0))  # a walking person's usual points up to 2.9 m and from 3.5 m
+
+
+def clamp(v, lo, hi):
+    return lo if v < lo else hi if v > hi else v
+
+
+def derive(rest, doors, ring=None, pickup=None):
+    """The engine's map of the sensor's grid, from the drawn zones alone: grid[row][column].
+
+    rest: the squares (column, row) of all rest zones; doors: [(kind, squares), ...] in the order of their zone numbers.
+    Ring: the free squares within `ring` of a rest square, corners included. Apron of a door: the free squares that
+    share an edge with its strip (a square that touches two doors goes to the later one). Near floor: the free squares
+    within `pickup` of any strip. Everything else is floor.
+    """
+    ring = RING_SQUARES if ring is None else ring
+    pickup = PICKUP_SQUARES if pickup is None else pickup
+    g = [[FLOOR] * COLS for _ in range(ROWS)]
+    for c, r in rest:
+        g[r][c] = REST
+    for i, (_, squares) in enumerate(doors):
+        for c, r in squares:
+            g[r][c] = 4 + 2 * i
+    drawn = [row[:] for row in g]
+    for r in range(ROWS):
+        for c in range(COLS):
+            if drawn[r][c] == FLOOR and any(abs(c - a) <= ring and abs(r - b) <= ring for a, b in rest):
+                g[r][c] = RING
+    for r in range(ROWS):
+        for c in range(COLS):
+            if g[r][c] != FLOOR:
+                continue
+            for i, (_, squares) in enumerate(doors):
+                if any(abs(c - a) + abs(r - b) == 1 for a, b in squares):
+                    g[r][c] = 5 + 2 * i
+    for r in range(ROWS):
+        for c in range(COLS):
+            if g[r][c] == FLOOR and any(
+                max(abs(c - a), abs(r - b)) <= pickup for _, squares in doors for a, b in squares
+            ):
+                g[r][c] = NEAR
+    return g
+
+
+class Door:
+    def __init__(self, kind):
+        self.kind = kind
+        self.lit = False
+        self.people = 0  # counted behind the door
+        self.unknown = 0  # bodies that walked in and were never shown person-sized (room doors only)
+        self.quiet = LONG_AGO  # steps since the last activity at the door
+        self.people0 = self.unknown0 = 0
+        self.went_in = self.went_unknown = self.came_out = self.walked_out = 0
+        self.activity = False
+
+
+class Dot:
+    """One dot of the sensor from the reading it first appears in to the reading it is missing from."""
+
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+        self.first = (x, y)
+        self.back = []  # (t, x, y) of the last 0.6 s
+        self.moved = False  # has walked 75 cm from where it was first seen
+        self.far = False  # beyond 4.5 m from the sensor
+        self.e_walk, self.verdict, self.was_big = 0.0, 0, False  # the main score: walking samples clear of a rest zone
+        self.e_side, self.side_big = 0.0, False  # the same, counting beside the rest zone too
+        self.e_quick, self.quick = 0.0, 0  # every moving sample: one good one is enough (used at a room door)
+        self.e_lean, self.lean = 0.0, False  # every moving sample, scaled by range: the returns so far lean small
+        self.last_move = None  # when it last moved at all
+        self.out = False  # it has left its last rest; from where and when, how far it has come since
+        self.ox = self.oy = self.ot = 0
+        self.come2 = 0
+        self.out_far = self.quick_off = False
+        # what the rules keep about it
+        self.seen = False  # a step has seen it
+        self.zone = FLOOR
+        self.counted = False  # it counted as a person at the last step
+        self.had_moved = False  # "moved" at the last step
+        self.trusted_out = False  # it came out of a door somebody was counted behind
+        self.far_open = self.far_trust = False  # seen far out in the open; and has walked since
+        self.pending = None  # the door it came out of, while that is not yet credited
+        self.looked_out = None  # the room door it came out of without being credited
+
+
+class Engine:
+    def __init__(self, rest, doors, sensor=(X0, 0), t0=0):
+        """rest: squares (column, row); doors: [(PATH or ROOM, squares), ...]; sensor: its place on its own grid, cm."""
+        self.rest = [(X0 + CELL * c, CELL * r) for c, r in rest]
+        self.sensor = sensor
+        self.grid = derive(rest, doors)
+        self.doors = [Door(kind) for kind, _ in doors]
+        # A dot first seen on the near floor is picked up for the nearest room door, the later one on a tie.
+        self.pick = {}
+        rooms = [(i, squares) for i, (kind, squares) in enumerate(doors) if kind == ROOM]
+        for r in range(ROWS):
+            for c in range(COLS):
+                if self.grid[r][c] == NEAR and rooms:
+                    best = min((min(max(abs(c - a), abs(r - b)) for a, b in squares), -i) for i, squares in rooms)
+                    self.pick[(c, r)] = -best[1]
+        self.up = False
+        self.calm = LONG_AGO  # steps since the last walker
+        self.live = {}  # the sensor's id -> Dot
+        self.gone = []  # dots that ended since the last step
+        self.settled = False  # a step has run since the last reading
+        self.next = t0  # when the next step is due
+        self.steps = 0
+        self.changes = []  # (step, state) whenever the state changed
+
+    # ---- readings and time
+
+    def reading(self, t, targets):
+        """One positions reading: every dot the sensor has right now."""
+        self._run(t, False)
+        ids = set()
+        for i, x, y, dyn, mms in targets:
+            ids.add(i)
+            d = self.live.get(i)
+            if d is not None and (x - d.x) ** 2 + (y - d.y) ** 2 > JUMP2:
+                self._end(i)
+                d = None
+            if d is None:
+                d = self.live[i] = Dot(x, y)
+            self._sample(d, t, x, y, dyn + mms)
+        for i in [i for i in self.live if i not in ids]:
+            self._end(i)
+        self.settled = False
+
+    def advance(self, t):
+        """Run the steps that are due at time t."""
+        self._run(t, True)
+
+    def skip(self, t):
+        """The sensor was out of reach: once the steps before t have run, every dot is dropped without being counted
+        anywhere. The signals and the counts stay, and time goes on at t."""
+        self._run(t, False)
+        self.live = {}
+        self.gone = []
+        self.settled = False
+        self.next = t
+
+    def state(self):
+        return (self.up,) + tuple(v for d in self.doors for v in (d.lit, d.people, d.unknown))
+
+    def idle(self):
+        """Nothing can change before the next reading: every signal is off, nobody is counted, and a step has seen
+        the dots as they are. The steps until then only count time, so they are taken at a stroke."""
+        return self.settled and not self.gone and not any(self.state())
+
+    def _run(self, t, included):
+        due = (t - self.next) // STEP + (1 if included or (t - self.next) % STEP else 0) if t >= self.next else 0
+        while due > 0:
+            if self.idle():
+                self.calm = min(self.calm + due, LONG_AGO)
+                for dr in self.doors:
+                    dr.quiet = min(dr.quiet + due, LONG_AGO)
+                self.steps += due
+                self.next += due * STEP
+                return
+            before = self.state()
+            self._step()
+            self.settled = True
+            self.steps += 1
+            self.next += STEP
+            due -= 1
+            if self.state() != before:
+                self.changes.append((self.steps - 1, self.state()))
+
+    def _end(self, i):
+        d = self.live.pop(i)
+        if d.seen:
+            self.gone.append(d)
+
+    # ---- the size test, on every sample
+
+    def _rest2(self, x, y):
+        best = LONG_AGO
+        for x0, y0 in self.rest:
+            dx = max(x0 - x, 0, x - (x0 + CELL))
+            dy = max(y0 - y, 0, y - (y0 + CELL))
+            best = min(best, dx * dx + dy * dy)
+        return best
+
+    def _sample(self, d, t, x, y, pts):
+        back = d.back
+        while back and back[0][0] < t - BACK:
+            back.pop(0)
+        walking = moving = False
+        if back and t - back[0][0] > BACK_MIN:
+            dt = t - back[0][0]
+            d2 = ((x - back[0][1]) ** 2 + (y - back[0][2]) ** 2) * 1000000
+            walking, moving = d2 > WALK2 * dt * dt, d2 > ANY2 * dt * dt
+        back.append((t, x, y))
+        d.x, d.y = x, y
+        r2 = (x - self.sensor[0]) ** 2 + (y - self.sensor[1]) ** 2
+        rest2 = self._rest2(x, y)
+        inside, beside = rest2 == 0, rest2 < BESIDE2
+        band = BAND0 <= r2 < BAND1
+        d.far = r2 >= FAR
+        if (x - d.first[0]) ** 2 + (y - d.first[1]) ** 2 >= MOVED2:
+            d.moved = True
+        add = clamp((pts - MID) / WIDTH, -1.0, 1.0)
+        strong = pts >= STRONG and not beside
+        # The main score and the quick one: clear of the rest zone only; both start again inside it.
+        if inside:
+            d.e_walk, d.verdict, d.was_big = 0.0, 0, False
+            d.e_quick, d.quick = 0.0, 0
+            d.e_lean, d.lean = 0.0, False
+        else:
+            if band and walking and not beside:
+                d.e_walk = clamp(d.e_walk + (BIG + LIMIT if strong else add), -LIMIT, LIMIT)
+                if d.e_walk >= BIG:
+                    d.verdict, d.was_big = 1, True
+                elif d.e_walk <= SMALL:
+                    d.verdict = 2
+            if band and moving and not beside:
+                d.e_quick = clamp(d.e_quick + (BIG_QUICK + LIMIT if strong else add), -LIMIT, LIMIT)
+                if d.e_quick >= BIG_QUICK:
+                    d.quick = 1
+                elif d.e_quick <= SMALL:
+                    d.quick = 2
+                r = math.sqrt(r2)
+                (r0, p0), (r1, p1) = USUAL
+                usual = p0 if r <= r0 else p1 if r >= r1 else (p1 - p0) / (r1 - r0) * (r - r0) + p0
+                d.e_lean = clamp(d.e_lean + clamp((pts * p0 / usual - MID) / WIDTH, -1.0, 1.0), -LIMIT, LIMIT)
+            d.lean = d.e_lean < 0
+        # Resting: inside a rest zone, or still for 10 s right beside one.
+        if d.last_move is None or moving:
+            d.last_move = t
+        if inside or (beside and t - d.last_move >= STILL_MS):
+            d.out = False
+            d.e_side, d.side_big = 0.0, False
+            d.quick_off = False
+            return
+        if not d.out:
+            d.out, d.ox, d.oy, d.ot, d.come2 = True, x, y, t, 0
+            d.out_far, d.quick_off = r2 >= FAR, False
+        come2 = (x - d.ox) ** 2 + (y - d.oy) ** 2
+        d.come2 = max(d.come2, come2)
+        if d.out_far and t - d.ot <= QUICK_MS and come2 >= QUICK2:
+            d.quick_off = True
+        # The bed-side score: also beside the rest zone (out to 4.5 m there), once the dot has come 30 cm.
+        if (band or (beside and BAND0 <= r2 < BAND_REST)) and walking and (not beside or d.come2 >= GATE2):
+            d.e_side = clamp(d.e_side + (BIG + LIMIT if strong else add), -LIMIT, LIMIT)
+            if d.e_side >= BIG:
+                d.side_big = True
+
+    # ---- the rules, on every step
+
+    def _square(self, d):
+        c = clamp((d.x - X0) // CELL, 0, COLS - 1)
+        r = clamp(d.y // CELL, 0, ROWS - 1)
+        return c, r
+
+    def _step(self):
+        doors = self.doors
+        for dr in doors:
+            dr.people0, dr.unknown0 = dr.people, dr.unknown
+            dr.went_in = dr.went_unknown = dr.came_out = dr.walked_out = 0
+            dr.activity = False
+        # 1. Dots that ended at a door: somebody went in.
+        for g in self.gone:
+            if g.zone < 4:
+                continue
+            i, strip = (g.zone - 4) // 2, g.zone % 2 == 0
+            dr = doors[i]
+            person = g.counted and g.pending is None
+            if person:
+                dr.went_in += 1
+            if dr.kind == ROOM and strip and g.had_moved:
+                dr.activity = True
+                if not person and not (g.looked_out == i and dr.people0 + dr.unknown0 > 0):
+                    dr.went_unknown += 1
+        self.gone = []
+        dots = list(self.live.values())
+        # 2. Dots first seen at a door somebody is counted behind: somebody came out, once the dot shows what it is.
+        for d in dots:
+            born = not d.seen
+            c, r = self._square(d)
+            d.zone = z = self.grid[r][c]
+            d.big = d.was_big
+            d.small = d.verdict == 2 and not d.was_big
+            d.pick = None
+            if born:
+                if z >= 4:
+                    i = (z - 4) // 2
+                    dr = doors[i]
+                    if (dr.people0 > 0) if dr.kind == PATH else (dr.people0 + dr.unknown0 > 0):
+                        d.pending = i
+                elif z == NEAR and (c, r) in self.pick:
+                    i = self.pick[(c, r)]
+                    if doors[i].people0 + doors[i].unknown0 > 0:
+                        d.pending = d.pick = i
+                if d.pending is not None and doors[d.pending].kind == ROOM:
+                    d.looked_out = d.pending
+            if d.pending is None:
+                continue
+            dr = doors[d.pending]
+            if dr.kind == PATH:
+                if d.big:
+                    dr.came_out += 1
+                    d.pending = None
+                elif d.small:
+                    d.pending = None
+            elif d.big:
+                dr.came_out += 1
+                d.pending = d.looked_out = None
+            elif d.moved and dr.people0 == 0 and dr.unknown0 > 0:
+                dr.walked_out += 1
+                d.pending = d.looked_out = None
+            elif d.small and dr.unknown0 == 0:
+                d.pending = None
+        # 3. The counts.
+        for dr in doors:
+            if dr.kind == PATH:
+                dr.people = min(max(dr.people - dr.came_out, 0) + dr.went_in, MOST)
+                continue
+            k = min(dr.came_out, dr.people)
+            dr.people -= k
+            dr.unknown = max(dr.unknown - (dr.came_out - k), 0)
+            if dr.people0 == 0:
+                dr.unknown = max(dr.unknown - dr.walked_out, 0)
+            dr.people = min(dr.people + dr.went_in, MOST)
+            dr.unknown = min(dr.unknown + dr.went_unknown, MOST)
+        # 4. Which dots count as a person, and which of them are up and about.
+        walker = False
+        for d in dots:
+            z = d.zone
+            if not d.seen:
+                if z >= 4:
+                    d.trusted_out = doors[(z - 4) // 2].people0 > 0
+                elif d.pick is not None:
+                    d.trusted_out = doors[d.pick].people0 > 0
+            if z == REST:
+                d.trusted_out = False
+            open_floor = z != REST and z != RING
+            d.far_open = (d.far_open or (d.far and not d.lean and open_floor)) and z != REST
+            d.far_trust = ((d.far_trust and not d.small) or (d.far_open and d.moved and open_floor)) and z != REST
+            side = d.side_big and not d.small
+            big = d.big or side
+            unknown = not big and not d.small
+            quick_off = d.quick_off and not d.lean
+            d.counted = (
+                big
+                or (unknown and (d.far_trust or d.trusted_out or quick_off))
+                or (d.quick == 1 and not d.small and z >= 4 and z % 2 == 0 and doors[(z - 4) // 2].kind == ROOM)
+            )
+            if (d.counted and open_floor) or (z == RING and (side or (quick_off and unknown))):
+                walker = True
+        # 5. The signals.
+        self.calm = 0 if walker else min(self.calm + 1, LONG_AGO)
+        for i, dr in enumerate(doors):
+            strip = 4 + 2 * i
+            if dr.kind == PATH:
+                at = any(d.zone == strip or d.zone == strip + 1 for d in dots)
+                dr.quiet = 0 if at else min(dr.quiet + 1, LONG_AGO)
+                if any(d.counted and d.zone == strip for d in dots):
+                    dr.lit = True
+                    self.up = True
+            else:
+                at = any(d.zone == strip for d in dots)
+                entered = dr.went_in > 0 or dr.activity
+                dr.quiet = 0 if (at or entered) else min(dr.quiet + 1, LONG_AGO)
+                if entered or any((d.counted or d.moved) and d.zone == strip for d in dots):
+                    dr.lit = True
+                if dr.quiet >= FORGET_UNKNOWN:
+                    dr.unknown = 0
+                if dr.quiet >= FORGET:
+                    dr.people = 0
+                if dr.lit and ((not at and dr.quiet >= EMPTY and dr.people + dr.unknown == 0) or dr.quiet >= FORGET):
+                    dr.lit = False
+        if walker:
+            self.up = True
+        for dr in doors:
+            if dr.kind != PATH:
+                continue
+            forgotten = dr.lit and dr.quiet >= FORGET
+            if forgotten:
+                dr.people = 0
+            if dr.lit and ((dr.people == 0 and not walker and self.calm >= HOLD) or forgotten):
+                dr.lit = False
+        behind = any(dr.people > 0 for dr in doors)
+        if self.up and not walker and self.calm >= (HOLD_BEHIND if behind else HOLD):
+            self.up = False
+        for d in dots:
+            d.seen = True
+            d.had_moved = d.moved
+
+
+# ---- test vectors: scenes for the Lua engine to be held to (tests/fixtures/presence_vectors.jsonl)
+
+ROOMS = {
+    "bedroom": dict(
+        rest=[(c, r) for r in range(6, 10) for c in range(6, 11)],
+        doors=[(PATH, [(0, 3), (0, 4), (0, 5)]), (ROOM, [(1, 0), (2, 0), (3, 0)])],
+        sensor=(-400, 0),
+    ),
+    "studio": dict(
+        rest=[(c, r) for r in range(8, 11) for c in range(9, 13)],
+        doors=[(ROOM, [(15, 4), (15, 5)]), (PATH, [(3, 12), (4, 12)]), (ROOM, [(0, 2), (0, 3)])],
+        sensor=(0, 0),
+    ),
+}
+POINTS = dict(person=(115, 30), solid=(150, 0), small=(30, 12), cat=(25, 0), carrying=(60, 25))
+
+
+def centre(square):
+    return X0 + CELL * square[0] + CELL // 2, CELL * square[1] + CELL // 2
+
+
+class Scene:
+    """Readings as a sensor would send them: actors walk between places, stand, vanish and appear."""
+
+    def __init__(self, room, seed):
+        self.room, self.rnd = room, random.Random(seed)
+        self.t = 1000
+        self.actors = {}  # name -> [id, x, y, kind]
+        self.out = []
+
+    def emit(self, moving=()):
+        targets = []
+        for name, (i, x, y, kind) in sorted(self.actors.items()):
+            mean, spread = POINTS[kind] if name in moving else (2, 0)
+            pts = int(clamp(self.rnd.gauss(mean, spread) if spread else mean, 0, 255))
+            dyn = pts * self.rnd.randrange(0, 5) // 4
+            targets.append([i, x, y, dyn, pts - dyn])
+        self.out.append([self.t, targets])
+
+    def appear(self, name, at, kind):
+        used = {a[0] for a in self.actors.values()}
+        self.actors[name] = [min(i for i in range(len(used) + 1) if i not in used), at[0], at[1], kind]
+        self.emit([name])
+
+    def vanish(self, name):
+        del self.actors[name]
+        self.t += self.rnd.randrange(200, 301)
+        self.emit()
+
+    def walk(self, moves, jitter=True):
+        """moves: {name: (x, y, cm/s)}; everybody else stands still meanwhile."""
+        moves = dict(moves)
+        while moves:
+            dt = self.rnd.randrange(200, 301) if jitter else 250
+            self.t += dt
+            for name, (x, y, speed) in list(moves.items()):
+                a = self.actors[name]
+                left = math.hypot(x - a[1], y - a[2])
+                step = speed * dt / 1000.0
+                if left <= step:
+                    a[1], a[2] = x, y
+                    del moves[name]
+                else:
+                    a[1] = int(round(a[1] + (x - a[1]) * step / left))
+                    a[2] = int(round(a[2] + (y - a[2]) * step / left))
+            self.emit(set(moves) | {n for n in self.actors if n in moves})
+        return self
+
+    def move(self, ms, **places):
+        """One reading `ms` later, with these actors at new places: name=(x, y)."""
+        self.t += ms
+        for name, (x, y) in places.items():
+            self.actors[name][1], self.actors[name][2] = x, y
+        self.emit(places)
+
+    def wait(self, ms, every=10000):
+        end = self.t + ms
+        while self.t + every < end:
+            self.t += every
+            self.emit()
+        self.t = end
+        self.emit()
+
+    def skip(self, ms):
+        self.t += ms
+        self.out.append([self.t, "skip"])
+        self.actors = {}
+
+
+def scripted():
+    """Scenes with a known story, for a person to read: (name, room, scene)."""
+    bed, ring, far = (-50, 400), (-150, 330), (250, 150)
+    closet, closet_out = (-275, 25), (-250, 120)
+    bath, bath_out = (-380, 225), (-300, 240)
+    out = []
+
+    def scene(name, seed=1):
+        s = Scene("bedroom", seed)
+        out.append((name, "bedroom", s))
+        return s
+
+    def into(s, who, door, speed=110):
+        s.walk({who: door + (speed,)})
+        s.vanish(who)
+
+    s = scene("one person: closet and back")
+    s.appear("a", far, "solid")
+    s.walk({"a": closet_out + (120,)})
+    into(s, "a", closet)
+    s.wait(20000)
+    s.appear("a", closet, "solid")
+    s.walk({"a": (330, 120, 120)})
+    s.vanish("a")
+    s.wait(40000)
+
+    s = scene("two people in the closet, one leaves")
+    s.appear("a", far, "solid")
+    s.appear("b", (200, 300), "solid")
+    s.walk({"a": closet_out + (120,), "b": (-100, 150, 100)})
+    into(s, "a", closet)
+    s.walk({"b": closet_out + (110,)})
+    into(s, "b", closet)
+    s.wait(15000)
+    s.appear("a", closet, "solid")
+    s.walk({"a": far + (120,)})
+    s.wait(30000)
+    s.appear("b", closet, "solid")
+    s.walk({"a": (330, 120, 120), "b": (330, 100, 120)})
+    s.vanish("a")
+    s.vanish("b")
+    s.wait(30000)
+
+    s = scene("a person and a cat in the closet")
+    s.appear("a", far, "solid")
+    s.appear("cat", (-60, 150), "cat")
+    s.walk({"a": closet_out + (120,), "cat": (-150, 100, 90)})
+    into(s, "a", closet)
+    s.walk({"cat": closet_out + (90,)})
+    into(s, "cat", closet, 80)
+    s.wait(10000)
+    s.appear("a", closet, "solid")
+    s.walk({"a": far + (120,)})
+    s.wait(20000)
+    s.appear("cat", closet, "cat")
+    s.walk({"cat": (-60, 200, 90)})
+    s.vanish("cat")
+    s.walk({"a": (330, 120, 120)})
+    s.vanish("a")
+    s.wait(30000)
+
+    s = scene("a pile is carried into the closet, and its carrier comes out empty-handed")
+    s.appear("a", (-60, 150), "cat")
+    s.walk({"a": closet_out + (100,)})
+    into(s, "a", closet, 90)
+    s.wait(12000)
+    s.appear("a", closet, "solid")
+    s.walk({"a": (330, 120, 120)})
+    s.vanish("a")
+    s.wait(30000)
+
+    s = scene("somebody in the closet looks out and goes back in")
+    s.appear("a", far, "solid")
+    s.walk({"a": closet_out + (120,)})
+    into(s, "a", closet)
+    s.wait(8000)
+    s.appear("a", (-380, 30), "cat")
+    s.walk({"a": (-270, 40, 70)})
+    s.walk({"a": (-330, 20, 70)})
+    s.vanish("a")
+    s.wait(8000)
+    s.appear("a", closet, "solid")
+    s.walk({"a": (330, 120, 120)})
+    s.vanish("a")
+    s.wait(30000)
+
+    s = scene("a cat alone in the closet is forgotten")
+    s.appear("cat", (-60, 150), "cat")
+    s.walk({"cat": closet_out + (90,)})
+    into(s, "cat", closet, 80)
+    s.wait(400000)
+
+    s = scene("somebody counted in the closet is never seen coming out")
+    s.appear("a", far, "solid")
+    s.walk({"a": closet_out + (120,)})
+    into(s, "a", closet)
+    s.wait(1900000, 150000)
+
+    s = scene("somebody counted in the bathroom is never seen coming out")
+    s.appear("a", far, "solid")
+    s.walk({"a": bath_out + (120,)})
+    into(s, "a", bath)
+    s.wait(1900000, 150000)
+
+    s = scene("two people to the bathroom at night")
+    s.appear("a", bed, "solid")
+    s.appear("b", (0, 420), "solid")
+    s.wait(30000)
+    s.walk({"a": ring + (80,)})
+    s.walk({"a": bath_out + (110,)})
+    into(s, "a", bath)
+    s.wait(8000)
+    s.walk({"b": (-150, 420, 80)})
+    s.walk({"b": bath_out + (110,)})
+    into(s, "b", bath)
+    s.wait(20000)
+    s.appear("a", bath, "solid")
+    s.walk({"a": ring + (110,)})
+    s.walk({"a": bed + (60,)})
+    s.wait(60000)
+    s.appear("b", bath, "solid")
+    s.walk({"b": (-150, 420, 110)})
+    s.walk({"b": (0, 420, 60)})
+    s.wait(90000)
+
+    s = scene("a cat walks the room while everybody sleeps")
+    s.appear("a", bed, "solid")
+    s.appear("cat", (0, 380), "cat")
+    s.wait(20000)
+    s.walk({"cat": (-150, 300, 80)})
+    s.walk({"cat": bath_out + (90,)})
+    s.walk({"cat": bath + (70,)})
+    s.walk({"cat": (-100, 120, 100)})
+    s.vanish("cat")
+    s.wait(60000)
+
+    s = scene("somebody comes in by the far door and lies down")
+    s.appear("a", (330, 120), "carrying")
+    s.walk({"a": (120, 200, 110)})
+    s.walk({"a": (120, 330, 90)})
+    s.walk({"a": (50, 380, 50)})
+    s.wait(60000)
+
+    s = scene("the readings stop while somebody is in the bathroom")
+    s.appear("a", far, "solid")
+    s.walk({"a": bath_out + (120,)})
+    into(s, "a", bath)
+    s.wait(5000)
+    s.skip(45000)
+    s.appear("a", bath, "solid")
+    s.walk({"a": ring + (120,)})
+    s.walk({"a": bed + (60,)})
+    s.wait(100000)
+    return out
+
+
+def numbers():
+    """One scene for each number of the tracker and the size test, made to end differently if the number is a little
+    off: (name, room, scene). The bedroom's sensor is at -400, 0; its bed lies from -100, 300 to 150, 500."""
+    out = []
+
+    def scene(name):
+        s = Scene("bedroom", 7)
+        out.append(("number: " + name, "bedroom", s))
+        return s
+
+    def leave(s, who="a", wait=40000):
+        s.vanish(who)
+        s.wait(wait)
+
+    def come_out(s):
+        s.appear("a", (-275, 25), "solid")
+        s.walk({"a": (330, 120, 120)})
+        leave(s)
+
+    s = scene("44 cm/s is walking")  # WALK: 11 cm every 0.25 s
+    s.appear("a", (-150, 120), "solid")
+    for k in range(1, 9):
+        s.move(250, a=(-150 + 11 * k, 120))
+    leave(s)
+
+    s = scene("10 cm/s is moving")  # ANY: 5 cm every 0.5 s, in the closet's doorway
+    s.appear("a", (-300, 25), "solid")
+    for k in range(1, 13):
+        s.move(250, a=(-300 + 5 * (k // 2) + 2 * (k % 2), 25))
+    leave(s, wait=8000)
+    come_out(s)
+
+    s = scene("a sample 0.18 s old gives a speed")  # BACK_MIN
+    s.appear("a", (-150, 120), "solid")
+    s.move(180, a=(-135, 120))
+    leave(s)
+
+    s = scene("a sample 0.62 s old gives none")  # BACK: fast against the sample 0.31 s old, slow against the older one
+    s.appear("a", (-150, 120), "solid")
+    s.move(310, a=(-140, 120))
+    s.move(310, a=(-154, 120))
+    leave(s)
+
+    s = scene("a jump of 1.98 m is the same dot")  # JUMP: it is lost in the closet's doorway, known as a person
+    s.appear("a", (-150, 120), "solid")
+    s.walk({"a": (-80, 100, 110)})
+    s.move(250, a=(-270, 45))
+    leave(s, wait=8000)
+    come_out(s)
+
+    s = scene("55 cm from the sensor is in range")  # BAND0
+    s.appear("a", (-390, 54), "solid")
+    s.move(250, a=(-370, 46))
+    leave(s, wait=8000)
+    come_out(s)
+
+    def far_side(s):  # out of bed on the far side, 76 cm along it in 3.75 s
+        s.appear("a", (140, 480), "solid")
+        s.wait(5000)
+        s.move(250, a=(160, 480))
+        for k in range(1, 15):
+            s.move(250, a=(160, 480 - 5 * k))
+        s.move(250, a=(160, 404))
+
+    s = scene("75 cm off the far side within 4 s")  # QUICK_MS
+    far_side(s)
+    s.move(250, a=(140, 404))
+    s.wait(40000)
+
+    s = scene("9.5 s still beside the bed is not resting")  # STILL_MS
+    far_side(s)
+    s.wait(9500)
+    leave(s)
+
+    s = scene("25 points at 3.6 m do not lean small")  # USUAL: seen far out afterwards, it is trusted
+    s.appear("a", (-80, 170), "cat")
+    for x, y in ((-83, 175), (-86, 180), (-90, 185)):
+        s.move(250, a=(x, y))
+    s.walk({"a": (40, 200, 90)})
+    s.walk({"a": (330, 120, 90)})
+    leave(s)
+    return out
+
+
+def fuzz(room, seed, arrivals=14):
+    """A scene nobody planned: a few actors of every kind wander between the places that matter to the rules."""
+    cfg = ROOMS[room]
+    s = Scene(room, seed)
+    rnd = s.rnd
+    grid = derive(cfg["rest"], cfg["doors"])
+    kinds = {}
+    for r in range(ROWS):
+        for c in range(COLS):
+            kinds.setdefault(grid[r][c], []).append((c, r))
+
+    def place():
+        k = rnd.choice([FLOOR, REST, RING, NEAR] + [z for z in kinds if z >= 4] * 3)
+        x, y = centre(rnd.choice(kinds[k]))
+        return x + rnd.randrange(-20, 21), max(y + rnd.randrange(-20, 21), 0)
+
+    names = ["a", "b", "c"][: rnd.randrange(1, 4)]
+    kind = {n: rnd.choice(["person", "person", "small", "carrying", "solid"]) for n in names}
+    hidden = {}  # name -> where it went in
+    for _ in range(arrivals):
+        n = rnd.choice(names)
+        if n in hidden or n not in s.actors:
+            at = hidden.pop(n, None)
+            near = at is not None and rnd.random() < 0.8
+            x, y = (at[0] + rnd.randrange(-60, 61), max(at[1] + rnd.randrange(-20, 121), 0)) if near else place()
+            s.appear(n, (x, y), kind[n])
+            continue
+        x, y = place()
+        if rnd.random() < 0.04:
+            s.actors[n][1], s.actors[n][2] = x, y  # the sensor moves the dot at a stroke
+        others = {m: place() + (rnd.choice([30, 90, 130]),) for m in s.actors if m != n and rnd.random() < 0.15}
+        s.walk({n: (x, y, rnd.choice([30, 60, 90, 130, 170])), **others})
+        c, r = clamp((x - X0) // CELL, 0, COLS - 1), clamp(y // CELL, 0, ROWS - 1)
+        roll = rnd.random()
+        if grid[r][c] >= 4 and roll < 0.6 or roll < 0.08:
+            hidden[n] = (x, y)
+            s.vanish(n)
+        ms = rnd.choice([0, 0, 1000, 4000, 12000, 26000, 70000, 330000, 1900000][: rnd.randrange(4, 10)])
+        s.wait(ms, 10000 if ms < 60000 else 150000)
+        if rnd.random() < 0.02:
+            s.skip(40000)
+            hidden.clear()
+    s.wait(100000)
+    return s
+
+
+def cases():
+    out = scripted() + numbers()
+    out += [("wandering %d" % i, "bedroom", fuzz("bedroom", 100 + i)) for i in range(22)]
+    out += [("wandering in the studio %d" % i, "studio", fuzz("studio", 200 + i)) for i in range(12)]
+    return out
+
+
+def run(room, readings):
+    cfg = ROOMS[room]
+    e = Engine(cfg["rest"], cfg["doors"], cfg["sensor"], t0=0)
+    for t, targets in readings:
+        if targets == "skip":
+            e.skip(t)
+        else:
+            e.reading(t, [tuple(v) for v in targets])
+    e.advance(readings[-1][0])
+    return e
+
+
+def vectors():
+    import json
+
+    lines = []
+    for name, room, s in cases():
+        e = run(room, s.out)
+        cfg = ROOMS[room]
+        lines.append(
+            json.dumps(
+                dict(
+                    name=name,
+                    rest=cfg["rest"],
+                    doors=[[k, sq] for k, sq in cfg["doors"]],
+                    sensor=cfg["sensor"],
+                    readings=s.out,
+                    steps=e.steps,
+                    changes=[[k, [int(v) for v in st]] for k, st in e.changes],
+                ),
+                separators=(",", ":"),
+            )
+        )
+    return "\n".join(lines) + "\n"
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "vectors":
+        with open(sys.argv[2], "w") as f:
+            f.write(vectors())
+    elif len(sys.argv) == 3 and sys.argv[1] == "check":
+        with open(sys.argv[2]) as f:
+            sys.exit(0 if f.read() == vectors() else "the vectors are not what this file writes: run `vectors` again")
+    else:
+        sys.exit("usage: presence_ref.py vectors|check FILE")
