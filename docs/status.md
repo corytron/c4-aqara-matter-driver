@@ -28,14 +28,15 @@ issues and in [`CHANGELOG.md`](../CHANGELOG.md).
   condition Dark For
   ([#40](https://github.com/corytron/c4-aqara-matter-driver/issues/40)). Dark For
   has not switched anything on a real walk yet.
-- **Built, not on a controller yet:** the presence engine in shadow mode, off
-  by default
+- **Built, in shadow mode on one controller since 2026-12-28:** the presence
+  engine, off by default
   ([#47](https://github.com/corytron/c4-aqara-matter-driver/issues/47)). From
   the sensor's positions the bridge works out whether somebody is up and
   walking about, and who is behind a door, and only shows it. Its code gives
-  the same result as its reference on every step of a two-day recording
-  ([`presence-engine.md`](presence-engine.md)). Not measured yet: a controller
-  running it, and two people walking at once.
+  the same result as its reference on every step of a two-day recording, and
+  the first visit it logged on the controller matched the reference change for
+  change ([`presence-engine.md`](presence-engine.md)). Not measured yet: whole
+  nights in shadow mode, and two people walking at once.
 - **Seen on hardware:** an FP400 (firmware 1.2.0.6) paired over Thread with
   matterjs-server 1.6.2, without an Aqara hub. The server reports the room, a
   zone drawn in the Aqara app, the light level, the number of people, activity,

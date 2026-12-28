@@ -83,6 +83,11 @@ function shadow:_text()
 end
 
 -- What a step counted at the doors, and who is up: the reasons for the log.
+-- What a square is, in words.
+function shadow:_where(z)
+	return KIND[z] or ((z % 2 == 0 and "door of zone " or "in front of zone ") .. self.doors[(z - z % 2) / 2 - 1].zone)
+end
+
 function shadow:_why()
 	local e = self.engine
 	local out = {}
@@ -103,12 +108,9 @@ function shadow:_why()
 	end
 	local w = e.walker
 	if w then
-		local z = w.zone
-		local where = KIND[z]
-			or ((z % 2 == 0 and "door of zone " or "in front of zone ") .. self.doors[(z - z % 2) / 2 - 1].zone)
+		local where = self:_where(w.zone)
 		local how = w.big and "person-sized" or w.side_big and "person-sized at the bedside"
-			or w.far_trust and "came from far out" or w.trusted_out and "came out of a door"
-			or w.quick_off and "off the far side" or "person-sized at a door"
+			or w.far_trust and "came from far out" or w.quick_off and "off the far side" or "person-sized at a door"
 		out[#out + 1] = string.format("walking: dot %s at %d, %d (%s), %s", tostring(w.id), w.x, w.y, where, how)
 	end
 	return table.concat(out, "; ")
@@ -236,6 +238,10 @@ function shadow:setup(cfg, why)
 	self.changes, self.readings, self.pointless = 0, 0, 0
 	self.engine = engine.new({ rest = rest, doors = doors, sensor = cfg.at, t0 = self:_now() })
 	self.engine.changed = function() self:_changed() end
+	self.engine.quieted = function(_, d, still)
+		self.o.log.always("presence engine: dot %s at %d, %d (%s) %s: ended", tostring(d.id), d.x, d.y,
+			self:_where(d.zone), still and "stood still for 10 s" or "showed no life for 2 min")
+	end
 	self.o.log.always("presence engine: started in shadow mode, sensor at %d, %d; %s", cfg.at[1], cfg.at[2],
 		#said > 0 and table.concat(said, ", ") or "no zone has a role")
 	self:_show(self:_text())

@@ -185,6 +185,38 @@ describe("the presence engine in shadow mode", function()
 		t.play()
 		t.finish()
 		assert.is_true(t.log("zone 3: 1 unknown in") >= 1)
+
+	end)
+
+	it("says when it ends a dot itself", function()
+		local h = named["a dot is left on the floor when its person has gone"]
+		local t = start(h)
+		t.play()
+		t.finish()
+		assert.equal(1, t.log("^presence engine: dot 0 at %-90, 150 %(near a door%) showed no life for 2 min: ended$"))
+		assert.equal(2 + #h.changes, #t.logged)
+
+		h = named["a dot stays at the bathroom door when its person has gone in"]
+		t = start(h)
+		t.play()
+		t.finish()
+		assert.equal(1, t.log("^presence engine: dot 0 at %-380, 225 %(door of zone 2%) showed no life for 2 min: ended$"))
+		assert.equal(1, t.log("^presence engine: Up: yes%. Zone 2: lit, 1 person%. Zone 3: off %[zone 2: 1 person in"))
+
+		h = named["somebody goes into the closet, and a cat walks off with their dot"]
+		t = start(h)
+		t.play()
+		t.finish()
+		assert.equal(1, t.log("^presence engine: dot 0 at %-275, 25 %(door of zone 3%) stood still for 10 s: ended$"))
+		assert.equal(1, t.log("^presence engine: Up: yes%. Zone 2: off%. Zone 3: lit, 1 person %[zone 3: 1 person in"))
+		assert.equal(2 + #h.changes, #t.logged)
+
+		h = named["somebody never shown to be a person goes into the closet, and a cat walks off with their dot"]
+		t = start(h)
+		t.play()
+		t.finish()
+		assert.equal(1, t.log("^presence engine: Up: no%. Zone 2: off%. Zone 3: lit, 1 unknown %[zone 3: 1 unknown in"))
+		assert.equal(0, t.log("unknown out"), "the dot that walks off is not what went in")
 	end)
 
 	it("goes on with nobody counted after another setup, and keeps everything through the same one", function()

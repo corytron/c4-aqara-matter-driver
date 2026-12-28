@@ -49,7 +49,10 @@ listed; what a prerelease brought is in the release that follows it.
   or more people, and tells a person from a pet. Give each zone a **Zone Role**
   (Rest, Path Door, Room Door) and set **Presence Engine** to Shadow on the
   room's device. For now it only shows what it would report, in **Engine
-  State** and in the log, and changes nothing that programming can see (#47).
+  State** and in the log, and changes nothing that programming can see. Its
+  signals hold for a minute after the last walker instead of dipping, a dot the
+  sensor leaves where nobody is stops counting after two minutes, and a pet at
+  a door is not taken for the person behind it (#47).
 
 ### Fixed
 - A zone drawn in the Aqara app later could be left out by the Presence Engine

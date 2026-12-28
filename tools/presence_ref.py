@@ -26,8 +26,9 @@ PATH, ROOM = "path", "room"  # the two kinds of door
 LONG_AGO = 1 << 30
 
 # The rules' numbers, in steps where they are times.
-HOLD = 80  # no walker for this long: the room signal ends (20 s)
-HOLD_BEHIND = 240  # the same while somebody is counted behind a door (60 s)
+HOLD = 80  # no walker for this long and nobody counted behind it: a path door's signal ends (20 s)
+UP_HOLD = 240  # no walker for this long: the room signal ends (60 s)
+UP_HOLD_BEHIND = 720  # the same while somebody is counted behind a door (3 min)
 MOST = 2  # the most a door counts of one kind
 EMPTY = 12  # a room door's strip is empty this long and nobody is counted behind it: its signal ends (3 s)
 FORGET = 7200  # after the last activity at a door, people counted behind it are forgotten (30 min)
@@ -44,7 +45,11 @@ BESIDE2 = 60 * 60  # closer than this to a rest zone, the returns may be the sle
 GATE2 = 30 * 30  # beside a rest zone a sample counts once the dot has come this far from where it left
 MOVED2 = 75 * 75  # "has walked": this far from where it was first seen
 QUICK2, QUICK_MS = 75 * 75, 4000  # left the rest zone far out and came this far within this time
-STILL_MS = 10000  # still for this long beside a rest zone: it rests
+STILL_MS = 10000  # still for this long: right beside a rest zone it rests, in a room door's strip it is ended
+KEEP_MS = 10000  # what a dot showed of its size is kept for this long inside a rest zone
+QUIET_MS = 120000  # outside a rest zone, no sign of life for this long: the dot is ended
+LIFE, LIFE2 = 5, 10 * 10  # a sign of life: a sample above 5 points, or 10 cm from where the quiet began
+WAKE, WAKE2 = 30, 30 * 30  # an ended dot starts anew on a sample of 30 points, or 30 cm from where it stood
 MID, WIDTH, STRONG, LIMIT = 60.0, 25.0, 130, 3.0  # the score: (points - 60) / 25 a sample, within -1..1, kept in -3..3
 BIG, SMALL, BIG_QUICK = 2.0, -3.0, 1.0  # verdicts at these scores
 USUAL = ((290.0, 105.0), (350.0, 43.0))  # a walking person's usual points up to 2.9 m and from 3.5 m
@@ -106,9 +111,13 @@ class Door:
 class Dot:
     """One dot of the sensor from the reading it first appears in to the reading it is missing from."""
 
-    def __init__(self, x, y):
+    def __init__(self, x, y, woken=False):
         self.x, self.y = x, y
         self.first = (x, y)
+        self.woken = woken  # the engine had ended this dot itself: it is not new to the sensor, and gets no credit
+        self.last = None  # the sample of its previous reading: x, y, points
+        self.t = None  # when it was last sampled
+        self.life, self.ax, self.ay = None, x, y  # the last sign of life, and where the quiet since began
         self.back = []  # (t, x, y) of the last 0.6 s
         self.moved = False  # has walked 75 cm from where it was first seen
         self.far = False  # beyond 4.5 m from the sensor
@@ -117,6 +126,7 @@ class Dot:
         self.e_quick, self.quick = 0.0, 0  # every moving sample: one good one is enough (used at a room door)
         self.e_lean, self.lean = 0.0, False  # every moving sample, scaled by range: the returns so far lean small
         self.last_move = None  # when it last moved at all
+        self.inside_since = None  # since when it has been inside a rest zone
         self.out = False  # it has left its last rest; from where and when, how far it has come since
         self.ox = self.oy = self.ot = 0
         self.come2 = 0
@@ -126,7 +136,6 @@ class Dot:
         self.zone = FLOOR
         self.counted = False  # it counted as a person at the last step
         self.had_moved = False  # "moved" at the last step
-        self.trusted_out = False  # it came out of a door somebody was counted behind
         self.far_open = self.far_trust = False  # seen far out in the open; and has walked since
         self.pending = None  # the door it came out of, while that is not yet credited
         self.looked_out = None  # the room door it came out of without being credited
@@ -151,6 +160,7 @@ class Engine:
         self.calm = LONG_AGO  # steps since the last walker
         self.live = {}  # the sensor's id -> Dot
         self.gone = []  # dots that ended since the last step
+        self.asleep = {}  # the sensor's id -> where a dot stood when the engine ended it itself
         self.settled = False  # a step has run since the last reading
         self.next = t0  # when the next step is due
         self.steps = 0
@@ -164,15 +174,23 @@ class Engine:
         ids = set()
         for i, x, y, dyn, mms in targets:
             ids.add(i)
+            woken = i in self.asleep
+            if woken:
+                ax, ay = self.asleep[i]
+                if dyn + mms < WAKE and (x - ax) ** 2 + (y - ay) ** 2 < WAKE2:
+                    continue  # still nothing there
+                del self.asleep[i]
             d = self.live.get(i)
             if d is not None and (x - d.x) ** 2 + (y - d.y) ** 2 > JUMP2:
                 self._end(i)
                 d = None
             if d is None:
-                d = self.live[i] = Dot(x, y)
+                d = self.live[i] = Dot(x, y, woken)
             self._sample(d, t, x, y, dyn + mms)
         for i in [i for i in self.live if i not in ids]:
             self._end(i)
+        for i in [i for i in self.asleep if i not in ids]:
+            del self.asleep[i]
         self.settled = False
 
     def advance(self, t):
@@ -185,6 +203,7 @@ class Engine:
         self._run(t, False)
         self.live = {}
         self.gone = []
+        self.asleep = {}
         self.settled = False
         self.next = t
 
@@ -192,8 +211,8 @@ class Engine:
         return (self.up,) + tuple(v for d in self.doors for v in (d.lit, d.people, d.unknown))
 
     def idle(self):
-        """Nothing can change before the next reading: every signal is off, nobody is counted, and a step has seen
-        the dots as they are. The steps until then only count time, so they are taken at a stroke."""
+        """Nothing can change before the next reading: every signal is off, nobody is counted, and a step has seen the
+        dots as they are. The steps until then only count time, so they are taken at a stroke."""
         return self.settled and not self.gone and not any(self.state())
 
     def _run(self, t, included):
@@ -241,6 +260,10 @@ class Engine:
             walking, moving = d2 > WALK2 * dt * dt, d2 > ANY2 * dt * dt
         back.append((t, x, y))
         d.x, d.y = x, y
+        fresh = d.last != (x, y, pts)  # a reading that repeats the dot's last sample is no new measurement
+        d.last, d.t = (x, y, pts), t
+        if d.life is None or (fresh and pts > LIFE) or (x - d.ax) ** 2 + (y - d.ay) ** 2 > LIFE2:
+            d.life, d.ax, d.ay = t, x, y
         r2 = (x - self.sensor[0]) ** 2 + (y - self.sensor[1]) ** 2
         rest2 = self._rest2(x, y)
         inside, beside = rest2 == 0, rest2 < BESIDE2
@@ -250,19 +273,25 @@ class Engine:
             d.moved = True
         add = clamp((pts - MID) / WIDTH, -1.0, 1.0)
         strong = pts >= STRONG and not beside
-        # The main score and the quick one: clear of the rest zone only; both start again inside it.
-        if inside:
+        # The main score and the quick one: clear of the rest zone only. What they showed is forgotten once the dot
+        # went into a rest zone 10 s ago and no reading has shown it outside since: on its way through one it keeps
+        # that.
+        if d.inside_since is not None and t - d.inside_since >= KEEP_MS:
             d.e_walk, d.verdict, d.was_big = 0.0, 0, False
             d.e_quick, d.quick = 0.0, 0
             d.e_lean, d.lean = 0.0, False
+        if inside:
+            if d.inside_since is None:
+                d.inside_since = t
         else:
-            if band and walking and not beside:
+            d.inside_since = None
+            if fresh and band and walking and not beside:
                 d.e_walk = clamp(d.e_walk + (BIG + LIMIT if strong else add), -LIMIT, LIMIT)
                 if d.e_walk >= BIG:
                     d.verdict, d.was_big = 1, True
                 elif d.e_walk <= SMALL:
                     d.verdict = 2
-            if band and moving and not beside:
+            if fresh and band and moving and not beside:
                 d.e_quick = clamp(d.e_quick + (BIG_QUICK + LIMIT if strong else add), -LIMIT, LIMIT)
                 if d.e_quick >= BIG_QUICK:
                     d.quick = 1
@@ -289,7 +318,7 @@ class Engine:
         if d.out_far and t - d.ot <= QUICK_MS and come2 >= QUICK2:
             d.quick_off = True
         # The bed-side score: also beside the rest zone (out to 4.5 m there), once the dot has come 30 cm.
-        if (band or (beside and BAND0 <= r2 < BAND_REST)) and walking and (not beside or d.come2 >= GATE2):
+        if fresh and (band or (beside and BAND0 <= r2 < BAND_REST)) and walking and (not beside or d.come2 >= GATE2):
             d.e_side = clamp(d.e_side + (BIG + LIMIT if strong else add), -LIMIT, LIMIT)
             if d.e_side >= BIG:
                 d.side_big = True
@@ -307,11 +336,24 @@ class Engine:
             dr.people0, dr.unknown0 = dr.people, dr.unknown
             dr.went_in = dr.went_unknown = dr.came_out = dr.walked_out = 0
             dr.activity = False
+        # 0. Dots the engine ends itself, as if the sensor had dropped them. Only a reading tells: while the sensor
+        #    is silent, nothing is ended (E14). Such a dot starts anew on a sample of 30 points, or 30 cm away.
+        #    - Outside a rest zone, shown by a reading 2 min after its last sign of life: the tracker leaves dots
+        #      behind, on the floor and at a door somebody walked through.
+        #    - In a room door's strip, shown by a reading 10 s after it last moved: its body has gone through the
+        #      door or stands still in it, and what moves the dot next may be something else.
+        for i, d in list(self.live.items()):
+            z = d.zone
+            still = z >= 4 and z % 2 == 0 and doors[(z - 4) // 2].kind == ROOM and d.t - d.last_move >= STILL_MS
+            if still or (d.inside_since is None and d.t - d.life >= QUIET_MS):
+                self._end(i)
+                self.asleep[i] = (d.x, d.y)
         # 1. Dots that ended at a door: somebody went in.
         for g in self.gone:
             if g.zone < 4:
                 continue
-            i, strip = (g.zone - 4) // 2, g.zone % 2 == 0
+            i = (g.zone - 4) // 2
+            strip = g.zone % 2 == 0
             dr = doors[i]
             person = g.counted and g.pending is None
             if person:
@@ -354,7 +396,7 @@ class Engine:
             elif d.big:
                 dr.came_out += 1
                 d.pending = d.looked_out = None
-            elif d.moved and dr.people0 == 0 and dr.unknown0 > 0:
+            elif d.moved and not d.woken and dr.people0 == 0 and dr.unknown0 > 0:
                 dr.walked_out += 1
                 d.pending = d.looked_out = None
             elif d.small and dr.unknown0 == 0:
@@ -375,24 +417,21 @@ class Engine:
         walker = False
         for d in dots:
             z = d.zone
-            if not d.seen:
-                if z >= 4:
-                    d.trusted_out = doors[(z - 4) // 2].people0 > 0
-                elif d.pick is not None:
-                    d.trusted_out = doors[d.pick].people0 > 0
-            if z == REST:
-                d.trusted_out = False
+            resting = z == REST
             open_floor = z != REST and z != RING
-            d.far_open = (d.far_open or (d.far and not d.lean and open_floor)) and z != REST
-            d.far_trust = ((d.far_trust and not d.small) or (d.far_open and d.moved and open_floor)) and z != REST
+            d.far_open = (d.far_open or (d.far and not d.lean and open_floor)) and not resting
+            d.far_trust = ((d.far_trust and not d.small) or (d.far_open and d.moved and open_floor)) and not resting
             side = d.side_big and not d.small
             big = d.big or side
             unknown = not big and not d.small
             quick_off = d.quick_off and not d.lean
+            # The quick score is enough in a room door's strip, and at the door a dot came out of while somebody
+            # was counted behind it. Nothing is taken for a person at first sight: a pet turns up at a door too.
+            at_door = z >= 4 and ((z % 2 == 0 and doors[(z - 4) // 2].kind == ROOM) or d.pending == (z - 4) // 2)
             d.counted = (
                 big
-                or (unknown and (d.far_trust or d.trusted_out or quick_off))
-                or (d.quick == 1 and not d.small and z >= 4 and z % 2 == 0 and doors[(z - 4) // 2].kind == ROOM)
+                or (unknown and (d.far_trust or quick_off))
+                or (d.quick == 1 and not (d.small or d.woken) and at_door)
             )
             if (d.counted and open_floor) or (z == RING and (side or (quick_off and unknown))):
                 walker = True
@@ -429,7 +468,7 @@ class Engine:
             if dr.lit and ((dr.people == 0 and not walker and self.calm >= HOLD) or forgotten):
                 dr.lit = False
         behind = any(dr.people > 0 for dr in doors)
-        if self.up and not walker and self.calm >= (HOLD_BEHIND if behind else HOLD):
+        if self.up and not walker and self.calm >= (UP_HOLD_BEHIND if behind else UP_HOLD):
             self.up = False
         for d in dots:
             d.seen = True
@@ -450,7 +489,16 @@ ROOMS = {
         sensor=(0, 0),
     ),
 }
-POINTS = dict(person=(115, 30), solid=(150, 0), small=(30, 12), cat=(25, 0), carrying=(60, 25))
+POINTS = dict(
+    person=(115, 30),
+    solid=(150, 0),
+    small=(30, 12),
+    cat=(25, 0),
+    carrying=(60, 25),
+    middling=(60, 0),
+    leaping=(85, 0),
+    dim=(38, 0),
+)
 
 
 def centre(square):
@@ -466,9 +514,12 @@ class Scene:
         self.actors = {}  # name -> [id, x, y, kind]
         self.out = []
 
-    def emit(self, moving=()):
+    def emit(self, moving=(), exact=None):
         targets = []
         for name, (i, x, y, kind) in sorted(self.actors.items()):
+            if exact and name in exact:
+                targets.append([i, x, y, exact[name], 0])
+                continue
             mean, spread = POINTS[kind] if name in moving else (2, 0)
             pts = int(clamp(self.rnd.gauss(mean, spread) if spread else mean, 0, 255))
             dyn = pts * self.rnd.randrange(0, 5) // 4
@@ -511,6 +562,23 @@ class Scene:
             self.actors[name][1], self.actors[name][2] = x, y
         self.emit(places)
 
+    def shift(self, ms, **places):
+        """One reading `ms` later in which the tracker has put these actors elsewhere, with next to no points."""
+        self.t += ms
+        for name, (x, y) in places.items():
+            self.actors[name][1], self.actors[name][2] = x, y
+        self.emit()
+
+    def flash(self, ms, **points):
+        """One reading `ms` later in which these actors return exactly so many points where they stand."""
+        self.t += ms
+        self.emit(exact=points)
+
+    def repeat(self, ms):
+        """The sensor sends its last reading again, unchanged."""
+        self.t += ms
+        self.out.append([self.t, [list(v) for v in self.out[-1][1]]])
+
     def wait(self, ms, every=10000):
         end = self.t + ms
         while self.t + every < end:
@@ -549,7 +617,7 @@ def scripted():
     s.appear("a", closet, "solid")
     s.walk({"a": (330, 120, 120)})
     s.vanish("a")
-    s.wait(40000)
+    s.wait(90000)
 
     s = scene("two people in the closet, one leaves")
     s.appear("a", far, "solid")
@@ -566,7 +634,7 @@ def scripted():
     s.walk({"a": (330, 120, 120), "b": (330, 100, 120)})
     s.vanish("a")
     s.vanish("b")
-    s.wait(30000)
+    s.wait(90000)
 
     s = scene("a person and a cat in the closet")
     s.appear("a", far, "solid")
@@ -584,7 +652,7 @@ def scripted():
     s.vanish("cat")
     s.walk({"a": (330, 120, 120)})
     s.vanish("a")
-    s.wait(30000)
+    s.wait(90000)
 
     s = scene("a pile is carried into the closet, and its carrier comes out empty-handed")
     s.appear("a", (-60, 150), "cat")
@@ -594,7 +662,7 @@ def scripted():
     s.appear("a", closet, "solid")
     s.walk({"a": (330, 120, 120)})
     s.vanish("a")
-    s.wait(30000)
+    s.wait(90000)
 
     s = scene("somebody in the closet looks out and goes back in")
     s.appear("a", far, "solid")
@@ -609,7 +677,7 @@ def scripted():
     s.appear("a", closet, "solid")
     s.walk({"a": (330, 120, 120)})
     s.vanish("a")
-    s.wait(30000)
+    s.wait(90000)
 
     s = scene("a cat alone in the closet is forgotten")
     s.appear("cat", (-60, 150), "cat")
@@ -644,7 +712,7 @@ def scripted():
     s.appear("a", bath, "solid")
     s.walk({"a": ring + (110,)})
     s.walk({"a": bed + (60,)})
-    s.wait(60000)
+    s.wait(200000)
     s.appear("b", bath, "solid")
     s.walk({"b": (-150, 420, 110)})
     s.walk({"b": (0, 420, 60)})
@@ -666,7 +734,125 @@ def scripted():
     s.walk({"a": (120, 200, 110)})
     s.walk({"a": (120, 330, 90)})
     s.walk({"a": (50, 380, 50)})
-    s.wait(60000)
+    s.wait(90000)
+
+    s = scene("a dot is left on the floor when its person has gone")
+    s.appear("a", bath, "solid")
+    s.walk({"a": (-90, 150, 120)})
+    s.wait(400000)  # the dot stays where the tracker lost them: it holds the light for 2 min and the hold, no longer
+    s.walk({"a": far + (120,)})  # it was somebody after all: a new dot from the first step
+    s.vanish("a")
+    s.wait(90000)
+
+    s = scene("a dot stays at the bathroom door when its person has gone in")
+    s.appear("a", far, "solid")
+    s.walk({"a": bath_out + (120,)})
+    s.walk({"a": bath + (110,)})
+    s.wait(400000)  # never dropped by the sensor: after 2 min the engine counts them in
+    s.walk({"a": ring + (110,)})  # the same dot when they come out
+    s.walk({"a": bed + (60,)})
+    s.wait(100000)
+
+    def stolen(s):  # they go in and the dot stays in the doorway; then a cat takes the dot, and they come out
+        s.walk({"a": closet_out + (110,)})
+        s.walk({"a": closet + (100,)})
+        s.wait(25000)  # 10 s without moving, and the engine ends the dot there as if the sensor had dropped it
+        s.actors["a"][3] = "cat"
+        s.walk({"a": (-150, 150, 90)})
+        s.walk({"a": (0, 200, 90)})
+        s.vanish("a")
+        s.wait(30000)
+        s.appear("a", closet, "solid")
+        s.walk({"a": (330, 120, 120)})
+        s.vanish("a")
+        s.wait(90000)
+
+    s = scene("somebody goes into the closet, and a cat walks off with their dot")
+    s.appear("a", far, "solid")
+    stolen(s)
+
+    s = scene("somebody never shown to be a person goes into the closet, and a cat walks off with their dot")
+    s.appear("a", (-60, 150), "middling")
+    stolen(s)
+
+    s = scene("somebody stops at the closet door, walks on and is shown small")
+    s.appear("a", (330, 120), "middling")  # in by the far door, trusted from there
+    s.walk({"a": closet_out + (110,)})
+    s.walk({"a": closet + (100,)})
+    s.wait(5000)
+    s.actors["a"][3] = "cat"  # their returns turn weak
+    s.walk({"a": (-150, 150, 90)})
+    s.walk({"a": (0, 200, 90)})
+    s.vanish("a")
+    s.wait(90000)
+
+    s = scene("a cat sits in the closet's doorway and walks off")
+    s.appear("cat", (-60, 150), "cat")
+    s.walk({"cat": closet_out + (90,)})
+    s.walk({"cat": closet + (80,)})
+    s.wait(40000)  # ended after 10 s as something that went in
+    s.walk({"cat": (-60, 200, 90)})  # the same dot again: it is not taken for something that walked out
+    s.vanish("cat")
+    s.wait(400000)
+
+    s = scene("a dot is left beside the bed when its person has gone")
+    s.appear("a", bath, "solid")
+    s.walk({"a": (-155, 400, 120)})  # 55 cm from the bed: after 10 s it rests there, on open floor
+    s.wait(400000)
+
+    s = scene("a cat leaves the bed with the dot of somebody who lay down")
+    s.appear("a", far, "solid")
+    s.walk({"a": (-130, 240, 120)})
+    s.walk({"a": (-60, 330, 60)})  # into bed at its near corner
+    s.wait(5000)
+    s.actors["a"][3] = "cat"
+    s.move(60000, a=(-130, 240))  # nothing for a minute, then the dot is out of bed: what it showed is forgotten
+    s.walk({"a": (-300, 150, 90)})
+    s.vanish("a")
+    s.wait(90000)
+
+    s = scene("a cat comes out of the bathroom while somebody is in there")
+    s.appear("a", far, "solid")
+    s.walk({"a": bath_out + (120,)})
+    into(s, "a", bath)
+    s.wait(200000)  # the room signal has ended by now
+    s.appear("cat", bath, "cat")
+    s.walk({"cat": (-100, 200, 90)})
+    s.vanish("cat")
+    s.wait(20000)
+    s.appear("a", bath, "solid")
+    s.walk({"a": ring + (110,)})
+    s.walk({"a": bed + (60,)})
+    s.wait(100000)
+
+    s = scene("somebody stands in the bathroom's doorway before walking on")
+    s.appear("a", far, "solid")
+    s.walk({"a": bath_out + (120,)})
+    into(s, "a", bath)
+    s.wait(200000)
+    s.appear("a", bath, "leaping")  # 85 points: a good return, not a person at once
+    s.walk({"a": (-380, 185, 20)}, jitter=False)  # 20 cm/s is no walk: only the quick score counts it
+    s.wait(4000)
+    s.actors["a"][3] = "solid"
+    s.walk({"a": ring + (110,)})
+    s.walk({"a": bed + (60,)})
+    s.wait(100000)
+
+    s = scene("the sensor sends a reading twice")
+    s.appear("cat", (-100, 150), "leaping")
+    s.move(250, cat=(-70, 150))  # one good return as it leaps
+    s.repeat(250)  # the same reading again is no second measurement: two of them would make a person
+    s.actors["cat"][3] = "cat"
+    s.walk({"cat": (-300, 100, 90)}, jitter=False)
+    s.vanish("cat")
+    s.wait(30000)
+
+    s = scene("the readings stop while somebody stands at the bathroom door")
+    s.appear("a", far, "solid")
+    s.walk({"a": bath_out + (120,)})
+    s.walk({"a": bath + (110,)})
+    s.skip(300000)  # nothing for 5 min, then the sensor counts as offline: nobody was counted in meanwhile
+    s.wait(100000)
 
     s = scene("the readings stop while somebody is in the bathroom")
     s.appear("a", far, "solid")
@@ -682,8 +868,9 @@ def scripted():
 
 
 def numbers():
-    """One scene for each number of the tracker and the size test, made to end differently if the number is a little
-    off: (name, room, scene). The bedroom's sensor is at -400, 0; its bed lies from -100, 300 to 150, 500."""
+    """One scene for each number of the tracker, the size test and the quiet dots, made to end differently if the
+    number is a little off: (name, room, scene). The bedroom's sensor is at -400, 0; its bed lies from -100, 300 to
+    150, 500."""
     out = []
 
     def scene(name):
@@ -691,7 +878,7 @@ def numbers():
         out.append(("number: " + name, "bedroom", s))
         return s
 
-    def leave(s, who="a", wait=40000):
+    def leave(s, who="a", wait=80000):
         s.vanish(who)
         s.wait(wait)
 
@@ -755,6 +942,35 @@ def numbers():
     s.wait(9500)
     leave(s)
 
+    s = scene("9.5 s still in the closet's doorway is not gone in")  # STILL_MS, at a room door
+    s.appear("a", (250, 150), "solid")
+    s.walk({"a": (-250, 120, 120)}, jitter=False)
+    s.walk({"a": (-275, 25, 100)}, jitter=False)
+    s.wait(9500)
+    s.walk({"a": (-100, 150, 120)}, jitter=False)
+    s.vanish("a")
+    s.wait(70000)
+
+    s = scene("three samples of 38 points are not small yet")  # SMALL: in by the far door, trusted until shown small
+    s.appear("a", (250, 150), "dim")
+    for x in (200, 150, 60, -100, -125, -150):  # the last three are in range
+        s.move(250, a=(x, 150))
+    s.wait(30000)
+    leave(s)
+
+    s = scene("9.5 s in a rest zone and the size is still known")  # KEEP_MS: counted into the closet as a person
+    s.appear("a", (250, 150), "solid")
+    s.walk({"a": (-200, 200, 120)}, jitter=False)  # shown big on the way
+    s.walk({"a": (-120, 280, 120)}, jitter=False)
+    s.move(250, a=(-90, 310))
+    s.wait(9500)
+    s.actors["a"][3] = "middling"
+    s.walk({"a": (-250, 120, 100)}, jitter=False)
+    s.walk({"a": (-275, 25, 100)}, jitter=False)
+    s.vanish("a")
+    s.wait(20000)
+    come_out(s)
+
     s = scene("25 points at 3.6 m do not lean small")  # USUAL: seen far out afterwards, it is trusted
     s.appear("a", (-80, 170), "cat")
     for x, y in ((-83, 175), (-86, 180), (-90, 185)):
@@ -762,6 +978,41 @@ def numbers():
     s.walk({"a": (40, 200, 90)})
     s.walk({"a": (330, 120, 90)})
     leave(s)
+
+    def left_behind(s):  # somebody walks out of the bathroom, and the tracker leaves their dot on the floor
+        s.appear("a", (-380, 225), "solid")
+        s.walk({"a": (-90, 150, 120)}, jitter=False)
+
+    s = scene("6 points are a sign of life")  # LIFE
+    left_behind(s)
+    for _ in range(8):
+        s.wait(29750)
+        s.flash(250, a=6)
+    leave(s)
+
+    s = scene("11 cm are a sign of life")  # LIFE2
+    left_behind(s)
+    for _ in range(4):
+        s.shift(30000, a=(-79, 150))
+        s.shift(30000, a=(-90, 150))
+    leave(s)
+
+    s = scene("32 points wake a dot that was ended")  # WAKE: it is a new dot from then on, and one step makes it big
+    left_behind(s)
+    s.wait(200000)
+    s.flash(250, a=32)
+    s.move(250, a=(-70, 150))
+    s.wait(5000)
+    leave(s)
+
+    s = scene("32 cm wake a dot that was ended")  # WAKE2
+    left_behind(s)
+    s.wait(200000)
+    s.shift(250, a=(-122, 150))
+    s.move(250, a=(-142, 150))
+    s.wait(5000)
+    leave(s)
+
     return out
 
 

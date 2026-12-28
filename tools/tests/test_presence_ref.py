@@ -27,7 +27,8 @@ NOTHING = (False, False, 0, 0, False, 0, 0)
 MISTAKES = dict(
     STEP=260,
     HOLD=81,
-    HOLD_BEHIND=241,
+    UP_HOLD=241,
+    UP_HOLD_BEHIND=721,
     MOST=3,
     EMPTY=13,
     FORGET=7201,
@@ -49,6 +50,12 @@ MISTAKES = dict(
     QUICK2=85 * 85,
     QUICK_MS=3500,
     STILL_MS=9000,
+    KEEP_MS=9000,
+    QUIET_MS=121000,
+    LIFE=6,
+    LIFE2=12 * 12,
+    WAKE=35,
+    WAKE2=35 * 35,
     MID=62.0,
     WIDTH=27.0,
     STRONG=140,
@@ -79,6 +86,14 @@ def replay(case):
             e.reading(t, [tuple(v) for v in targets])
     e.advance(case["readings"][-1][0])
     return e.steps, [[k, [int(v) for v in state]] for k, state in e.changes]
+
+
+def changed(name):
+    """What a scene with a story changes: (step, state) in order."""
+    for n, room, scene in ref.scripted() + ref.numbers():
+        if n == name:
+            return ref.run(room, scene.out).changes
+    raise KeyError(name)
 
 
 def told(name):
@@ -155,6 +170,88 @@ class Stories(unittest.TestCase):
         self.assertIn(2, [s[PATH_PEOPLE] for s in states])
         self.assertTrue(any(s[PATH_LIT] and not s[UP] for s in states), "the door outlasts the room signal")
         self.assertEqual(states[-1], NOTHING)
+
+    def test_a_dot_left_on_the_floor_lets_go_of_the_light(self):
+        changes = changed("a dot is left on the floor when its person has gone")
+        self.assertEqual([state[UP] for _, state in changes], [True, False, True, False])
+        quiet = ref.QUIET_MS // ref.STEP
+        self.assertTrue(quiet + ref.UP_HOLD <= changes[1][0] < quiet + ref.UP_HOLD + 40, "2 min and the hold, no more")
+        self.assertTrue(changes[2][0] > changes[1][0] + 800, "and it counts again when it walks")
+
+    def test_a_dot_stuck_at_a_door_is_counted_in_once_it_shows_no_life(self):
+        changes = changed("a dot stays at the bathroom door when its person has gone in")
+        counted = next(k for k, state in changes if state[PATH_PEOPLE] == 1)
+        self.assertTrue(ref.QUIET_MS // ref.STEP <= counted < ref.QUIET_MS // ref.STEP + 40)
+        lit = [state[PATH_LIT] for k, state in changes if state[PATH_PEOPLE] == 1]
+        self.assertTrue(lit and all(lit), "the light stays up while they are in there")
+        self.assertEqual(changes[-1][1], NOTHING)
+
+    def test_a_dot_that_stands_still_in_a_closet_doorway_is_counted_in(self):
+        for name, count in (
+            ("somebody goes into the closet, and a cat walks off with their dot", ROOM_PEOPLE),
+            (
+                "somebody never shown to be a person goes into the closet, and a cat walks off with their dot",
+                ROOM_UNKNOWN,
+            ),
+        ):
+            changes = changed(name)
+            lit = next(k for k, state in changes if state[ROOM_LIT])
+            counted = next(k for k, state in changes if state[count] == 1)
+            self.assertTrue(ref.STILL_MS // ref.STEP <= counted - lit < ref.STILL_MS // ref.STEP + 12, name)
+            states = [state for _, state in changes]
+            self.assertEqual(max(s[ROOM_PEOPLE] + s[ROOM_UNKNOWN] for s in states), 1, name)
+            dark = next(k for k, state in changes if k > lit and not state[ROOM_LIT])
+            out = next(k for k, state in changes if k > counted and state[count] == 0)
+            self.assertTrue(out <= dark <= out + 40, "lit until they are out, whatever the dot did meanwhile: " + name)
+            self.assertEqual(states[-1], NOTHING, name)
+
+    def test_a_dot_that_only_stops_at_a_closet_door_counts_nobody(self):
+        for name in (
+            "somebody stops at the closet door, walks on and is shown small",
+            "number: 9.5 s still in the closet's doorway is not gone in",
+        ):
+            states = told(name)
+            self.assertEqual(max(s[ROOM_PEOPLE] + s[ROOM_UNKNOWN] for s in states), 0, name)
+            self.assertEqual(states[-1], NOTHING, name)
+
+    def test_a_cat_that_sat_in_a_closet_doorway_is_forgotten_like_one_that_went_in(self):
+        changes = changed("a cat sits in the closet's doorway and walks off")
+        self.assertEqual([state[ROOM_UNKNOWN] for _, state in changes], [0, 1, 0])
+        self.assertEqual(changes[-1][1], NOTHING)
+        self.assertTrue(ref.FORGET_UNKNOWN <= changes[-1][0] - changes[1][0] < ref.FORGET_UNKNOWN + 12)
+
+    def test_a_dot_left_beside_the_bed_lets_go_of_the_light(self):
+        changes = changed("a dot is left beside the bed when its person has gone")
+        self.assertEqual(changes[-1][1], NOTHING)
+        quiet = ref.QUIET_MS // ref.STEP
+        self.assertTrue(quiet + ref.UP_HOLD <= changes[-1][0] < quiet + ref.UP_HOLD + 60, "2 min and the hold, no more")
+
+    def test_what_a_dot_showed_before_it_lay_down_is_forgotten_whatever_the_readings_miss(self):
+        states = told("a cat leaves the bed with the dot of somebody who lay down")
+        self.assertEqual([s[UP] for s in states], [True, False])
+
+    def test_silence_counts_nobody_in(self):
+        changes = changed("the readings stop while somebody stands at the bathroom door")
+        self.assertEqual(max(state[PATH_PEOPLE] for _, state in changes), 0)
+        self.assertEqual(changes[-1][1], NOTHING)
+        self.assertTrue(changes[-1][0] > 300000 // ref.STEP, "the signals stay while the sensor is silent")
+
+    def test_a_cat_out_of_the_bathroom_is_not_taken_for_the_person_in_there(self):
+        changes = changed("a cat comes out of the bathroom while somebody is in there")
+        self.assertEqual([s[UP] for _, s in changes], [True, True, True, False, True, True, False])
+        self.assertEqual([s[PATH_PEOPLE] for _, s in changes], [0, 0, 1, 1, 0, 0, 0], "counted out when they do come")
+        cat = [k for k, _ in changes if 200000 <= k * ref.STEP < 228000]  # it is at the door from 206.8 s to 210.5 s
+        self.assertEqual(cat, [], "nothing changes for the cat")
+
+    def test_at_the_door_it_came_out_of_one_good_return_is_enough(self):
+        changes = changed("somebody stands in the bathroom's doorway before walking on")
+        later = [(k * ref.STEP, s) for k, s in changes if k * ref.STEP > 200000]  # first seen there at 206.84 s
+        self.assertEqual(later[0][0], 207250, "up within half a second, standing in the doorway")
+        self.assertEqual((later[0][1][UP], later[0][1][PATH_PEOPLE]), (True, 1), "and still counted behind the door")
+        self.assertEqual((later[1][0], later[1][1][PATH_PEOPLE]), (213250, 0), "counted out once seen walking")
+
+    def test_a_reading_sent_twice_is_one_measurement(self):
+        self.assertEqual(told("the sensor sends a reading twice"), [])
 
     def test_counts_are_forgotten_in_the_end(self):
         for name, least in (
