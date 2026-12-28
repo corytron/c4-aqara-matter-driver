@@ -194,7 +194,7 @@ The Lua engine also gives the same result as the reference on every step of the
 recording, in whatever order the dots of a reading are handed to it (the driver
 sorts them by distance). `aqara/shadow.lua`, which runs the engine on the
 controller's clock with a timer for each step, shows the same changes at the
-same steps in every scene (`tests/spec/shadow_spec.lua`); 39 mistakes put into
+same steps in every scene (`tests/spec/shadow_spec.lua`); 50 mistakes put into
 the wiring on purpose each make a test fail.
 
 ## 8. Open

@@ -743,13 +743,15 @@ describe("the presence devices", function()
 			t.pump()
 			assert.equal("Sensor Position (cm) needs two numbers on the sensor's grid, such as -400, 0",
 				t.row(ROOM, "Engine State"))
-			assert.equal(1, requests(t), "asked for positions at once")
 			property(t.dev[ROOM], "Sensor Position (cm)", "-400, 1200")
 			t.pump()
 			assert.truthy(t.row(ROOM, "Engine State"):find("^Sensor Position"))
+			t.pass(120000)
+			assert.equal(0, requests(t), "an engine that cannot run needs no positions")
 			property(t.dev[ROOM], "Sensor Position (cm)", " -400 ,0 ")
 			t.pump()
 			assert.equal("Up: no", t.row(ROOM, "Engine State"))
+			assert.equal(1, requests(t), "asked for positions at once")
 			assert.equal(1, logged(t, "presence engine: started in shadow mode, sensor at -400, 0; no zone has a role"))
 
 			property(t.dev[ZONE], "Zone Role", "Room Door")
@@ -858,9 +860,105 @@ describe("the presence devices", function()
 			assert.equal("The zone was deleted in the Aqara app", t.row(ZONE, "Status"))
 			assert.equal("Up: no", t.row(ROOM, "Engine State"), "a new zone 1: the device does not follow it yet")
 			t.dev[ZONE].Properties["Zone Role"] = nil -- a device that says nothing of a role: the bridge kept it
+			local asked = requests(t)
 			t.click("Re-link Device", { Device = tostring(ZONE), Zone = "TEST-SERIAL-1/1" })
 			assert.equal("Connected", t.row(ZONE, "Status"))
 			assert.equal("Up: no. Zone 1: off", t.row(ROOM, "Engine State"))
+			assert.equal(asked + 1, requests(t), "a re-link asks for positions at once")
+		end)
+
+		it("stops when its room's device says Off or goes, with the server away too", function()
+			local t = added()
+			zone_map(t, CLOSET)
+			property(t.dev[ZONE], "Zone Role", "Room Door")
+			property(t.dev[ROOM], "Sensor Position (cm)", "-400, 0")
+			property(t.dev[ROOM], "Presence Engine", "Shadow")
+			t.pump()
+			local at = 0
+			for i = 1, 12 do -- somebody is walking across the room
+				local r = scene.readings[i]
+				t.pass(r[1] - at)
+				at = r[1]
+				reading(t, r[2])
+			end
+			assert.equal("Up: yes. Zone 1: off", t.row(ROOM, "Engine State"))
+			fake.as(t.env, t.env.OnConnectionStatusChanged, 6001, 5580, "OFFLINE")
+			property(t.dev[ROOM], "Presence Engine", "Off")
+			t.pump()
+			assert.equal("Off", t.row(ROOM, "Engine State"))
+			assert.equal(1, logged(t, "presence engine: stopped (Off)"))
+			local lines = #t.lines
+			t.env.C4.advance(120000)
+			assert.equal(0, logged(t, "presence engine: Up: no"), "a stopped engine says nothing more")
+			assert.is_true(#t.lines - lines < 20)
+
+			property(t.dev[ROOM], "Presence Engine", "Shadow")
+			t.pump()
+			t.click("Log Diagnostics", {})
+			local engines = logged(t, "presence engine")
+			fake.as(t.env, t.env.ExecuteCommand, "AQARA_GOODBYE", { device_id = tostring(ROOM) })
+			t.click("Log Diagnostics", {})
+			assert.equal(engines, logged(t, "presence engine"), "no room device: no engine in the diagnostics")
+		end)
+
+		it("keeps an error of its own to itself: the sensor's signals go on", function()
+			local t = added()
+			zone_map(t, CLOSET)
+			property(t.dev[ZONE], "Zone Role", "Room Door")
+			property(t.dev[ROOM], "Sensor Position (cm)", "-400, 0")
+			property(t.dev[ROOM], "Presence Engine", "Shadow")
+			t.pump()
+			local theirs = require("aqara.shadow") -- the bridge's own, loaded with it
+			local reading_was, setup_was = theirs.reading, theirs.setup
+			finally(function() theirs.reading, theirs.setup = reading_was, setup_was end)
+			theirs.reading = function() error("a rule broke") end
+			reading(t, scene.readings[1][2])
+			reading(t, scene.readings[2][2])
+			assert.equal("Stopped by an error: see the Lua output", t.row(ROOM, "Engine State"))
+			assert.equal(1, logged(t, "presence engine: stopped by an error:"))
+			assert.equal(1, logged(t, "a rule broke"))
+			t.bytes(lab.text({ event = "attribute_updated", data = { 1, "3/1030/0", 0 } }))
+			t.bytes(lab.text({ event = "attribute_updated", data = { 1, "3/1030/0", 1 } }))
+			assert.equal("STATE_OPENED CLOSED OPENED", t.said(ZONE))
+			assert.equal("Stopped by an error: see the Lua output", t.row(ROOM, "Engine State"), "it stays stopped")
+			local asked = requests(t)
+			t.pass(120000)
+			assert.equal(asked, requests(t), "and needs no positions")
+
+			-- A changed setting lets it try again; an error while it is set up is kept in as well.
+			theirs.reading = reading_was
+			theirs.setup = function() error("the setup broke") end
+			property(t.dev[ZONE], "Zone Role", "Path Door")
+			t.pump()
+			assert.equal(1, logged(t, "the setup broke"))
+			assert.equal(2, logged(t, "presence engine: stopped by an error:"))
+			t.bytes(lab.text({ event = "attribute_updated", data = { 1, "3/1030/0", 0 } }))
+			assert.equal("STATE_OPENED CLOSED OPENED CLOSED", t.said(ZONE))
+			assert.equal(1, logged(t, "the setup broke"), "said once, not with every message of the sensor")
+			assert.equal("Stopped by an error: see the Lua output", t.row(ROOM, "Engine State"))
+			theirs.setup = setup_was
+			property(t.dev[ZONE], "Zone Role", "Room Door")
+			t.pump()
+			assert.equal("Up: no. Zone 1: off", t.row(ROOM, "Engine State"))
+		end)
+
+		it("tells what the sensor says before it looks after the engine", function()
+			local t = added()
+			zone_map(t, CLOSET)
+			property(t.dev[ZONE], "Zone Role", "Room Door")
+			property(t.dev[ROOM], "Sensor Position (cm)", "-400, 0")
+			property(t.dev[ROOM], "Presence Engine", "Shadow")
+			t.pump()
+			local before = #t.c4.calls_to("SendToDevice")
+			t.node({ occupied = false }) -- the zone is empty now, and its map is gone: both in one message
+			local order = {}
+			for i, call in ipairs(t.c4.calls_to("SendToDevice")) do
+				if i > before then
+					order[#order + 1] = call[2]
+				end
+			end
+			assert.same({ "AQARA_STATE", "AQARA_ENGINE" }, order)
+			assert.equal("Up: no. Zone 1: its squares are not known", t.row(ROOM, "Engine State"))
 		end)
 
 		it("drops the dots of a sensor that is offline, and says its state again to a device that starts", function()

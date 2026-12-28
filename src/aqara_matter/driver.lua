@@ -123,6 +123,7 @@ local function make_server()
 		model = server.model, registry = devices, log = log, timer = timer,
 		live = function() return server.live end,
 		look = function() devices:look(server.model) end,
+		ask = function() server:ask() end,
 		rooms = function()
 			local out, raw = {}, C4:GetDevicesByC4iName("roomdevice.c4i")
 			for id, name in pairs(type(raw) == "table" and raw or {}) do

@@ -59,11 +59,12 @@ local function dots_of(reading)
 end
 
 local function start(h)
-	local t = { clock = lab.clock(), shown = {}, steps = {}, logged = {}, set = 0 }
+	local t = { clock = lab.clock(), shown = {}, steps = {}, logged = {}, failed = {}, set = 0 }
 	t.shadow = shadow.new({
 		timer = t.clock.timer,
 		now = function() return t.clock.now + t.set end, -- set: what somebody set the controller's clock by
 		log = { always = function(...) t.logged[#t.logged + 1] = string.format(...) end },
+		failed = function(err) t.failed[#t.failed + 1] = tostring(err) end,
 		show = function(text)
 			t.shown[#t.shown + 1] = text
 			t.steps[#t.steps + 1] = t.shadow.engine and t.shadow.engine.steps - 1 -- the step that changed it
@@ -310,6 +311,21 @@ describe("the presence engine in shadow mode", function()
 		t.clock.to(t.clock.now + 60000)
 		assert.equal("Up: no. Zone 2: off. Zone 3: off", t.shown[#t.shown], "nobody is seen walking any more")
 		assert.equal(0, t.clock.count())
+	end)
+
+	it("stops for good when a step raises an error, and says so to its owner", function()
+		local t = start(named["one person: closet and back"])
+		t.play(1, 12)
+		assert.equal(1, t.clock.count())
+		t.shadow.engine.advance = function() error("a rule broke") end
+		t.clock.to(t.clock.now + 1000)
+		assert.equal(1, #t.failed)
+		assert.truthy(t.failed[1]:find("a rule broke", 1, true))
+		assert.equal(0, t.clock.count())
+		assert.is_nil(t.shadow.engine)
+		t.play(13, 20) -- readings go nowhere now
+		assert.equal(0, t.clock.count())
+		assert.equal(1, #t.failed)
 	end)
 
 	it("takes a clock that was set as no time at all", function()

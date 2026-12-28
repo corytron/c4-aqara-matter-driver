@@ -6,6 +6,7 @@
 --   local s = shadow.new({
 --     timer = f(ms, fn) -> { Cancel = }, now = f() -> ms, log =,
 --     show = f(text),      Engine State of the room's device; only when the text changes
+--     failed = f(error),   a step raised an error: the engine has stopped
 --   })
 --   s:setup(nil, "Off")    not running, and why
 --   s:setup({ at = { x, y },
@@ -144,8 +145,15 @@ function shadow:_arm()
 		local now = self:_now() -- while the timer still counts as running: a late one is a stall
 		self.timer = nil
 		if self.engine == e then
-			e:advance(now - 1)
-			self:_arm()
+			-- Nobody stands behind a timer to catch an error: it ends here.
+			local ok, err = pcall(function()
+				e:advance(now - 1)
+				self:_arm()
+			end)
+			if not ok then
+				self:stop()
+				self.o.failed(err)
+			end
 		end
 	end)
 	self.timer = mine

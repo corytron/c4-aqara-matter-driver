@@ -427,7 +427,11 @@ What it answers, its rules and their numbers, and what was measured:
 - **Failure.** Silence means nothing: a sensor with nobody moving sends nothing.
   While a sensor is out of reach the signals and counts stay (D12); once it
   counts as offline (D8) its dots are dropped without being counted anywhere.
-  After a restart of the driver the engine starts with nobody counted.
+  After a restart of the driver the engine starts with nobody counted. An
+  error inside the engine stops that sensor's engine, Engine State and the log
+  say so once, and the sensor's own signals go on: they are told first, and
+  the engine is looked after behind a barrier. A changed setting starts it
+  again.
 - **Limits:** [`presence-engine.md`](presence-engine.md) §3 and §8. Two people
   the sensor shows as one dot are one person to the engine.
 

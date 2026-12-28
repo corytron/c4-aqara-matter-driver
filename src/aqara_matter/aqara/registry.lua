@@ -21,8 +21,7 @@
 --   r:add(id, serial, zone)    a device was made for a place
 --   r:relink(id, serial, zone) a device follows another place from now on
 --   r:follower(serial, zone)   the device that follows it, or nil
---   r:keeps(serial)            whether one of its devices keeps still people, which needs positions
---   r:wants(serial)            whether positions are needed: for that, or for its presence engine
+--   r:wants(serial)            whether positions are needed: a device keeps still people, or the engine runs
 --   r:engine(serial)           aqara/shadow.lua of that sensor, or nil
 --   r:stop()
 --
@@ -58,7 +57,7 @@ registry.EVENTS = {
 }
 
 function registry.new(o)
-	local r = setmetatable({ o = o, devices = {}, clocks = {}, still = {}, shadows = {} }, registry)
+	local r = setmetatable({ o = o, devices = {}, clocks = {}, still = {}, shadows = {}, failed = {} }, registry)
 	r.took = { count = 0, longest = 0, old = 0, readings = 0 }
 	local clocks = o.load("clocks")
 	for serial, c in pairs(type(clocks) == "table" and clocks or {}) do
@@ -113,7 +112,7 @@ function registry:_follow(id, d)
 			self:_tell(d, {})
 			local engine = is == false and d.zone == registry.ROOM and self.shadows[d.serial]
 			if engine then
-				engine:offline() -- D8 has run out: what the sensor showed last is stale
+				self:_guard(d.serial, engine.offline, engine) -- D8 has run out: what the sensor showed last is stale
 			end
 		end,
 		ended = function()
@@ -275,23 +274,11 @@ function registry:_positions(model, data)
 		if self:_still(serial):reading(list, self.o.now()) then
 			self:look(model, serial)
 		end
-		if self.shadows[serial] then
-			self.shadows[serial]:reading(list)
+		local engine = self.shadows[serial]
+		if engine then
+			self:_guard(serial, engine.reading, engine, list)
 		end
 	end
-end
-
-function registry:wants(serial)
-	for _, d in pairs(self.devices) do
-		if d.serial == serial and not d.stored.ended and (d.keep or (d.engine and d.zone == registry.ROOM)) then
-			return true
-		end
-	end
-	return false
-end
-
-function registry:engine(serial)
-	return self.shadows[serial]
 end
 
 local function place_of(text)
@@ -302,14 +289,67 @@ local function place_of(text)
 	end
 end
 
+local function keeps(self, serial)
+	for _, d in pairs(self.devices) do
+		if d.serial == serial and d.keep and not d.stored.ended then
+			return true
+		end
+	end
+	return false
+end
+
+function registry:wants(serial)
+	if keeps(self, serial) then
+		return true
+	end
+	for _, d in pairs(self.devices) do
+		if d.serial == serial and d.zone == registry.ROOM and not d.stored.ended and d.engine and place_of(d.at) then
+			return not self.failed[serial]
+		end
+	end
+	return false
+end
+
+function registry:engine(serial)
+	return self.shadows[serial]
+end
+
+-- The presence engine is an experiment beside the sensor's own signals: an
+-- error in it stops that sensor's engine, is said once, and goes no further.
+-- It starts again when one of its settings is changed.
+function registry:_failed(serial, err)
+	local engine = self.shadows[serial]
+	self.shadows[serial], self.failed[serial] = nil, true
+	self.o.log.always("presence engine: stopped by an error: %s", tostring(err))
+	if engine then
+		pcall(engine.stop, engine)
+	end
+	local id = self:follower(serial, registry.ROOM)
+	if id then
+		self.o.send(id, "AQARA_ENGINE",
+			{ key = serial .. "/" .. registry.ROOM, text = "Stopped by an error: see the Lua output" })
+	end
+end
+
+function registry:_guard(serial, fn, ...)
+	local ok, err = pcall(fn, ...)
+	if not ok then
+		self:_failed(serial, err)
+	end
+end
+
 -- The presence engine of a sensor (section 5.10): it runs while the room's
 -- device says Shadow, with the roles of the zones' devices and the squares the
 -- sensor reports for those zones. A sensor that is out of reach keeps what it
--- had: its attributes are the last ones known.
-function registry:_engine(s)
+-- had: its attributes are the last ones known. s: the sensor as the model has
+-- it, or nil when the server has nothing to say: then an engine can only stop.
+function registry:_engine(serial, s)
+	if self.failed[serial] then
+		return
+	end
 	local room, roles = nil, {}
 	for _, d in pairs(self.devices) do
-		if d.serial == s.serial and not d.stored.ended then
+		if d.serial == serial and not d.stored.ended then
 			if d.zone == registry.ROOM then
 				room = d
 			elseif registry.ROLES[d.role] then
@@ -317,7 +357,7 @@ function registry:_engine(s)
 			end
 		end
 	end
-	local serial, sh = s.serial, self.shadows[s.serial]
+	local sh = self.shadows[serial]
 	if not room then
 		if sh then
 			sh:stop()
@@ -328,6 +368,7 @@ function registry:_engine(s)
 	if not sh then
 		sh = shadow.new({
 			timer = self.o.timer, now = self.o.now, log = self.o.log,
+			failed = function(err) self:_failed(serial, err) end,
 			show = function(text)
 				local id = self:follower(serial, registry.ROOM)
 				if id then
@@ -344,6 +385,9 @@ function registry:_engine(s)
 	if not at then
 		return sh:setup(nil, "Sensor Position (cm) needs two numbers on the sensor's grid, such as -400, 0")
 	end
+	if not s then
+		return
+	end
 	local zones, unknown = {}, {}
 	for zone, role in pairs(roles) do
 		local squares = s.zones[zone] and s.squares and s.squares[zone]
@@ -357,14 +401,6 @@ function registry:_engine(s)
 	sh:setup({ at = at, zones = zones, unknown = unknown })
 end
 
-function registry:keeps(serial)
-	for _, d in pairs(self.devices) do
-		if d.serial == serial and d.keep and not d.stored.ended then
-			return true
-		end
-	end
-	return false
-end
 
 -- The sensor's counts, in the room and every zone, go through aqara/still.lua
 -- once for each picture of it, whoever follows them.
@@ -397,7 +433,6 @@ function registry:look(model, serial)
 		if seen[one] then
 			self:_reachable(seen[one]) -- also for a sensor without a device yet
 			self:_kept(seen[one])
-			self:_engine(seen[one])
 		end
 	end
 	for _, d in pairs(self.devices) do
@@ -439,6 +474,17 @@ function registry:look(model, serial)
 		end
 	end
 	self:_flush()
+	-- The engines last: what the sensor itself says has gone out by now (D14).
+	for one, s in pairs(seen) do
+		self:_guard(one, self._engine, self, one, s or nil)
+	end
+	if not serial then
+		for one in pairs(self.shadows) do
+			if seen[one] == nil then
+				self:_guard(one, self._engine, self, one, nil) -- the server no longer lists its sensor
+			end
+		end
+	end
 end
 
 -- Kept after the devices have been told: it takes time.
@@ -513,6 +559,8 @@ function registry:relink(id, serial, zone)
 	d.configured = true
 	self:_configure(d, key(old))
 	self:_save()
+	self.failed[serial], self.failed[old.serial] = nil, nil
+	self:_guard(old.serial, self._engine, self, old.serial, nil) -- the place it left
 end
 
 -- Devices that were deleted while the bridge was not running are still
@@ -525,6 +573,7 @@ function registry:tidy()
 			d.rules:stop()
 			self.devices[id] = nil
 			self.dirty = true
+			self:_guard(d.serial, self._engine, self, d.serial, nil)
 		end
 	end
 	self:_flush()
@@ -559,6 +608,9 @@ function registry:hello(params)
 	at = at ~= "" and at or nil
 	local role = registry.ROLES[params.role] and params.role or nil
 	local wanted = self:wants(d.serial)
+	if engine ~= d.engine or at ~= d.at or role ~= d.role then
+		self.failed[d.serial] = nil -- a changed setting: an engine that an error stopped may try again
+	end
 	if keep ~= d.keep or engine ~= d.engine or at ~= d.at or role ~= d.role then
 		d.keep, d.engine, d.at, d.role, self.dirty = keep, engine, at, role, true
 	end
@@ -573,6 +625,7 @@ function registry:hello(params)
 	end
 	d.rules:again()
 	self:_flush()
+	self:_guard(d.serial, self._engine, self, d.serial, nil) -- Off is Off without a word from the server
 	return true, wanted ~= self:wants(d.serial)
 end
 
@@ -582,6 +635,7 @@ function registry:goodbye(id)
 		d.rules:stop()
 		self.devices[d.id] = nil
 		self:_save()
+		self:_guard(d.serial, self._engine, self, d.serial, nil)
 	end
 end
 
