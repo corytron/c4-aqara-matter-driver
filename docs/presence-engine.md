@@ -156,7 +156,7 @@ one who looked out. A door counts at most two of a kind.
 
 "Somebody is up" ends when no walker has been seen for 60 s, or for 3 min while
 a person is counted behind any door: somebody in the bathroom will come back.
-With 20 s the signal ended and came back within 30 s 41 times in the recording;
+With 20 s the signal ended and came back within 30 s 36 times in the recording;
 with these holds, 7 times (§6.1).
 
 ### 4.7 Dots the engine ends itself
@@ -197,26 +197,28 @@ its size like any dot on the open floor.
 
 ## 6. What was measured
 
-**The recording:** 47 hours of one bedroom since its zones were last changed
+**The recording:** 48 hours of one bedroom between two changes of its zones
 (two people, cats, a bathroom door and a closet door near the sensor), played
-through the reference reading by reading. Nobody wrote down what happened in
-those hours. What a dot was is read from the dots themselves, and from how
-many person-sized dots went through a door each way. **The simulation:**
-40,960 scenes put together from the tracks of that recording (one person, two
-people on their own ways, two people together, nights with everybody asleep
-and pets about), run through the same file.
+through the reference reading by reading. The rest zone is the bed as its
+owner drew it at the end of those hours, 16 squares; while they ran, the zone
+had 10 of them. Nobody wrote down what happened in those hours. What a dot was
+is read from the dots themselves, and from how many person-sized dots went
+through a door each way. **The simulation:** 40,960 scenes put together from
+the tracks of that recording (one person, two people on their own ways, two
+people together, nights with everybody asleep and pets about), run through the
+same file.
 
 ### 6.1 The recording
 
 | | Rules as first built | Rules now |
 | --- | --- | --- |
-| "Somebody is up": spells, minutes, the longest | 164, 378, 155 min | 99, 336, 27 min |
-| ended and came back within 30 s | 41 times | 7 times |
-| Path door lit: spells, minutes, the longest | 53, 404, 84 min | 54, 329, 77 min |
+| "Somebody is up": spells, minutes, the longest | 159, 384, 155 min | 101, 342, 27 min |
+| ended and came back within 30 s | 36 times | 7 times |
+| Path door lit: spells, minutes, the longest | 53, 408, 84 min | 54, 331, 77 min |
 | Room door lit: spells, minutes, the longest | 30, 61, 37 min | 29, 61, 37 min |
 
 Every spell of a door's signal starts at the step it started at before (53 and
-30 spells). Of the 164 starts of "somebody is up", 153 come within 0.5 s of
+30 spells). Of the 159 starts of "somebody is up", 148 come within 0.5 s of
 where they were, 6 come 0.75 to 4.25 s later and 5 are gone. Each difference
 was looked up in the raw readings:
 
@@ -239,27 +241,29 @@ was looked up in the raw readings:
   about a second after the first step into the room, sooner when they stand
   in the doorway first.
 
-On the 31 hours of the recording that the sensor's own AI detection had
-labelled, the rules as first built gave "up" within 1 / 2 / 3 s of a walk from
-the bed in 79 / 97 / 99 % of 112 walks, the path door lit when the person
-reached it 61 times of 61, and the room door lit within 1 s 11 times of 11.
-None of those starts has moved by more than 0.5 s (above).
+The walks of the 31 hours that the sensor's own AI detection had labelled
+were cut out of the recording. A walk from the bed starts when its dot last
+stood still at the bed. "Up" came within 1 / 2 / 3 s of that in 84 / 98 /
+100 % of 91 walks; of the 36 that began with the signal off, in 58 / 94 /
+100 %. The path door was lit when a walker was lost at it, 66 times of 66. The
+room door lit within 1 s of a dot reaching its strip 34 times of 35; the one
+was a weak dot first seen at the door.
 
 ### 6.2 The simulation
 
 | | Wanted | One person | Two, apart | Two, together |
 | --- | --- | --- | --- | --- |
-| "Up" within 1 s of the first step off the bed | 99 % | 69.5 % | 83.5 % | 83.3 % |
-| within 2 s | | 96.9 % | 98.2 % | 99.2 % |
-| "Up" ends on a person in view, per 1,000 walks | under 1 | 23 | 25 | 25 |
-| Path door lit before the person reaches it | 98 % | 99.9 % | 99.9 % | 100 % |
-| Path door dark, share of the time somebody is inside | | 0.04 % | 0.10 % | 0.00 % |
-| Path door ends within 60 s of back in bed | 95 % | 97.8 % | 96.2 % | 96.3 % |
-| Room door lit within 1 s | 99 % | 98.0 % | 97.9 % | 97.6 % |
-| Room door ends within 10 s of leaving | 95 % | 69.6 % | 73.0 % | 78.8 % |
-| Room door never dark during a stay | 99.5 % | 100 % | 99.5 % | 98.5 % |
-| Two behind a path door, one leaves: dark over the other | | | 0 of 575 | 1 of 1,393 |
-| Two behind a room door, one leaves: dark over the other | | | 2 of 52 | 11 of 482 |
+| "Up" within 1 s of the start of a walk from the bed | 99 % | 63.5 % | 78.3 % | 80.4 % |
+| within 2 s | | 94.1 % | 96.6 % | 97.3 % |
+| "Up" ends on a person in view, per 1,000 walks | under 1 | 22 | 30 | 23 |
+| Path door lit before the person reaches it | 98 % | 99.9 % | 100 % | 100 % |
+| Path door dark, share of the time somebody is inside | | 0.02 % | 0.04 % | 0.00 % |
+| Path door ends within 60 s of back in bed | 95 % | 98.3 % | 96.3 % | 97.2 % |
+| Room door lit within 1 s | 99 % | 98.0 % | 98.2 % | 98.0 % |
+| Room door ends within 10 s of leaving | 95 % | 70.8 % | 74.0 % | 78.7 % |
+| Room door never dark during a stay | 99.5 % | 99.8 % | 99.6 % | 99.6 % |
+| Two behind a path door, one leaves: dark over the other | | | 0 of 544 | 0 of 1,301 |
+| Two behind a room door, one leaves: dark over the other | | | 0 of 49 | 3 of 521 |
 
 With everybody asleep (113 nights): "up" started 4.8 times per 30 nights,
 the path door 0.5 times, the room door 11.7 times.
@@ -269,7 +273,7 @@ Not met, and why:
 - **"Up" within 1 s:** the radar needs the first steps to tell a person from a
   pet (E2). A second walker helps: one of the two is usually seen sooner.
 - **"Up" ending on a person in view:** walkers whose returns stay weak all the
-  way (E3, E7). As first built it was 47 to 75 per 1,000.
+  way (E3, E7). As first built it was 44 to 75 per 1,000.
 - **The room door ending in time:** a walk out that is not seen as a person
   leaves the count standing until it is forgotten (E10).
 - **A room door dark over the second of two people:** they went in as one dot
@@ -296,8 +300,8 @@ every step of every scene. A mistake put into any of the 40 numbers on
 purpose changes at least one scene; a test makes sure of it. The vectors hold
 made-up rooms, never a recording.
 
-The Lua engine also gives the same result as the reference on every step of 50
-recorded hours (724,252 steps), in whatever order the dots of a reading are
+The Lua engine also gives the same result as the reference on every step of 51
+recorded hours (731,453 steps), in whatever order the dots of a reading are
 handed to it (the driver sorts them by distance), and on 1,200 simulated scenes
 with one and two people, pets and sleepers. `aqara/shadow.lua`, which runs the
 engine on the controller's clock with a timer for each step, shows the same
@@ -325,7 +329,7 @@ changes at the same steps in every scene (`tests/spec/shadow_spec.lua`).
 - The first light for somebody who comes in by a far door: far trust waits for
   75 cm of travel, 1.5 s after the dot was first seen on the one walk logged.
 - Whether 2 min and 10 s are the right waits before the engine ends a dot
-  itself (§4.7). In the 47 hours it ended 16 dots for showing no life and 13
+  itself (§4.7). In the 48 hours it ended 16 dots for showing no life and 13
   for standing still at the closet door, and the closet's minutes did not
   change.
 - Which attribute tells where the sensor sits on its grid. Attribute 2 of
