@@ -1,8 +1,8 @@
 # The presence engine: who is up, who is behind a door
 
-Status: **draft for the maintainer's review** (#47, design contract §5.10, D19
-to D25). The engine runs in **shadow mode** only: it writes to the log what it
-would report and changes nothing in Control4.
+Status: **approved by the maintainer**, 2026-12-28 (#47, design contract
+§5.10, D19 to D25). The engine runs in **shadow mode** only: it writes to the
+log what it would report and changes nothing in Control4.
 
 ## 1. What it answers
 

@@ -1,7 +1,9 @@
 # Design contract: the first version
 
 Status: **approved by the maintainer**, 2026-12-25
-([#5](https://github.com/corytron/c4-aqara-matter-driver/issues/5)). A change
+([#5](https://github.com/corytron/c4-aqara-matter-driver/issues/5)); D19 to
+D25, the presence engine, on 2026-12-28
+([#47](https://github.com/corytron/c4-aqara-matter-driver/issues/47)). A change
 to a rule changes this page in the same pull request. The reasons are in the
 edge cases:
 [server](edge-cases-matter-server.md) (M), [sensor](edge-cases-fp400.md) (F, Z,
