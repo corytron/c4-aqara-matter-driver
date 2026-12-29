@@ -8,6 +8,8 @@
 --     timer = f(ms, fn) -> { Cancel = }, now = f() -> ms, log =,
 --     show = f(text),      Engine State of the room's device; only when the text changes
 --     failed = f(error),   a step raised an error: the engine has stopped
+--     waits = { up =, behind =, path = },   optional: seconds, each only where it is set (D30). An engine starts with
+--                          them; its owner changes the table and then says wait(name)
 --     signals = f(),       optional; in On: a signal or a count has changed, before it is logged
 --   })
 --   s:live(on)             On or shadow; the engine goes on as it is. Before setup(), so that the start says which
@@ -18,6 +20,8 @@
 --             unknown = { zone, ... } })     zones with a role whose squares the sensor does not tell
 --                          the same setup again changes nothing; another one starts with nobody counted. Where only
 --                          a door's forget time is another, the engine goes on with it and keeps what it counted
+--   s:wait(name)           one of the waits is another now: the engine goes on with it and keeps what it counted
+--   shadow.says(name, seconds)   that wait in words
 --   s:reading(list, n, stamp)   model.positions(): { { id =, x =, y =, dyn =, mms = }, ... }; n: the event's
 --                          number; stamp: the sensor's own time for it (model.stamp), which times the reading (D26)
 --   s:offline()            the sensor counts as offline (D8): its dots are dropped
@@ -204,6 +208,23 @@ function shadow:_times(cfg)
 	end
 end
 
+-- The waits before a signal ends, in the log's order and words (D30).
+shadow.WAITS = { "up", "behind", "path" }
+local SAYS = {
+	up = "up ends after %d s", behind = "up ends after %d s while somebody is behind a door",
+	path = "a path door ends after %d s",
+}
+
+function shadow.says(name, seconds)
+	return string.format(SAYS[name], seconds)
+end
+
+function shadow:wait(name)
+	if self.engine then
+		self.engine:set_wait(name, (self.o.waits or {})[name])
+	end
+end
+
 -- The quick answer for a setup that is the one before, table for table (the
 -- model hands out the same squares for the same map).
 local function same(a, b)
@@ -263,10 +284,20 @@ function shadow:setup(cfg, why)
 		said[#said + 1] = string.format("zone %d %s (%d squares%s)", zone, z.role, #z.squares,
 			(z.forget or engine.FORGET) ~= engine.FORGET and ", forgets after " .. z.forget .. " min" or "")
 	end
+	if #said == 0 then
+		said[1] = "no zone has a role"
+	end
 	self.sig, self.doors, self.unknown = sig, doors, cfg.unknown or {}
 	self.changes, self.readings, self.pointless = 0, 0, 0
 	self.t0 = self:_now()
 	self.engine = engine.new({ rest = rest, doors = doors, sensor = cfg.at, t0 = self.t0 })
+	for _, name in ipairs(shadow.WAITS) do
+		self:wait(name)
+		local seconds = (self.o.waits or {})[name]
+		if seconds and seconds ~= engine.WAITS[name] then
+			said[#said + 1] = shadow.says(name, seconds)
+		end
+	end
 	self.engine.changed = function() self:_changed() end
 	self.engine.quieted = function(_, d, still, thing)
 		if thing then -- E21: a machine. Its spot is where its steady count began.
@@ -279,7 +310,7 @@ function shadow:setup(cfg, why)
 	end
 	self.o.log.always("presence engine: started %s, sensor at %d, %d; %s",
 		self.on and "with its signals in programming" or "in shadow mode", cfg.at[1], cfg.at[2],
-		#said > 0 and table.concat(said, ", ") or "no zone has a role")
+		table.concat(said, ", "))
 	self:_show(self:_text())
 end
 

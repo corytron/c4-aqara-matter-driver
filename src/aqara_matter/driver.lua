@@ -207,11 +207,22 @@ end
 -- empty stops the loop. A value set before late init (the replay of the
 -- properties) waits for late init, which starts the loop last. A release
 -- build registers no handler: it has neither the row nor the module.
+local devcmds
 if devloop then
 	devloop.TREES = { "aqara_presence" }
 	dispatch.commands["DEV_LOG"] = function(params)
 		print(tostring(params.source) .. " " .. tostring(params.line))
 	end
+	-- What only a signed command of the dev loop reaches (docs/dev-loop.md).
+	devcmds = base.dev_module("aqara.devcmds")
+	if devcmds then
+		devcmds = devcmds.new({
+			log = log, send = send, devices = function() return late_init_done and devices or nil end,
+			load = function(name) return C4:PersistGetValue(name) end,
+			save = function(name, value) C4:PersistSetValue(name, value) end,
+		})
+	end
+	devloop.set_signed_commands(devcmds and devcmds.commands)
 	dispatch.properties["Dev_Server"] = function(value)
 		local host = trimmed(value)
 		if host == "" then
@@ -235,6 +246,9 @@ function OnDriverLateInit()
 	base.late_init()
 	make_server()
 	late_init_done = true
+	if devcmds then
+		base.guarded("devcmds", devcmds.start) -- before the first engine starts
+	end
 	current = nil
 	connect()
 	-- Dev builds: the dev loop starts last, so a reload pushed through it

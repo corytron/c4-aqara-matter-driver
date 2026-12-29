@@ -1402,6 +1402,158 @@ describe("the presence devices", function()
 				assert.equal(1, logged(t, "presence engine (shadow): " .. INSIDE))
 			end)
 
+			-- The bridge's development commands (docs/dev-loop.md), as a signed command of the dev loop runs them.
+			describe("with the development commands", function()
+				local function run(t, command, params)
+					local err = fake.as(t.env, require("common.devloop").execute, command, params)
+					t.pump()
+					return err
+				end
+				local function forget(t) return t.row(ZONE, "Forget After (minutes)") end
+
+				it("changes a wait of the running engine, in On and in Shadow, and loses nothing", function()
+					for _, mode in ipairs({ "On", "Shadow" }) do
+						local t = added()
+						on(t, mode)
+						inside(t)
+						local started, configured = logged(t, "presence engine: started"), t.hellos(ZONE)
+						t.pass(60000)
+						assert.equal(INSIDE, t.row(ROOM, "Engine State"), "3 min with somebody behind a door")
+						assert.is_nil(run(t, "Engine Wait", { NAME = "behind", SECONDS = "30" }))
+						t.pass(1000)
+						assert.equal("Up: no. Zone 1: in use, 1 person", t.row(ROOM, "Engine State"), "the count stays")
+						assert.equal(started, logged(t, "presence engine: started"), "the engine goes on")
+						assert.equal(configured, t.hellos(ZONE))
+						assert.equal(1, logged(t,
+							"up ends after 30 s while somebody is behind a door from now on (development command)"))
+						assert.equal(mode == "On" and "0 1 1" or "0 0 0", signals(t))
+					end
+				end)
+
+				it("keeps a wait across a reload, names it when the engine starts, and puts it back", function()
+					local t = added()
+					on(t)
+					run(t, "Engine Wait", { NAME = "up", SECONDS = "90" })
+					run(t, "Engine Wait", { NAME = "path", SECONDS = "20" })
+					local function reload()
+						fake.as(t.env, t.env.OnDriverDestroyed)
+						t.boot("DIT_UPDATING", true)
+						zone_map(t, CLOSET)
+						return logged(t, "zone 1 room (3 squares), up ends after 90 s"), logged(t, "a path door ends after 20 s,")
+					end
+					local named, path = reload()
+					assert.is_true(named > 0)
+					assert.equal(0, path, "20 s is what it is anyway")
+					assert.same({ up = 90, path = 20 }, t.c4:PersistGetValue("dev_waits"))
+					run(t, "Engine Wait", { NAME = "up", SECONDS = "default" })
+					assert.equal(1, logged(t, "up ends after 45 s from now on, its default (development command)"))
+					assert.same({ path = 20 }, t.c4:PersistGetValue("dev_waits"))
+					assert.equal(named, (reload()), "not named any more")
+				end)
+
+				it("refuses another name or another time, with one warning", function()
+					local t = added()
+					on(t)
+					for i, p in ipairs({
+						{ NAME = "up", SECONDS = "4" }, { NAME = "up", SECONDS = "1801" }, { NAME = "up", SECONDS = "45.5" },
+						{ NAME = "up" }, { NAME = "down", SECONDS = "60" }, { SECONDS = "60" }, { NAME = "down", SECONDS = "default" },
+					}) do
+						run(t, "Engine Wait", p)
+						assert.equal(i, logged(t, "Engine Wait: nothing changed"))
+					end
+					assert.is_nil(t.c4:PersistGetValue("dev_waits"))
+					for i, p in ipairs({
+						{ ZONE = "1", MINUTES = "0" }, { ZONE = "1", MINUTES = "121" }, { ZONE = "1" }, { MINUTES = "5" },
+						{ ZONE = "0", MINUTES = "5" }, { ZONE = "2", MINUTES = "5" }, { ZONE = "1", MINUTES = "5", DEVICE = "7" },
+					}) do
+						run(t, "Zone Forget", p)
+						assert.equal(i, logged(t, "Zone Forget: nothing changed"))
+					end
+					assert.equal("30", forget(t))
+					for _, limit in ipairs({ "5", "1800" }) do
+						run(t, "Engine Wait", { NAME = "up", SECONDS = limit })
+						assert.equal(tonumber(limit), t.c4:PersistGetValue("dev_waits").up)
+					end
+				end)
+
+				it("sets a door's forget time on the zone's device, which tells the bridge", function()
+					local t = added()
+					on(t)
+					inside(t)
+					run(t, "Zone Forget", { ZONE = "1", MINUTES = "12" })
+					assert.equal("12", forget(t), "Composer shows it")
+					assert.equal(1, logged(t, "presence engine: zone 1 forgets after 12 min from now on"))
+					assert.equal(INSIDE, t.row(ROOM, "Engine State"))
+					assert.equal(1, logged(t, "Forget After (minutes): 12, it was 30 (development command)"))
+					run(t, "Zone Forget", { ZONE = "1", MINUTES = "default" })
+					assert.equal("30", forget(t))
+					assert.equal(1, logged(t, "presence engine: zone 1 forgets after 30 min from now on"))
+					property(t.dev[ZONE], "Zone Role", "Rest")
+					t.pump()
+					run(t, "Zone Forget", { ZONE = "1", MINUTES = "5" })
+					assert.equal("30", forget(t), "no door")
+					-- Only for the zone the device follows, and only within the property's bounds.
+					local key = "TEST-SERIAL-1/1"
+					for _, p in ipairs({ { key = "OTHER/1", minutes = "5" }, { minutes = "5" }, { key = key, minutes = "0" },
+						{ key = key, minutes = "121" }, { key = key } }) do
+						t.c4:SendToDevice(ZONE, "DEV_FORGET", p)
+						t.pump()
+						assert.equal("30", forget(t))
+					end
+				end)
+
+				it("asks which sensor, when two have a door of that number", function()
+					local t = added()
+					on(t)
+					local commands = require("aqara.devcmds").new({
+						log = log, send = function(...) t.sent = { ... } end,
+						devices = function()
+							return { devices = {
+								[11] = { id = 11, zone = 1, role = "room", serial = "A", stored = {} },
+								[12] = { id = 12, zone = 1, role = "path", serial = "B", stored = {}, forget = 10 },
+								[13] = { id = 13, zone = 1, role = "path", serial = "C", stored = { ended = "deleted" } },
+							} }
+						end,
+					}).commands
+					commands.Zone_Forget({ ZONE = "1", MINUTES = "7" })
+					assert.is_nil(t.sent)
+					assert.equal(1, logged(t, "add DEVICE=11 or 12"))
+					commands.Zone_Forget({ ZONE = "1", MINUTES = "7", DEVICE = "12" })
+					assert.same({ 12, "DEV_FORGET", { key = "B/1", minutes = 7 } }, t.sent)
+				end)
+
+				it("are not in a release build: it runs with its own waits, whatever is stored, and its devices stay", function()
+					package.preload["common.build_kind"] = function() return "release" end
+					finally(function() package.preload["common.build_kind"] = nil end)
+					local t = added()
+					assert.is_nil(package.loaded["aqara.devcmds"])
+					t.c4:PersistSetValue("dev_waits", { up = 90, behind = 30 })
+					fake.as(t.env, t.env.OnDriverDestroyed)
+					t.boot("DIT_UPDATING", true)
+					on(t)
+					assert.is_true(logged(t, "presence engine: started") > 0)
+					assert.equal(0, logged(t, "up ends after"))
+					inside(t)
+					t.pass(60000)
+					assert.equal(INSIDE, t.row(ROOM, "Engine State"), "3 min, not 30 s")
+					t.c4:SendToDevice(ZONE, "DEV_FORGET", { key = "TEST-SERIAL-1/1", minutes = "5" })
+					for _, name in ipairs({ "Engine Wait", "Zone Forget" }) do
+						fake.as(t.env, t.env.ExecuteCommand, name, { NAME = "up", SECONDS = "90", ZONE = "1", MINUTES = "5" })
+					end
+					t.pump()
+					assert.equal("30", forget(t))
+					assert.equal(0, logged(t, "development command"))
+				end)
+
+				it("cannot be run through the dispatch table of a development build", function()
+					local t = added()
+					on(t)
+					fake.as(t.env, t.env.ExecuteCommand, "Engine Wait", { NAME = "up", SECONDS = "90" })
+					t.click("Engine Wait", { NAME = "up", SECONDS = "90" })
+					assert.is_nil(t.c4:PersistGetValue("dev_waits"))
+				end)
+			end)
+
 			it("ends what was on for a device that is let go", function()
 				local t = added()
 				local seen = watch(t)

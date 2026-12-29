@@ -252,8 +252,8 @@ changed; the Hue project's later additions to it (a timer guard,
   `devloop*`, `devkey*` or `devcmds*`, and the Release workflow's
   comparison of every packaged file with the commit accepts only those as
   missing ([`cicd-gitops-design.md`](cicd-gitops-design.md), section 5.4).
-  The scaffold driver has neither yet; the probe work and the design contract
-  name the driver's development commands.
+  The driver has no redactor yet; its commands are under
+  [Development commands](#development-commands).
 - `OnDriverDestroyed` cancels the driver's own timers and closes its own
   connections: the reload calls it before it loads the new code, while the
   loop's own state outlives the reload.
@@ -562,6 +562,34 @@ the dev key signed, and the key never crosses the wire.
   what the sensor or a room does (a setting on the sensor, a contact that
   programming acts on) runs only when the owner has said the room is free
   (`CLAUDE.md`), and the brief says how it is put back.
+- **Engine Wait** sets how long the presence engine of every sensor waits
+  before a signal ends ([`design.md`](design.md) D30), on the running engine:
+  `NAME=up` ("somebody is up"), `behind` (the same while somebody is counted
+  behind a door) or `path` (a path door), `SECONDS=` 5 to 1800, or `default`,
+  which puts the engine's own wait back. An `up` under 10 s can last 10 s
+  (`presence-engine.md` §4.6). It is kept across a reload (stored as `dev_waits`,
+  which only `aqara/devcmds.lua` reads), and the engine's start line names every
+  wait that is not the default:
+
+  ```
+  tools/devctl.py run "Engine Wait" NAME=up SECONDS=60
+  tools/devctl.py run "Engine Wait" NAME=up SECONDS=default
+  ```
+
+- **Zone Forget** sets a door's Forget After (D28), `MINUTES=` 1 to 120 or
+  `default` (30), for the door zone with that number; `DEVICE=<its device's id>`
+  as well where two sensors have one. The zone's device changes its own property,
+  so Composer shows it, and tells the bridge as if it had been typed there. Put
+  it back by setting the old value, which the bridge's line names:
+
+  ```
+  tools/devctl.py run "Zone Forget" ZONE=4 MINUTES=10
+  ```
+
+  The device hears of it by a message (`DEV_FORGET`), as of its code
+  (`DEV_RELOAD`), having no loop of its own. That one is not signed: in a
+  project with development builds another driver could send it, and could
+  change this one property within its bounds and nothing else.
 - **Redaction.** A driver that comes to hold a secret installs a redactor
   ([The polling device](#the-polling-device)), so even a development
   command that printed the secret would not put it on the wire. For this

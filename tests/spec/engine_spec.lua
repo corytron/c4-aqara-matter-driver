@@ -50,6 +50,9 @@ local function play(h, e)
 		elseif r[2] == "forget" then
 			e:advance(last - 1) -- the steps before it went by the old time
 			e:forget_after(r[3] + 1, r[4])
+		elseif r[2] == "wait" then
+			e:advance(last - 1)
+			e:set_wait(r[3], tonumber(r[4])) -- null: back to its own
 		else
 			e:reading(last, dots_of(r[2]), r[3]) -- r[3]: the sensor's stamp, where the scene's sensor gives one
 		end

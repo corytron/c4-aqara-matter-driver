@@ -22,6 +22,8 @@
 --   r:relink(id, serial, zone) a device follows another place from now on
 --   r:follower(serial, zone)   the device that follows it, or nil
 --   r:wants(serial)            whether positions are needed: a device keeps still people, or the engine runs
+--   r:wait(name, seconds)      every sensor's engine, now and later, waits that long before a signal ends (D30);
+--                              nil: its own time. False, and nothing changes, for another name or time
 --   r:engine(serial)           aqara/shadow.lua of that sensor, or nil
 --   r:stop()
 --
@@ -30,6 +32,7 @@
 -- changes nothing, and a device that starts asks.
 
 local num = require("common.num")
+local rules = require("aqara.engine")
 local presence = require("aqara.presence")
 local stamps = require("aqara.stamps")
 local shadow = require("aqara.shadow")
@@ -51,6 +54,7 @@ registry.TYPES = { [54] = "Bed" }
 -- What a zone can be to the presence engine (section 5.10).
 registry.ROLES = { rest = true, path = true, room = true }
 registry.LONGEST_FORGET = 120 -- minutes: the longest a door may keep somebody nobody saw come out (D28)
+registry.SHORTEST_WAIT, registry.LONGEST_WAIT = 5, 1800 -- seconds: before a signal of the engine ends (D30)
 
 -- The sensor's events by their numbers in Programming (section 5.4). With
 -- left-right monitoring the room reports only the side: the plain event goes
@@ -63,6 +67,7 @@ registry.EVENTS = {
 
 function registry.new(o)
 	local r = setmetatable({ o = o, devices = {}, clocks = {}, still = {}, shadows = {}, failed = {} }, registry)
+	r.waits = {} -- wait()
 	r.took = { count = 0, longest = 0, old = 0, readings = 0 }
 	local clocks = o.load("clocks")
 	for serial, c in pairs(type(clocks) == "table" and clocks or {}) do
@@ -327,6 +332,20 @@ function registry:engine(serial)
 	return self.shadows[serial]
 end
 
+-- No Control4 setting: only a development build asks for it (aqara/devcmds.lua),
+-- and nothing here keeps it.
+function registry:wait(name, seconds)
+	local fits = seconds == nil or num.within(seconds, registry.SHORTEST_WAIT, registry.LONGEST_WAIT)
+	if not (rules.WAITS[name] and fits) then
+		return false
+	end
+	self.waits[name] = seconds
+	for serial, sh in pairs(self.shadows) do
+		self:_guard(serial, sh.wait, sh, name)
+	end
+	return true
+end
+
 -- The presence engine is an experiment beside the sensor's own signals: an
 -- error in it stops that sensor's engine, is said once, and goes no further.
 -- It starts again when one of its settings is changed.
@@ -435,6 +454,7 @@ function registry:_setup(serial, s)
 			timer = self.o.timer, now = self.o.now, log = self.o.log,
 			failed = function(err) self:_failed(serial, err) end,
 			signals = function() self:_signals(serial) end,
+			waits = self.waits,
 			show = function(text)
 				local id = self:follower(serial, registry.ROOM)
 				if id then
