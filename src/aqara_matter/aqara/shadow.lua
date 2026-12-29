@@ -13,8 +13,9 @@
 --             zones = { [zone] = { role = "rest" or "path" or "room", squares = { { column, row }, ... } } },
 --             unknown = { zone, ... } })     zones with a role whose squares the sensor does not tell
 --                          the same setup again changes nothing; another one starts with nobody counted
---   s:reading(list)        model.positions(): { { id =, x =, y =, dyn =, mms = }, ... }
+--   s:reading(list, n)     model.positions(): { { id =, x =, y =, dyn =, mms = }, ... }; n: the event's number
 --   s:offline()            the sensor counts as offline (D8): its dots are dropped
+--                          with log.enabled("debug") both are named in the log with the engine's time
 --   s:again()              the room's device has started: it is told the text again
 --   s:lines()              for the diagnostics
 --   s:stop()
@@ -236,7 +237,8 @@ function shadow:setup(cfg, why)
 	end
 	self.sig, self.doors, self.unknown = sig, doors, cfg.unknown or {}
 	self.changes, self.readings, self.pointless = 0, 0, 0
-	self.engine = engine.new({ rest = rest, doors = doors, sensor = cfg.at, t0 = self:_now() })
+	self.t0 = self:_now()
+	self.engine = engine.new({ rest = rest, doors = doors, sensor = cfg.at, t0 = self.t0 })
 	self.engine.changed = function() self:_changed() end
 	self.engine.quieted = function(_, d, still, thing)
 		if thing then -- E21: a machine. Its spot is where its steady count began.
@@ -252,7 +254,17 @@ function shadow:setup(cfg, why)
 	self:_show(self:_text())
 end
 
-function shadow:reading(list)
+-- Debug Mode: what the engine was given and at what time of its own, counted
+-- from its start. With that the reference can be run on the very readings this
+-- controller saw, at the moments it saw them (#52).
+function shadow:_trace(what, now)
+	local log = self.o.log
+	if log.enabled and log.enabled("debug") then
+		log.debug("presence engine: %s at %d", what, now - self.t0)
+	end
+end
+
+function shadow:reading(list, number)
 	local e = self.engine
 	if not e then
 		return
@@ -269,7 +281,9 @@ function shadow:reading(list)
 	if #dots > 0 and not points then
 		self.pointless = self.pointless + 1
 	end
-	e:reading(self:_now(), dots)
+	local now = self:_now()
+	e:reading(now, dots)
+	self:_trace("reading " .. tostring(number or "?"), now)
 	self:_arm()
 end
 
@@ -279,7 +293,9 @@ function shadow:offline()
 		return
 	end
 	local dots = next(e.live) ~= nil
-	e:skip(self:_now())
+	local now = self:_now()
+	e:skip(now)
+	self:_trace("offline", now)
 	if dots then
 		self.o.log.always("presence engine: the sensor is offline; its dots are dropped, what was counted stays")
 	end

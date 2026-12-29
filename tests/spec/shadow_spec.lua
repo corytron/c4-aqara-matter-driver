@@ -345,6 +345,25 @@ describe("the presence engine in shadow mode", function()
 		assert.equal("presence engine (shadow): Up: no. Zone 2: off. Zone 3: off", t.shadow:lines()[1])
 	end)
 
+	it("names each reading and its time in Debug Mode, and only then", function()
+		local t = start(named["one person: closet and back"])
+		local on, said = false, {}
+		t.shadow.o.log.enabled = function(level) return on and level == "debug" end
+		t.shadow.o.log.debug = function(...) said[#said + 1] = string.format(...) end
+		t.clock.to(100)
+		t.shadow:reading({ { id = 3, x = 100, y = 150, dyn = 0, mms = 60 } }, 41)
+		assert.same({}, said)
+		on = true
+		t.clock.to(400)
+		t.shadow:reading({ { id = 3, x = 100, y = 160, dyn = 0, mms = 60 } }, 42)
+		t.clock.to(700)
+		t.shadow:reading({ { id = 3, x = 100, y = 170, dyn = 0, mms = 60 } })
+		t.clock.to(900)
+		t.shadow:offline()
+		assert.same({ "presence engine: reading 42 at 400", "presence engine: reading ? at 700",
+			"presence engine: offline at 900" }, said)
+	end)
+
 	it("drops the dots of a sensor that is offline, and keeps what was counted", function()
 		local h = named["the readings stop while somebody is in the bathroom"]
 		local skipped
