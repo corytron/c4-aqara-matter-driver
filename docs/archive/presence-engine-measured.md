@@ -101,3 +101,44 @@ With no stall added the look changes nothing on the recording, and timing by
 the stamp instead of the recorder's arrival changes one of the 665 changes:
 somebody who steps out of the bathroom with weak returns is counted out by
 arrival and not by the stamp (§8, the speed window).
+
+## Late readings in the simulation (§6.3)
+
+**In the simulation.** 4,096 scenes of each set, the sensor stamping a reading
+every 0.25 s and a controller delivering them with the same stalls: 4.7 % of
+the readings arrive late, 13.6 % with three times as many. One person / two,
+apart / two, together:
+
+| | On time | Stalls as measured, by arrival | with D26 | Three times as many, by arrival | with D26 |
+| --- | --- | --- | --- | --- | --- |
+| "Up" within 1 s of the start of a walk from the bed | 66.0 / 78.3 / 80.8 % | 64.0 / 76.8 / 79.8 % | 65.0 / 77.4 / 80.2 % | 59.6 / 73.8 / 76.7 % | 62.2 / 75.5 / 78.4 % |
+| Path door lit before the person reaches it | 99.9 / 99.9 / 100 % | 99.3 / 99.7 / 100 % | 99.9 / 99.9 / 100 % | 98.7 / 98.3 / 98.9 % | 99.9 / 99.9 / 100 % |
+| Path door dark, share of the time somebody is inside | 0.04 / 0.06 / 0.00 % | 0.40 / 0.27 / 0.04 % | 0.04 / 0.06 / 0.00 % | 1.14 / 1.35 / 0.65 % | 0.04 / 0.06 / 0.00 % |
+| Path door ends within 60 s of back in bed | 98.3 / 96.2 / 97.4 % | 98.0 / 96.2 / 97.3 % | 98.3 / 96.2 / 97.4 % | 97.0 / 95.0 / 96.3 % | 98.3 / 96.2 / 97.4 % |
+| Room door lit within 1 s | 98.9 / 98.6 / 98.4 % | 98.9 / 98.0 / 98.4 % | 98.9 / 98.6 / 98.4 % | 98.0 / 98.0 / 98.1 % | 98.9 / 98.6 / 98.4 % |
+| Room door ends within 10 s of leaving | 69.3 / 72.3 / 79.5 % | 68.7 / 72.0 / 78.9 % | 69.3 / 72.3 / 79.5 % | 68.7 / 70.3 / 78.4 % | 69.3 / 72.3 / 79.5 % |
+| Scenes of 16,384 in which a signal gained or lost a spell | | 199 | 4 | 608 | 18 |
+
+With no stall the two rules give the signals of the rules before them on
+every step of every scene. With the measured stalls and D26, what a late
+reading shows is still told late by as much: that is the first light's loss.
+A hold that runs out within that fraction of a second ends a step early or
+goes on: the 4 scenes, and one more whose path door stayed lit 30 s longer.
+In every other scene no edge of a signal moved by more than 0.75 s. With
+everybody asleep "up" starts as often as on time (7.3 times per 30 nights in
+these 29 nights; timed by arrival 6.3 and 5.3).
+
+## The evening with the machine (§6.1)
+
+**The evening with the machine** came after those 48 hours, with the zones as
+they are now. Under the rules before E21, "somebody is up" started 5 minutes
+after the machine did and stayed for the 35 minutes it went on running alone.
+With E21 its dot is a thing 91 s after its first sample, and nothing starts
+while it is alone. On the 48 hours E21 moves 7 of the 101 starts of "up", six
+by 0.25 to 1 s and one by 9.25 s, all of them people stepping out of the
+bathroom, and no start of a door's signal; a person-sized dot was nobody for
+not having come away yet for 18 s in all, never for more than 1.8 s. Later
+that evening people stood beside the running machine, and under either set of
+rules one count was left standing: 1 behind the path door for 39 min before,
+1 behind the room door for 7 min with E21, until somebody walked away from
+the machine's side (§8).
