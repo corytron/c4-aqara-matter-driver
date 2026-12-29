@@ -891,6 +891,63 @@ describe("the presence devices", function()
 			assert.same({}, states(t, ZONE))
 		end)
 
+		-- D28: Forget After (minutes) of a door's zone.
+		it("takes a door's forget time from its zone's device, and changes it with somebody counted", function()
+			local t = added()
+			zone_map(t, CLOSET)
+			local attribs = t.dev[ZONE].C4.property_attribs
+			assert.equal(0, attribs["Forget After (minutes)"], "a zone has the row")
+			assert.equal(1, t.dev[ROOM].C4.property_attribs["Forget After (minutes)"], "the room does not")
+			assert.equal("30", t.row(ZONE, "Forget After (minutes)"))
+			property(t.dev[ZONE], "Zone Role", "Room Door")
+			property(t.dev[ROOM], "Sensor Position (cm)", "-400, 0")
+			property(t.dev[ROOM], "Presence Engine", "Shadow")
+			t.pump()
+			local function kept()
+				for _, d in ipairs(t.c4:PersistGetValue("devices")) do
+					if d.zone == 1 then
+						return d.forget
+					end
+				end
+			end
+			assert.equal(30, kept())
+			local at, inside = 0, "Zone 1: in use, 1 person"
+			for _, r in ipairs(scene.readings) do
+				t.pass(r[1] - at)
+				at = r[1]
+				reading(t, r[2])
+				if t.row(ROOM, "Engine State"):find(inside, 1, true) then
+					break
+				end
+			end
+			t.pass(120000)
+			local started = logged(t, "started in shadow mode")
+			property(t.dev[ZONE], "Forget After (minutes)", "4")
+			t.pump()
+			assert.equal(4, kept())
+			assert.equal(1, logged(t, "presence engine: zone 1 forgets after 4 min from now on"))
+			assert.equal(started, logged(t, "started in shadow mode"), "the engine goes on")
+			assert.truthy(t.row(ROOM, "Engine State"):find(inside, 1, true), "with its count")
+			t.pass(110000)
+			assert.truthy(t.row(ROOM, "Engine State"):find(inside, 1, true), "not before the 4 min")
+			t.pass(15000)
+			assert.equal("Up: no. Zone 1: off", t.row(ROOM, "Engine State"))
+
+			-- What is no whole number from 1 to 120 counts as 30.
+			for text, minutes in pairs({ ["1"] = 1, ["120"] = 120, ["0"] = 30, ["121"] = 30, [""] = 30 }) do
+				property(t.dev[ZONE], "Forget After (minutes)", text)
+				t.pump()
+				assert.equal(minutes, kept(), "'" .. text .. "'")
+			end
+			property(t.dev[ZONE], "Forget After (minutes)", "12")
+			property(t.dev[ZONE], "Zone Role", "Rest")
+			t.pump()
+			assert.equal(0, logged(t, "zone 1 rest (3 squares, forgets"), "a rest zone has nobody to forget")
+			property(t.dev[ZONE], "Zone Role", "Path Door")
+			t.pump()
+			assert.equal(1, logged(t, "zone 1 path (3 squares, forgets after 12 min)"))
+		end)
+
 		it("takes a zone's role from the device that follows the zone, through a re-link too", function()
 			local t = added()
 			zone_map(t, CLOSET)

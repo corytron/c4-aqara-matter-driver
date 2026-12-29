@@ -47,6 +47,7 @@ registry.TYPES = { [54] = "Bed" }
 
 -- What a zone can be to the presence engine (section 5.10).
 registry.ROLES = { rest = true, path = true, room = true }
+registry.LONGEST_FORGET = 120 -- minutes: the longest a door may keep somebody nobody saw come out (D28)
 
 -- The sensor's events by their numbers in Programming (section 5.4). With
 -- left-right monitoring the room reports only the side: the plain event goes
@@ -88,12 +89,13 @@ local function key(d)
 	return d.serial .. "/" .. d.zone
 end
 
--- d: { id, serial, zone, delay (s), keep, engine, at, role, settings, type, model, firmware, stored = {} }, all of
--- it kept. settings: the device's settings as one text, as its last hello gave them: it is told them back, and
+-- d: { id, serial, zone, delay (s), keep, engine, at, role, forget, settings, type, model, firmware, stored = {} },
+-- all of it kept. settings: the device's settings as one text, as its last hello gave them: it is told them back, and
 -- says hello again when they are no longer its own.
 -- keep: Keep Still People is on. For the presence engine: engine (what the room's device says: "on", or
 -- "shadow"; true is the shadow of a build before D27), at (where the sensor sits on its grid, "x,y"), role (what
--- the zone is). Not kept: signal, what the device was told of the engine's signals last.
+-- the zone is), forget (after how many minutes a door's zone forgets; nil: 30). Not kept: signal, what the device
+-- was told of the engine's signals last.
 function registry:_follow(id, d)
 	d.id, d.stored = id, type(d.stored) == "table" and d.stored or {}
 	self.devices[id] = d
@@ -134,7 +136,7 @@ function registry:_save()
 		out[#out + 1] = {
 			id = d.id, serial = d.serial, zone = d.zone, delay = d.delay, keep = d.keep, type = d.type, model = d.model,
 			firmware = d.firmware, since = d.since, why = d.why, stored = d.stored,
-			engine = d.engine, at = d.at, role = d.role, settings = d.settings,
+			engine = d.engine, at = d.at, role = d.role, forget = d.forget, settings = d.settings,
 		}
 	end
 	table.sort(out, function(a, b) return a.id < b.id end)
@@ -402,13 +404,14 @@ function registry:_setup(serial, s)
 	if self.failed[serial] then
 		return
 	end
-	local room, roles = nil, {}
+	local room, roles, forget = nil, {}, {}
 	for _, d in pairs(self.devices) do
 		if d.serial == serial and not d.stored.ended then
 			if d.zone == registry.ROOM then
 				room = d
 			elseif registry.ROLES[d.role] then
 				roles[d.zone] = d.role
+				forget[d.zone] = d.role ~= "rest" and d.forget or nil
 			end
 		end
 	end
@@ -452,7 +455,7 @@ function registry:_setup(serial, s)
 	for zone, role in pairs(roles) do
 		local squares = s.zones[zone] and s.squares and s.squares[zone]
 		if squares and #squares > 0 then
-			zones[zone] = { role = role, squares = squares }
+			zones[zone] = { role = role, squares = squares, forget = forget[zone] }
 		elseif s.zones[zone] then
 			unknown[#unknown + 1] = zone -- drawn, but its map is missing or not understood
 		end
@@ -615,7 +618,7 @@ function registry:relink(id, serial, zone)
 	old.rules:stop()
 	local d = self:_follow(id, {
 		serial = serial, zone = zone, delay = old.delay, keep = old.keep, engine = old.engine, at = old.at, role = old.role,
-		settings = old.settings,
+		forget = old.forget, settings = old.settings,
 	})
 	d.configured = true
 	self:_configure(d, key(old))
@@ -668,12 +671,16 @@ function registry:hello(params)
 	local at = tostring(params.at or ""):gsub("%s", "")
 	at = at ~= "" and at or nil
 	local role = registry.ROLES[params.role] and params.role or nil
+	local forget = num.int(params.forget, 1, registry.LONGEST_FORGET)
 	local wanted = self:wants(d.serial)
-	if engine ~= d.engine or at ~= d.at or role ~= d.role then
+	if engine ~= d.engine or at ~= d.at or role ~= d.role or forget ~= d.forget then
 		self.failed[d.serial] = nil -- a changed setting: an engine that an error stopped may try again
 	end
 	if keep ~= d.keep or engine ~= d.engine or at ~= d.at or role ~= d.role then
 		d.keep, d.engine, d.at, d.role, self.dirty = keep, engine, at, role, true
+	end
+	if forget ~= d.forget then
+		d.forget, self.dirty = forget, true
 	end
 	local settings = type(params.settings) == "string" and #params.settings <= registry.SETTINGS and params.settings or nil
 	if settings ~= d.settings then

@@ -13,7 +13,7 @@ local FILE = os.getenv("PRESENCE_VECTORS") or OWN
 local function setup(h)
 	local doors = {}
 	for i, d in ipairs(h.doors) do
-		doors[i] = { kind = d[1], squares = d[2] }
+		doors[i] = { kind = d[1], squares = d[2], forget = d[3] } -- d[3]: the door's forget time, where it names one
 	end
 	return engine.new({ rest = h.rest, doors = doors, sensor = h.sensor, t0 = 0 })
 end
@@ -47,6 +47,9 @@ local function play(h, e)
 		last = r[1]
 		if r[2] == "skip" then
 			e:skip(last)
+		elseif r[2] == "forget" then
+			e:advance(last - 1) -- the steps before it went by the old time
+			e:forget_after(r[3] + 1, r[4])
 		else
 			e:reading(last, dots_of(r[2]), r[3]) -- r[3]: the sensor's stamp, where the scene's sensor gives one
 		end

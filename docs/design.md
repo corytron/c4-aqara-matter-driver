@@ -1,7 +1,7 @@
 # Design contract: the first version
 
-Status: **approved by the maintainer**, 2026-12-25 (#5); D19 to D27, the
-presence engine, from 2026-12-28 (#47, #52, #55). A change to a rule changes
+Status: **approved by the maintainer**, 2026-12-25 (#5); D19 to D28, the
+presence engine, from 2026-12-28 (#47, #52, #55, #71). A change to a rule changes
 this page in the same pull request. The reasons are in the edge cases:
 [server](edge-cases-matter-server.md) (M), [sensor](edge-cases-fp400.md) (F, Z,
 P, T) and [Control4](edge-cases-control4.md) (C). Where they disagree with this
@@ -49,13 +49,14 @@ Q1 to Q3 of the draft became D12 to D14.
 | D18 | **How long something has lasted is a condition with the time in the line,** answered at the moment a script asks (#40). It starts nothing and waits for nothing, so D14 holds. First: Dark For. | Maintainer (#33). In Composer the same takes two variables, a repeating timer and two event blocks. |
 | D19 | **A presence engine in the bridge, in shadow first.** From the positions it works out who is up in the room and who is behind a door (§5.10). Off by default. In Shadow it writes what it would report to the log and to one property, and changes no variable, event or contact. | Maintainer (#47). Zones and the people count cannot say who got out of bed, and they lose a person behind a door (#33). |
 | D20 | **The engine's rules hold with two or more people in the room.** Every dot is judged on its own, doors count bodies in and out, and no rule reads the people count of a bed. | Maintainer (#47). Two people in a bed are often one dot to the sensor. |
-| D21 | **The engine's margins are worked out by rule** from the zones the owner gave a role: the ring around a bed, the floor in front of a door. The same rule serves every room, so this is no border of one house (D16), and the owner draws nothing but zones (D3). | On two days of recording the rule gave the same signals as margins drawn by hand. The other way is four more zones to draw in every room. |
-| D22 | **`tools/presence_ref.py` is the engine's contract in code.** The Lua engine gives the same signals and counts on every step of the test vectors that file writes. A rule changes there first. | D11. The simulator runs that very file on its scenes, and the Lua engine matches it on every step of two recorded days. |
+| D21 | **The engine's margins are worked out by rule** from the zones the owner gave a role: the ring around a bed, the floor in front of a door. The same rule serves every room, so this is no border of one house (D16), and the owner draws nothing but zones (D3). | The other way is four more zones to draw in every room. |
+| D22 | **`tools/presence_ref.py` is the engine's contract in code.** The Lua engine gives the same signals and counts on every step of the test vectors that file writes. A rule changes there first. | D11. The simulator runs that very file. |
 | D23 | **The engine tells a person from a pet by the radar points of a walking dot.** It uses neither the sensor's target type nor AI person detection, so it works with that switched on or off. Nothing is a person at first sight, not even at a door somebody is counted behind. | With it on, the sensor called a person who left the bed interference; with it off, a pet is a person (`presence-engine.md` E1, E18). |
-| D24 | **The engine's signals hold rather than dip, and a dot nobody stands behind lets go.** "Somebody is up" ends 60 s after the last walker, 3 min while somebody is counted behind a door, or up to a minute later (E28). A dot that a reading shows outside a rest zone 2 min after its last sign of life, or in a room door's zone 10 s after it last moved, is ended as if the sensor had dropped it. | In two recorded days the signal dipped 36 times with a 20 s hold, 7 times with these; the sensor left a dot on an empty floor for two hours (`presence-engine.md` §4.6, §4.7). |
+| D24 | **The engine's signals hold rather than dip, and a dot nobody stands behind lets go.** "Somebody is up" ends 60 s after the last walker, 3 min while somebody is counted behind a door, or up to a minute later (E28). A dot that a reading shows outside a rest zone 2 min after its last sign of life, or in a room door's zone 10 s after it last moved, is ended as if the sensor had dropped it. | `presence-engine.md` §4.6, §4.7, §6.1. |
 | D25 | **Nobody before it has come away, and a dot that runs on one spot is a thing.** A dot first seen outside a rest zone counts for nothing until it is 50 cm from there; a room door's own zone still lights for it. A dot that stays on one spot without a pause, 300 new samples of 40 points or more, is ended and counted nowhere; who leaves its spot is a new dot. | A humidifier on wheels held "somebody is up" for 35 minutes (`presence-engine.md` E21); the sensor's own interference zone hides whoever stands in it. |
-| D26 | **A reading is timed by the sensor, and every reading is looked at.** A dot is timed by the difference of the sensor's own stamps; a reading's arrival decides only which step it counts for. The rules look at each reading when it arrives (#68). | Maintainer (#52): a busy controller must not change a verdict. One reading in 42 came up to 0.6 s late (P13); what that changed is in `presence-engine.md` E22 and §6.3. |
+| D26 | **A reading is timed by the sensor, and every reading is looked at.** A dot is timed by the difference of the sensor's own stamps; a reading's arrival decides only which step it counts for. The rules look at each reading when it arrives (#68). | Maintainer (#52): a busy controller must not change a verdict. P13; `presence-engine.md` E22, §6.3. |
 | D27 | **In On the engine's signals go to programming.** The room's device says whether somebody is up; the device of a door's zone, whether the door is in use and how many people are behind it (§5.3, §5.4). The engine, its log and Engine State are as in Shadow. A signal is off whenever no engine speaks for its device, and one that was on ends with its event. | Maintainer (#55), while the engine is still being measured (`presence-engine.md` §6). No signal is named for one house (D16). |
+| D28 | **How long a door keeps somebody nobody saw come out is the owner's setting,** for each door's zone: Forget After (minutes), 1 to 120, 30 by default. A change keeps what is counted. | Maintainer (#71). A walk-in closet is left within minutes, a bathroom is not, and no rule tried catches a missed walk out without a worse price. |
 
 ## 4. The bridge: Aqara Matter
 
@@ -178,6 +179,7 @@ is not.
 | Sensor Position (cm) | yes | – | where the sensor sits on its grid: "0, 0" (default), in a corner "-400, 0" or "400, 0" |
 | Engine State | yes | – | "Up: yes. Zone 4: in use, 1 person. Zone 5: off", or why it does not run |
 | Zone Role | – | yes | None (default), Rest, Path Door, Room Door: §5.10 |
+| Forget After (minutes) | – | yes | 30 (default), 1 to 120; without a door's role it does nothing: §5.10 |
 | Model, Firmware | yes | yes | |
 | Last Action, Debug Mode | yes | yes | |
 
@@ -405,7 +407,8 @@ What it answers, its rules and their numbers, and what was measured:
 
 - **Setup.** Each zone's device gets a Zone Role: Rest for a bed or a sofa,
   drawn over all of it; Path Door for the floor in front of a door people walk
-  to at night; Room Door for the door of a small room such as a closet. The
+  to at night; Room Door for the door of a small room such as a closet. A door's
+  zone also has Forget After (D28). The
   room's device gets Presence Engine: Shadow or On, and the sensor's place on
   its grid.
   Nothing is written to the sensor (D3).
@@ -416,7 +419,8 @@ What it answers, its rules and their numbers, and what was measured:
   §4.3); a zone with a role whose squares it does not get is named in Engine
   State and left out. When a role,
   the squares of a zone with a role or the sensor's place change, it starts
-  again with nobody counted. A role belongs to the device: it follows a
+  again with nobody counted. Another Forget After applies from the next step
+  on, and nothing is lost. A role belongs to the device: it follows a
   re-link, and the role of a device whose zone was deleted counts for nothing.
 - **Signals:** somebody is up, for the room; for each door, in use (lit, in
   `presence-engine.md`), and how many people and unknown bodies are counted
@@ -464,7 +468,7 @@ Through `C4:SendToDevice` with text values. Every message carries `key`.
 
 | Message | Direction | Content |
 | --- | --- | --- |
-| `AQARA_HELLO` | device → bridge | device id, key if known, its settings (Empty Delay, Keep Still People, Presence Engine, Sensor Position, Zone Role). At each start, when bound, when one is changed, and when the bridge names others (twice at most) |
+| `AQARA_HELLO` | device → bridge | device id, key if known, its settings (Empty Delay, Keep Still People, Presence Engine, Sensor Position, Zone Role, Forget After). At each start, when bound, when one is changed, and when the bridge names others (twice at most) |
 | `AQARA_CONFIGURE` | bridge → device | after a re-link the key it had before; zone number and type, model, firmware, the settings the bridge has kept |
 | `AQARA_STATE` | bridge → device | the whole state: occupied, online; offline since when and why (server, sensor, or not on the server); or the deliberate end and why; people, lux, activity, absence time, mounting |
 | `AQARA_EVENT` | bridge → device | the number of one of the sensor's events (§5.4) |
@@ -517,23 +521,14 @@ Control4's own library code and documentation are never copied.
 
 ## 8. Stages
 
-Each is one issue and one pull request, tested before the next starts.
+Each is one issue and one pull request, tested before the next starts. Stages 0
+to 4 and 7 to 9 are built ([`archive/design-stages.md`](archive/design-stages.md));
+5 and 6 come in later betas, and until then the notes name what is missing (#15).
 
 | Stage | Content | Shown by |
 | --- | --- | --- |
-| 0 | linksim (G1) as a proper tool, with recorded histories | each deliberate mistake is caught |
-| 1 | frames, client, model | the recorded histories, framefuzz (G2), unit tests, and a run against the server with a virtual sensor |
-| 2 | the bridge connects and lists sensors and zones | the controller reaches the real server (C27), survives its restart and an unplugged cable; how long the FP400 takes to be available again is measured |
-| 3 | the presence device, adding, occupied and Online | the recorded histories, zonesim (G3) for adding and first values; walking in and out; the driver's own delay (§5.7); restart of the controller without a false event |
-| 4 | people count, light, activity, events | late events in stampsim (G4); the Aqara app and Composer side by side |
 | 5 | positions (§5.6) | a day of tracking without a gap or a slower sensor (P6); the Aqara app opened in between |
 | 6 | re-link, forget, deleted zones, Attention, diagnostics, Test Programming | zonesim (G3) in full; the checks of [`edge-cases-fp400.md`](edge-cases-fp400.md) §8 |
-| 7 | the manual in Composer, then the first beta | installed in the house |
-| 8 | the presence engine in shadow (§5.10, #47) | the test vectors; two days of recording through the Lua engine; days in the house beside the reference |
-| 9 | the engine's signals in programming (D27, #55) | the reference's scenes through both drivers; nights in the house |
-
-The maintainer had the first beta cut on 2026-12-26, before stages 5 and 6 (#15).
-They come in later betas; until then the notes name what is missing.
 
 G1 to G4 are described in [`simulation.md`](simulation.md). At most two rounds
 of simulation per stage; then the driver goes on.
@@ -549,9 +544,8 @@ not promised.
 
 ## 10. Still unknown
 
-- Whether a zone always keeps its number when it is resized (Z4). It did when
-  two zones were resized and one shortened (firmware 1.2.0.6, 2026-12-25). If it
-  ever does not, D6 needs another answer.
+- Whether a zone always keeps its number when it is resized (Z4). It did so far;
+  if it ever does not, D6 needs another answer.
 - Whether the sensor stands being asked for positions all day (P6), and what
   that does to the Thread network.
 - Whether a short restart of the only border router is noticed (T2).

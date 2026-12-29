@@ -513,3 +513,32 @@ of 85.3 / 79.0 / 80.6 %. No more walkers are lost, and the doors are the same
 or a little better. The nights asleep are the same, 7.0 starts of "up" per 30,
 but simulated sleepers never leave their zone: for what E27 lets through, the
 recording is the evidence.
+
+**From design.md, the reason for D21.**
+
+On two days of recording the rule gave the same signals as margins drawn by hand. The other way is four more zones to draw in every room.
+
+**From design.md, the reason for D24.**
+
+In two recorded days the signal dipped 36 times with a 20 s hold, 7 times with these; the sensor left a dot on an empty floor for two hours (`presence-engine.md` §4.6, §4.7).
+
+**From design.md, the reason for D26.**
+
+One reading in 42 came up to 0.6 s late (P13); what that changed is in `presence-engine.md` E22 and §6.3.
+
+**From §4.7, how long a dot is quiet.**
+
+In the 49 hours no dot
+  of a person on the floor was quiet for 2 min: 91 of 140 quiet spells ended
+  within 20 s, the longest of a person was about 110 s.
+
+**From §4.7, the steady count of a machine.**
+
+A machine never pauses and a body does:
+  alone in the room the humidifier of E21 went 4,663 samples (23 min) without
+  one under 40 points and was a thing 91 s after it started, while the highest
+  count a person or a pet reached in the 48 hours was 152. A thing
+
+**From design.md, the reason for D22.**
+
+The simulator runs that very file on its scenes, and the Lua engine matches it on every step of two recorded days.

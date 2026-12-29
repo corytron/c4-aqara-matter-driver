@@ -88,12 +88,15 @@ def replay(case):
     """What the reference makes of a stored scene today: (steps, changes) as the file writes them."""
     e = ref.Engine(
         [tuple(q) for q in case["rest"]],
-        [(kind, [tuple(q) for q in squares]) for kind, squares in case["doors"]],
+        [(kind, [tuple(q) for q in squares], *minutes) for kind, squares, *minutes in case["doors"]],
         tuple(case["sensor"]),
     )
     for r in case["readings"]:
         if r[1] == "skip":
             e.skip(r[0])
+        elif r[1] == "forget":
+            e.advance(r[0] - 1)
+            e.forget_after(r[2], r[3])
         else:
             e.reading(r[0], [tuple(v) for v in r[1]], r[2] if len(r) > 2 else None)
     e.advance(case["readings"][-1][0])
@@ -104,7 +107,7 @@ def changed(name):
     """What a scene with a story changes: (step, state) in order."""
     for n, room, scene in ref.scripted() + ref.numbers():
         if n == name:
-            return ref.run(room, scene.out).changes
+            return ref.run(room, scene.out, scene.times).changes
     raise KeyError(name)
 
 
@@ -112,7 +115,7 @@ def told(name):
     """The states a scene with a story goes through, in order."""
     for n, room, scene in ref.scripted() + ref.numbers():
         if n == name:
-            return [state for _, state in ref.run(room, scene.out).changes]
+            return [state for _, state in ref.run(room, scene.out, scene.times).changes]
     raise KeyError(name)
 
 
@@ -578,15 +581,9 @@ class Stories(unittest.TestCase):
         for name, room, scene in ref.cases():
             if any(len(r) > 2 for r in scene.out):
                 continue
-            cfg = ref.ROOMS[room]
-            e = ref.Engine(cfg["rest"], cfg["doors"], cfg["sensor"], t0=0)
-            for t, targets in scene.out:
-                if targets == "skip":
-                    e.skip(t)
-                else:
-                    e.reading(t, [tuple(v) for v in targets], t + 987654321)
-            e.advance(scene.out[-1][0])
-            self.assertEqual(e.changes, ref.run(room, scene.out).changes, name)
+            readings = [r if isinstance(r[1], str) else [r[0], r[1], r[0] + 987654321] for r in scene.out]
+            again = ref.run(room, readings, scene.times)
+            self.assertEqual(again.changes, ref.run(room, scene.out, scene.times).changes, name)
 
     def test_a_reading_sent_twice_is_one_measurement(self):
         self.assertEqual(told("the sensor sends a reading twice"), [])
@@ -599,9 +596,35 @@ class Stories(unittest.TestCase):
         ):
             for n, room, scene in ref.scripted():
                 if n == name:
-                    changes = ref.run(room, scene.out).changes
+                    changes = ref.run(room, scene.out, scene.times).changes
                     self.assertEqual(changes[-1][1], NOTHING, name)
                     self.assertTrue(least <= changes[-1][0] < least + 200, name)
+
+    def test_each_door_forgets_after_its_own_time(self):
+        changes = changed("the closet forgets after 10 min, the bathroom after 30")
+        closet = next(k for k, s in changes if s[ROOM_PEOPLE] == 1)
+        bath = next(k for k, s in changes if s[PATH_PEOPLE] == 1)
+        closet_forgets = next(k for k, s in changes if k > closet and s[ROOM_PEOPLE] == 0)
+        bath_forgets = next(k for k, s in changes if k > bath and s[PATH_PEOPLE] == 0)
+        self.assertLessEqual(abs(closet_forgets - closet - 10 * 240), 4)
+        self.assertLessEqual(abs(bath_forgets - bath - 30 * 240), 4)
+        self.assertEqual(changes[-1][1], NOTHING)
+
+    def test_another_forget_time_applies_to_what_is_counted(self):
+        name = "the closet's forget time is set to 10 min and then to 7 while somebody is counted there"
+        scene = next(s for n, _, s in ref.scripted() if n == name)
+        second = [r[0] for r in scene.out if r[1] == "forget"][-1]
+        changes = changed(name)
+        first = next(k for k, s in changes if s[ROOM_PEOPLE] == 1)
+        out = next(k for k, s in changes if k > first and s[ROOM_PEOPLE] == 0)
+        self.assertEqual(out, -(-second // ref.STEP), "at the first step that goes by the new time")
+        self.assertTrue(7 * 240 < out - first < 10 * 240)
+        self.assertEqual(changes[-1][1][PATH_PEOPLE], 1, "the bathroom keeps its count")
+
+    def test_an_unknown_body_is_forgotten_after_the_doors_time_if_that_is_under_5_min(self):
+        changes = changed("a closet that forgets after 3 min forgets what nobody saw walk in after 3 as well")
+        self.assertEqual([s[ROOM_UNKNOWN] for _, s in changes], [0, 1, 0])
+        self.assertTrue(0 <= changes[-1][0] - changes[1][0] - 3 * 240 < 4)
 
     def test_a_sensor_out_of_reach_loses_its_dots_and_keeps_its_counts(self):
         name = "the readings stop while somebody is in the bathroom"

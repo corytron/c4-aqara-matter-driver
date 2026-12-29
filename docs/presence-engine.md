@@ -185,7 +185,7 @@ Two kinds, chosen by the owner for each door zone:
 | Went in | a dot that counts and has come away is lost in strip or apron: people + 1 | the same; a dot that has walked and does not count, or counts and has not come away (E25), lost in the strip: unknown + 1 |
 | Came out | a dot first seen in strip or apron while somebody is counted behind, once it is big and has come away: people − 1 | the same, and first seen on the near floor; big: people − 1, or unknown − 1 when no person is counted; has walked, and only unknown bodies are behind: unknown − 1 |
 | Ends | nobody behind and nobody up for 20 s | strip empty for 3 s and nobody behind |
-| Forgotten | people: 30 min after the last dot at the door | people: 30 min, unknown: 5 min after the last activity |
+| Forgotten | people: the door's forget time after the last dot at the door | people: the door's forget time after the last activity; unknown: 5 min, or the door's time if that is shorter |
 
 A dot waiting to be credited does not count as going in when it is lost at the
 door. At a path door it waits for as long as it lasts, whatever the size test
@@ -195,6 +195,14 @@ unknown body is counted behind. A dot that came out of a room door without
 being credited and is lost in its strip again adds nobody while somebody is
 still counted behind: it is the one who looked out. A door counts at most two
 of a kind.
+
+**The forget time** is the owner's for each door, 1 to 120 min, 30 if nothing
+is set (design D28): a walk-in closet is left within minutes, a bathroom is
+not. It is how long a missed walk out (E10) keeps a door in use, and whoever
+stays inside longer without coming back to the door is forgotten. The engine
+takes a new time while it runs: the counts stay, the time since the last
+activity goes on, and the next step goes by the new time. How often a time
+under 30 min forgets somebody has not been measured.
 
 ### 4.6 The room
 
@@ -219,9 +227,8 @@ sensor had dropped them; the third is counted nowhere.
 - **No sign of life:** a dot outside a rest zone that a reading shows 2 min
   after its last sign of life. A sign of life is a new sample of more than 5
   points, or a place more than 10 cm from where the quiet began. At a door it
-  has gone in (§4.5), anywhere else it counts nowhere. In the 49 hours no dot
-  of a person on the floor was quiet for 2 min: 91 of 140 quiet spells ended
-  within 20 s, the longest of a person was about 110 s.
+  has gone in (§4.5), anywhere else it counts nowhere. The
+  longest quiet of a person on the floor was about 110 s (archive).
 - **Still at a room door:** a dot in a room door's strip that a reading shows
   10 s after it last moved (a sample counts as moving above 8 cm/s). Somebody
   who stands there in view keeps the dot moving; a dot that readings show
@@ -232,9 +239,7 @@ sensor had dropped them; the third is counted nowhere.
   pause: 300 new samples of 40 points or more, each within 50 cm of where the
   count began. A weaker sample takes 30 off the count; 50 cm away, or inside a
   rest zone, the count starts again. A machine never pauses and a body does:
-  alone in the room the humidifier of E21 went 4,663 samples (23 min) without
-  one under 40 points and was a thing 91 s after it started, while the highest
-  count a person or a pet reached in the 48 hours was 152. A thing has gone in
+  in 48 hours the highest count of a person or a pet was 152 (archive). A thing has gone in
   nowhere, not even when it stands at a door. One kind has: a dot that had come
   away and counted as a person when its count ran full. The sensor left
   somebody's dot on a machine, and that person has ended there like any dot the
@@ -281,7 +286,7 @@ from there. Steps go on counting the time, and tell what time alone changes.
 - Every dot is judged on its own; nothing asks how many people there are.
 - Doors count. Two people behind a room door keep it lit until the second one
   has come out. A person and a pet behind it: the pet is unknown and is
-  forgotten 5 minutes after the last activity at the door.
+  forgotten 5 minutes after the last activity at the door, or sooner (§4.5).
 - What counting costs: when a walk out is missed (E10), a count stays one too
   high until it is forgotten. A rule for one person only would have switched
   the light off at the next come-out.
@@ -438,7 +443,8 @@ behind or walked off with, sleepers and first steps off a bed, a sensor out
 of reach or starting again, a machine beside a door and in a doorway, a
 controller that holds its readings for 2.6 s), one scene for each number
 that scenes nobody planned do not already pin down, and scenes nobody
-planned, twelve of them with readings that arrive late: 119 in all.
+planned, twelve of them with readings that arrive late: 123 in all. A door of a
+scene that names no forget time has 30 min.
 `src/aqara_matter/aqara/engine.lua` must give the same signals and counts on
 every step of every scene. A mistake put into any of the 51 numbers on
 purpose changes at least one scene; a test makes sure of it, and of the two

@@ -159,6 +159,15 @@
 				<tooltip>For the Presence Engine of the room's device. Rest: a bed or a sofa, drawn over all of it. Path Door: the floor in front of a door people walk to at night. Room Door: the floor in front of the door of a small room such as a closet</tooltip>
 			</property>
 			<property>
+				<name>Forget After (minutes)</name>
+				<default>30</default>
+				<type>RANGED_INTEGER</type>
+				<minimum>1</minimum>
+				<maximum>120</maximum>
+				<readonly>false</readonly>
+				<tooltip>For a zone with the role Path Door or Room Door: somebody counted behind the door whom the engine has not seen come out is forgotten this long after anything was last seen at the door. Longer than anybody stays in there without coming back to the door</tooltip>
+			</property>
+			<property>
 				<name>Model</name>
 				<default></default>
 				<type>STRING</type>
