@@ -430,7 +430,10 @@ What it answers, its rules and their numbers, and what was measured:
 - **Shadow.** Every change of a signal or a count goes to the log with what
   caused it, and so does every dot the engine ends itself; Engine
   State shows where things stand. No variable, event,
-  condition or contact knows about it (D19).
+  condition or contact knows about it (D19). With Debug Mode on, the log
+  also names each reading the engine is given, by the event's number, with
+  the engine's time for it: the reference can then be run on exactly what
+  this controller saw (#52).
 - **Failure.** Silence means nothing: a sensor with nobody moving sends nothing.
   While a sensor is out of reach the signals and counts stay (D12); once it
   counts as offline (D8) its dots are dropped without being counted anywhere.

@@ -55,7 +55,8 @@ listed; what a prerelease brought is in the release that follows it.
   a door is not taken for the person behind it. A machine that runs on one
   spot, such as a humidifier, is nobody: a dot counts only once it
   has moved 50 cm from where it was first seen, and one that never pauses is
-  named in the log as a thing and ignored (#47).
+  named in the log as a thing and ignored (#47). With **Debug Mode** on, the
+  log also names each reading the engine was given and when (#52).
 
 ### Fixed
 - A zone drawn in the Aqara app later could be left out by the Presence Engine

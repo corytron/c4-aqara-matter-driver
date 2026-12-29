@@ -697,14 +697,14 @@ describe("the presence devices", function()
 			end
 			return n
 		end
-		local function reading(t, list)
+		local function reading(t, list, number)
 			local location = {}
 			for i, p in ipairs(list) do
 				location[i] = { targetID = p[1], targetXCoordinate = p[2], targetYCoordinate = p[3], dynPnts = p[4],
 					mmsPnts = p[5], targetType = 0, targetZoneId = 0, trackingState = 2000, targetPosture = 0 }
 			end
 			t.bytes(lab.text({ event = "node_event", data = { node_id = 1, endpoint_id = 1, cluster_id = 291503116,
-				event_id = 0, data = { location = location } } }))
+				event_id = 0, event_number = number, data = { location = location } } }))
 		end
 		-- Every Engine State the room's device was given, in order.
 		local function states(t, id)
@@ -940,6 +940,25 @@ describe("the presence devices", function()
 			property(t.dev[ZONE], "Zone Role", "Room Door")
 			t.pump()
 			assert.equal("Up: no. Zone 1: off", t.row(ROOM, "Engine State"))
+		end)
+
+		it("names each reading by the event's number in Debug Mode, and only then", function()
+			local t = added()
+			zone_map(t, CLOSET)
+			property(t.dev[ZONE], "Zone Role", "Room Door")
+			property(t.dev[ROOM], "Sensor Position (cm)", "-400, 0")
+			property(t.dev[ROOM], "Presence Engine", "Shadow")
+			t.pump()
+			reading(t, { { 1, 100, 300, 0, 60 } }, 7)
+			assert.equal(0, logged(t, "presence engine: reading"))
+			property(t.env, "Debug Mode", "On")
+			t.pass(300)
+			reading(t, { { 1, 100, 310, 0, 60 } }, 8)
+			property(t.env, "Debug Mode", "Off")
+			t.pass(300)
+			reading(t, { { 1, 100, 320, 0, 60 } }, 9)
+			assert.equal(1, logged(t, "presence engine: reading"))
+			assert.equal(1, logged(t, "presence engine: reading 8 at "))
 		end)
 
 		it("tells what the sensor says before it looks after the engine", function()

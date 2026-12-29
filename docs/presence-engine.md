@@ -444,6 +444,14 @@ changes at the same steps in every scene (`tests/spec/shadow_spec.lua`).
   recorded machine's dot stayed within 31 cm for 40 minutes. A machine at the
   edge of a rest zone, or inside one, has not been tried: inside, the count
   does not run, and a dot first seen there has come away from the start.
+- **The same readings at other moments.** A verdict on a dot's size uses how
+  far it moved in how much time, and the time is the moment a reading arrives
+  (§5.10 of the contract). In the first half hour of the shadow run with E21
+  the engine on the controller and the reference over the recorded readings
+  agreed on 24 changes and differed on one count. The recorder gets a reading
+  6 ms late at the median and 47 ms at the 99th percentile; how the
+  controller gets them is being measured with the trace of #52. The sensor
+  stamps every reading with its own time, which the engine does not use.
 - Whether 2 min and 10 s are the right waits before the engine ends a dot
   itself (§4.7). In the 48 hours it ended 16 dots for showing no life and 13
   for standing still at the closet door, and the closet's minutes did not
