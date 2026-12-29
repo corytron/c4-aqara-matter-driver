@@ -29,6 +29,8 @@ MISTAKES = dict(
     HOLD=81,
     UP_HOLD=241,
     UP_HOLD_BEHIND=721,
+    STIR=41,
+    STIR_MOST=241,
     MOST=3,
     EMPTY=13,
     FORGET=7201,
@@ -237,6 +239,36 @@ class Stories(unittest.TestCase):
         quiet = ref.QUIET_MS // ref.STEP
         self.assertTrue(quiet + ref.UP_HOLD <= changes[1][0] < quiet + ref.UP_HOLD + 40, "2 min and the hold, no more")
         self.assertTrue(changes[2][0] > changes[1][0] + 800, "and it counts again when it walks")
+
+    def test_up_waits_for_somebody_who_comes_back_into_view_far_out(self):
+        # E28: without it "up" ends on them at the minute and is back 3.5 s later, once they have come 75 cm.
+        changes = changed("somebody comes back into view far out just as the minute runs out")
+        self.assertEqual([state[UP] for _, state in changes], [True, False])
+        # The end: 60 s after the walker went out of view, or 10 s after somebody has turned up there, 56 s on.
+        readings = next(
+            s.out
+            for n, _, s in ref.scripted()
+            if n == "somebody comes back into view far out just as the minute runs out"
+        )
+        turned_up = readings[-3][0]
+        self.assertTrue(0 <= changes[-1][0] - turned_up // ref.STEP - ref.STIR <= 1)
+
+    def test_what_stirs_and_never_walks_puts_the_end_off_by_a_minute_at_most(self):
+        stirs = changed("something far out stirs again and again and never walks")
+        with mock.patch.object(ref, "STIR_MOST", 0):
+            plain = changed("something far out stirs again and again and never walks")
+        self.assertEqual([state[UP] for _, state in stirs], [True, False])
+        self.assertEqual(stirs[-1][0] - plain[-1][0], ref.STIR_MOST)
+
+    def test_who_is_no_walker_coming_back_puts_nothing_off(self):
+        for name in (
+            "a cat on the floor, a sleeper and their foot beside the bed stir as the minute runs out",
+            "a dot the engine had ended returns a little as the minute runs out",
+        ):
+            changes = changed(name)
+            self.assertEqual([state[UP] for _, state in changes], [True, False], name)
+            with mock.patch.object(ref, "STIR_MOST", 0):
+                self.assertEqual(changed(name), changes, name)
 
     def test_a_dot_stuck_at_a_door_is_counted_in_once_it_shows_no_life(self):
         changes = changed("a dot stays at the bathroom door when its person has gone in")

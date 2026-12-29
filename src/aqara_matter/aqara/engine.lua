@@ -36,6 +36,8 @@ local LONG_AGO = 1073741824
 local HOLD = 80 -- a path door's signal ends
 local UP_HOLD = 240 -- "somebody is up" ends
 local UP_HOLD_BEHIND = 720 -- the same while somebody is counted behind a door
+local STIR = 40 -- and not within this of a stir of a dot out on the floor ...
+local STIR_MOST = 240 -- ... which puts the end off by no more than this
 local MOST = 2
 local EMPTY = 12
 local FORGET = 7200
@@ -206,6 +208,7 @@ function engine.new(o)
 	end
 	self.up = false
 	self.calm = LONG_AGO -- steps since the last walker
+	self.stir = LONG_AGO -- steps since a dot out on the floor, not called small, moved or appeared
 	self.live = {} -- the sensor's id -> dot
 	self.gone = {} -- dots that ended since the last step
 	self.asleep = {} -- the sensor's id -> where a dot stood when the engine ended it itself: { x, y, as a thing }
@@ -239,6 +242,7 @@ local function dot(id, x, y, woken, away)
 		e_quick = 0, quick = 0, -- every moving sample: one good one is enough (used at a room door)
 		e_lean = 0, lean = false, -- every moving sample, scaled by range: the returns so far lean small
 		last_move = nil, -- when it last moved at all
+		stir = not woken, -- it has moved, or appeared, since the rules last looked
 		inside_since = nil, -- since when it has been inside a rest zone
 		out = false, ox = 0, oy = 0, ot = 0, come2 = 0, -- it has left its last rest: from where and when, how far since
 		way2 = 0, strides = 0, -- how far off it was at its last sample; walking samples running, each further off
@@ -375,6 +379,9 @@ local function sample(self, d, t, x, y, pts)
 			d.e_lean = clamp(d.e_lean + clamp((pts * USUAL_P0 / usual - MID) / WIDTH, -1, 1), -LIMIT, LIMIT)
 		end
 		d.lean = d.e_lean < 0
+	end
+	if moving then
+		d.stir = true
 	end
 	-- Resting: inside a rest zone, or still for 10 s right beside one.
 	if d.last_move == nil or moving then
@@ -642,6 +649,13 @@ end
 local function signals(self, walker, tick)
 	local doors = self.doors
 	self.calm = walker and 0 or math.min(self.calm + tick, LONG_AGO)
+	local stirs = false
+	for _, d in pairs(self.live) do
+		if d.stir and d.zone ~= REST and d.zone ~= RING and not d.small then
+			stirs = true
+		end
+	end
+	self.stir = stirs and 0 or math.min(self.stir + tick, LONG_AGO)
 	for i, dr in ipairs(doors) do
 		local strip = 2 + 2 * i
 		if dr.kind == PATH then
@@ -714,7 +728,10 @@ local function signals(self, walker, tick)
 			behind = true
 		end
 	end
-	if self.up and not walker and self.calm >= (behind and UP_HOLD_BEHIND or UP_HOLD) then
+	-- Not while somebody out on the floor stirs who may be a person coming back
+	-- into view (E28).
+	local hold = behind and UP_HOLD_BEHIND or UP_HOLD
+	if self.up and not walker and self.calm >= hold and (self.stir >= STIR or self.calm >= hold + STIR_MOST) then
 		self.up = false
 	end
 end
@@ -735,6 +752,7 @@ local function step(self, tick)
 	for _, d in pairs(self.live) do
 		d.seen = true
 		d.had_moved = d.moved
+		d.stir = false
 	end
 end
 

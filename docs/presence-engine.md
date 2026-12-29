@@ -75,6 +75,7 @@ those doors, and from simulated scenes built from those recordings (§6).
 | E25 | **A dot shows in a room door's strip and is gone again, and nobody had walked there:** a pet that slips in beside the sensor, somebody inside who looks out, the door itself. Seen once: seven samples in 1.6 s, within 40 cm, counted a person behind a closet door, and it stayed lit for 37 minutes, through four visits and five minutes more (§6.1) | Only a dot that has come away counts as a person going in. One that counts in the strip without that is an unknown body (§4.5) |
 | E26 | **A change waits for the quarter second to end.** Every start of a signal on the recording is made by a reading, and the next step told it 0.13 s later on average (§6.5) | The rules look at each reading when it arrives and tell at once what it changes (§4.8) |
 | E27 | **Somebody who gets up keeps going further out,** sample after sample: 5 to 8 walking samples in a row at the median, each further than the one before; somebody who only stirs gives 2. Waiting for the 30 cm beside a rest zone (E24) or the 75 cm on its far side (E6) costs a reading or two, and a reading is 0.3 s | Two such samples of a person's strength settle it beside the zone (§4.2), three such samples and 45 cm on the far side (§4.4) |
+| E28 | **Somebody comes back into view far from the sensor just as "up" runs out,** where nothing tells who they are until they have come 75 cm (E3). The signal ended on them and was back a second or more later | "Up" does not end while a dot out on the floor stirs that nobody has called small, for a minute at most (§4.6) |
 
 ## 4. The rules
 
@@ -202,6 +203,13 @@ a person is counted behind any door: somebody in the bathroom will come back.
 With 20 s the signal ended and came back within 30 s 36 times in the recording;
 with these holds, 7 times (§6.1).
 
+**It does not end while somebody out on the floor stirs** (E28): while a dot
+outside every rest zone and its ring, not shown small, has moved (over 8 cm/s)
+or appeared within the last 10 s. That puts the end off by 60 s at most, or a
+machine that is never taken for a thing (§8) would hold it for as long as it
+runs. Such a dot never starts "up", nor does it start the 60 s again. A dot
+the engine had ended itself (§4.7) has not appeared when it wakes.
+
 ### 4.7 Dots the engine ends itself
 
 The engine ends three kinds of dot itself. Only a reading does it: while the
@@ -305,7 +313,7 @@ simulation at 0.25 s (#62).
 | Room door lit: spells, minutes, the longest | 30, 61, 37 min | 33, 39, 11 min |
 
 "Rules now" are those before E27, which moves starts by a sample or two and
-adds none (§6.5). Of the 83 spells of a door's signal under the first rules,
+adds none (§6.5), and before E28 (§6.6). Of the 83 spells of a door's signal under the first rules,
 82 start at the same step; six are new, four of them the visits of E25. Each
 difference was looked up in the raw readings:
 [`archive/presence-engine-measured.md`](archive/presence-engine-measured.md).
@@ -324,7 +332,8 @@ alone, its dot is a thing after 91 s, and nothing starts (archive).
 | --- | --- | --- | --- | --- |
 | "Up" within 1 s of the start of a walk from the bed | 99 % | 70.0 % | 82.6 % | 84.8 % |
 | within 2 s | | 95.2 % | 96.8 % | 97.3 % |
-| "Up" ends on a person in view, per 1,000 walks | under 1 | 24 | 38 | 30 |
+| "Up" ends on somebody who walks, per 1,000 walks | under 1 | 0 | 0 | 1.5 |
+| "Up" ends on a person in view, walking or not, per 1,000 walks | | 19 | 25 | 26 |
 | Path door lit before the person reaches it | 98 % | 99.6 % | 99.0 % | 99.5 % |
 | Path door dark, share of the time somebody is inside | | 0.28 % | 0.72 % | 0.50 % |
 | Path door ends within 60 s of back in bed | 95 % | 97.4 % | 94.7 % | 95.0 % |
@@ -342,7 +351,7 @@ Not met, and why:
 
 - **"Up" within 1 s:** the radar needs the first steps to tell a person from a
   pet (E2), and a reading comes every 0.30 s.
-- **"Up" ending on a person in view, a path door dark all through a stay:**
+- **"Up" ending on a person in view** (§6.6)**, a path door dark all through a stay:**
   walkers whose returns stay weak all the way (E3, E7), and somebody the
   sensor finds standing in a room door's strip (E21, §8).
 - **The room door ending in time:** somebody who went in person-sized and
@@ -394,16 +403,30 @@ cm from where they left it; 6 went back to rest, each with "up" already on. 17
 of the 64 started "up", and all 17 walked on. So the price named in §4.2 was
 not paid there once; three nights cannot show how rare it is.
 
-**In the simulation,** 4,096 scenes of each set (one person / two, apart /
-two, together): "up" within 1 s in 70.0 / 82.6 / 84.8 % instead of 62.6 / 78.2
-/ 79.9 %. "Up" ends within 60 s of back in bed in 85.1 / 78.4 / 79.6 % instead
-of 85.3 / 79.0 / 80.6 %. No more walkers are lost, and the doors are the same
-or a little better. The nights asleep are the same, 7.0 starts of "up" per 30,
-but simulated sleepers never leave their zone: for what E27 lets through, the
-recording is the evidence.
+**In the simulation** "up" within 1 s went from 62.6 / 78.2 / 79.9 % to 70.0 /
+82.6 / 84.8 % (one person / two, apart / two, together), its end within 60 s
+of back in bed from 85.3 / 79.0 / 80.6 % to 85.1 / 78.4 / 79.6 %. The nights
+are the same, but simulated sleepers never leave their zone: for what E27 lets
+through, the recording is the evidence.
 
 **A rest zone drawn too small** makes starts of its own: with E27, 0 / 1 / 1 /
 3 new ones on the recording with 12 / 10 / 8 / 6 squares instead of 16.
+
+### 6.6 Back into view (E28)
+
+Without the rule and with it, on the same 4,096 scenes of each set (one person
+/ two, apart / two, together):
+
+| | Without E28 | With it |
+| --- | --- | --- |
+| "Up" ends on somebody who walks (100 cm within 5 s), per 1,000 walks | 3.2 / 9.0 / 3.4 | 0 / 0 / 1.5 |
+| on a person in view, walking or not | 24 / 38 / 30 | 19 / 25 / 26 |
+| "Up" ends within 60 s of back in bed | 85.1 / 78.4 / 79.6 % | 84.8 / 77.8 / 79.2 % |
+
+Both doors and the nights asleep are the same at every tick. On 92 hours of
+recording the doors are the same and "up" has the same 199 spells, four of
+them 0.25 to 13 s longer, 22 s in all. What counts as walking was chosen on
+these scenes. Whether a dot that stands far out is a person is not known.
 
 ## 7. Reference and vectors
 
@@ -415,9 +438,9 @@ behind or walked off with, sleepers and first steps off a bed, a sensor out
 of reach or starting again, a machine beside a door and in a doorway, a
 controller that holds its readings for 2.6 s), one scene for each number
 that scenes nobody planned do not already pin down, and scenes nobody
-planned, twelve of them with readings that arrive late: 116 in all.
+planned, twelve of them with readings that arrive late: 119 in all.
 `src/aqara_matter/aqara/engine.lua` must give the same signals and counts on
-every step of every scene. A mistake put into any of the 49 numbers on
+every step of every scene. A mistake put into any of the 51 numbers on
 purpose changes at least one scene; a test makes sure of it, and of the two
 rules of §4.8: without the stamps, without the look, or with the stamps
 believed across a restart, a scene tells another story, and a table holds

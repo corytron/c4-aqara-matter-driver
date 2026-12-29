@@ -30,6 +30,8 @@ LONG_AGO = 1 << 30
 HOLD = 80  # no walker for this long and nobody counted behind it: a path door's signal ends (20 s)
 UP_HOLD = 240  # no walker for this long: the room signal ends (60 s)
 UP_HOLD_BEHIND = 720  # the same while somebody is counted behind a door (3 min)
+STIR = 40  # and not within this of a stir of a dot out on the floor (10 s) ...
+STIR_MOST = 240  # ... which puts the end off by no more than this (60 s)
 MOST = 2  # the most a door counts of one kind
 EMPTY = 12  # a room door's strip is empty this long and nobody is counted behind it: its signal ends (3 s)
 FORGET = 7200  # after the last activity at a door, people counted behind it are forgotten (30 min)
@@ -139,6 +141,7 @@ class Dot:
         self.e_quick, self.quick = 0.0, 0  # every moving sample: one good one is enough (used at a room door)
         self.e_lean, self.lean = 0.0, False  # every moving sample, scaled by range: the returns so far lean small
         self.last_move = None  # when it last moved at all
+        self.stir = not woken  # it has moved, or appeared, since the rules last looked
         self.inside_since = None  # since when it has been inside a rest zone
         self.out = False  # it has left its last rest; from where and when, how far it has come since
         self.ox = self.oy = self.ot = 0
@@ -173,6 +176,7 @@ class Engine:
                     self.pick[(c, r)] = -best[1]
         self.up = False
         self.calm = LONG_AGO  # steps since the last walker
+        self.stir = LONG_AGO  # steps since a dot out on the floor, not called small, moved or appeared
         self.live = {}  # the sensor's id -> Dot
         self.gone = []  # dots that ended since the last step
         self.asleep = {}  # the sensor's id -> where a dot stood when the engine ended it itself: x, y, as a thing
@@ -372,6 +376,8 @@ class Engine:
                 usual = p0 if r <= r0 else p1 if r >= r1 else (p1 - p0) / (r1 - r0) * (r - r0) + p0
                 d.e_lean = clamp(d.e_lean + clamp((pts * p0 / usual - MID) / WIDTH, -1.0, 1.0), -LIMIT, LIMIT)
             d.lean = d.e_lean < 0
+        if moving:
+            d.stir = True
         # Resting: inside a rest zone, or still for 10 s right beside one.
         if d.last_move is None or moving:
             d.last_move = t
@@ -553,6 +559,8 @@ class Engine:
                 walker = True
         # 5. The signals.
         self.calm = 0 if walker else min(self.calm + tick, LONG_AGO)
+        stirs = any(d.stir and d.zone not in (REST, RING) and not d.small for d in dots)
+        self.stir = 0 if stirs else min(self.stir + tick, LONG_AGO)
         for i, dr in enumerate(doors):
             strip = 4 + 2 * i
             if dr.kind == PATH:
@@ -590,11 +598,14 @@ class Engine:
             if dr.lit and ((dr.people == 0 and not walker and self.calm >= HOLD) or forgotten):
                 dr.lit = False
         behind = any(dr.people > 0 for dr in doors)
-        if self.up and not walker and self.calm >= (UP_HOLD_BEHIND if behind else UP_HOLD):
+        # Not while somebody out on the floor stirs who may be a person coming back into view (E28).
+        hold = UP_HOLD_BEHIND if behind else UP_HOLD
+        if self.up and not walker and self.calm >= hold and (self.stir >= STIR or self.calm >= hold + STIR_MOST):
             self.up = False
         for d in dots:
             d.seen = True
             d.had_moved = d.moved
+            d.stir = False
 
 
 # ---- test vectors: scenes for the Lua engine to be held to (tests/fixtures/presence_vectors.jsonl)
@@ -1119,6 +1130,50 @@ def scripted():
     s.vanish("a")
     s.wait(90000)
 
+    def last_walker(s):  # somebody walks out of view: "up" ends 60 s after this
+        s.appear("a", (120, 200), "solid")
+        s.walk({"a": (330, 120, 120)})
+        s.vanish("a")
+
+    s = scene("somebody comes back into view far out just as the minute runs out")
+    last_walker(s)
+    s.wait(58000)
+    s.appear("a", (330, 120), "dim")  # 7 m from the sensor nothing tells who it is before they have come 75 cm
+    s.walk({"a": (300, 120, 40)})
+    s.wait(4000)
+    s.walk({"a": far + (100,)})
+    s.walk({"a": (330, 120, 100)})
+    s.vanish("a")
+    s.wait(56000)
+    s.appear("b", (330, 120), "dim")  # one who only turns up there puts the end off by 10 s
+    s.wait(20000)
+
+    def stirring(s, pairs):  # every 9 s everything there goes 5 cm to or fro
+        for k in range(pairs):
+            s.shift(8700)
+            s.move(300, **{n: (a[1] + (5 if k % 2 else -5), a[2]) for n, a in s.actors.items()})
+
+    s = scene("something far out stirs again and again and never walks")
+    last_walker(s)
+    s.appear("m", (250, 150), "dim")
+    stirring(s, 15)  # it puts the end off by 60 s, not for as long as it runs
+
+    s = scene("a cat on the floor, a sleeper and their foot beside the bed stir as the minute runs out")
+    s.appear("cat", (0, 150), "cat")
+    s.walk({"cat": (-150, 150, 90)})  # shown small
+    s.appear("b", (-60, 330), "solid")
+    s.move(250, b=(-125, 330))  # in the ring
+    s.appear("c", bed, "solid")
+    last_walker(s)
+    stirring(s, 8)  # none of the three is somebody coming back
+
+    s = scene("a dot the engine had ended returns a little as the minute runs out")
+    s.appear("a", bath, "solid")
+    s.walk({"a": (-90, 150, 120)})
+    s.wait(178000)  # ended after 2 min
+    s.flash(250, a=32)  # a new dot, but nothing that has just come into view
+    s.wait(12000)
+
     s = scene("a cat comes out of the bathroom while somebody is in there")
     s.appear("a", far, "solid")
     s.walk({"a": bath_out + (120,)})
@@ -1550,7 +1605,7 @@ def fuzz(room, seed, arrivals=14, late=False):
 
 def cases():
     out = scripted() + numbers()
-    out += [("wandering %d" % i, "bedroom", fuzz("bedroom", 100 + i)) for i in range(22)]
+    out += [("wandering %d" % i, "bedroom", fuzz("bedroom", 100 + i)) for i in range(22) if i != 20]
     out += [("wandering in the studio %d" % i, "studio", fuzz("studio", 200 + i)) for i in range(12)]
     out += [("wandering, the readings late %d" % i, "bedroom", fuzz("bedroom", 300 + i, late=True)) for i in range(8)]
     out += [

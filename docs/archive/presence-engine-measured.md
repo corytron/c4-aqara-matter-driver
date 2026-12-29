@@ -503,3 +503,13 @@ through a door each way.
 a room door's strip: there the door lights for 93 s (median) each time it
 starts, and somebody who leaves in its dot is often not counted out in time
 (§8, archive).
+
+**From §6.5, E27 in the simulation (before E28).**
+
+**In the simulation,** 4,096 scenes of each set (one person / two, apart /
+two, together): "up" within 1 s in 70.0 / 82.6 / 84.8 % instead of 62.6 / 78.2
+/ 79.9 %. "Up" ends within 60 s of back in bed in 85.1 / 78.4 / 79.6 % instead
+of 85.3 / 79.0 / 80.6 %. No more walkers are lost, and the doors are the same
+or a little better. The nights asleep are the same, 7.0 starts of "up" per 30,
+but simulated sleepers never leave their zone: for what E27 lets through, the
+recording is the evidence.
