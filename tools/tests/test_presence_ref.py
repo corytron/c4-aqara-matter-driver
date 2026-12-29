@@ -204,6 +204,20 @@ class Stories(unittest.TestCase):
         self.assertEqual(max(s[ROOM_UNKNOWN] for s in states), 0)
         self.assertEqual(states[-1], NOTHING)
 
+    def test_a_dot_that_never_walked_to_a_closet_door_is_no_person_behind_it(self):
+        # E25: it shows in the doorway and is gone 36 cm on. The door lights and counts an unknown body, and the cat
+        # that walks out next takes that off. A person would have stayed counted for half an hour.
+        states = told("a dot shows in the closet's doorway and is gone, and nobody had walked there")
+        self.assertEqual(
+            [(s[ROOM_LIT], s[ROOM_PEOPLE], s[ROOM_UNKNOWN]) for s in states],
+            [(True, 0, 0), (True, 0, 1), (True, 0, 0), (False, 0, 0)],
+        )
+        self.assertFalse(any(s[UP] for s in states))
+
+    def test_a_dot_that_came_52_cm_along_a_closet_doorway_had_walked_there(self):
+        states = told("a dot comes 52 cm along the closet's doorway before it is gone: it had walked there")
+        self.assertEqual(states[-1][ROOM_LIT:], (True, 1, 0), "a person is counted, and a cat counts nobody out")
+
     def test_a_cat_wakes_nobody(self):
         self.assertEqual(told("a cat walks the room while everybody sleeps"), [])
 

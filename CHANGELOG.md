@@ -66,6 +66,10 @@ listed; what a prerelease brought is in the release that follows it.
   like a person, so the door does not stay in use for half an hour (#58).
   Somebody who steps off a bed is up about a quarter of a second sooner: their
   first steps beside the bed now count once they are 30 cm away from it (#60).
+  A Room Door counts a person behind it only when the engine saw them walk
+  there. Something that only shows in the doorway and is gone, such as a pet
+  slipping in next to the sensor, keeps the door in use for five minutes at
+  most instead of half an hour, and whatever walks out ends it (#64).
   The engine times each
   reading by the sensor's own clock and looks at every reading, so who it
   takes for a person and whom it counts no longer depends on how promptly a

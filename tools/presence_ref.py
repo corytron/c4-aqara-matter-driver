@@ -433,17 +433,19 @@ class Engine:
             if still or (d.inside_since is None and d.t - d.life >= QUIET_MS):
                 self._end(i)
                 self.asleep[i] = (d.x, d.y, False)
-        # 1. Dots that ended at a door: somebody went in.
+        # 1. Dots that ended at a door: somebody went in. A person is somebody the engine saw walk there: a dot that
+        # counts in a room door's strip and is lost there without having come away is an unknown body (E25).
         for g in self.gone:
             if g.zone < 4:
                 continue
             i = (g.zone - 4) // 2
             strip = g.zone % 2 == 0
             dr = doors[i]
-            person = g.counted and g.pending is None
+            counts = g.counted and g.pending is None
+            person = counts and g.away
             if person:
                 dr.went_in += 1
-            if dr.kind == ROOM and strip and g.had_moved:
+            if dr.kind == ROOM and strip and (g.had_moved or counts):
                 dr.activity = True
                 if not person and not (g.looked_out == i and dr.people0 + dr.unknown0 > 0):
                     dr.went_unknown += 1
@@ -802,6 +804,28 @@ def scripted():
     s.walk({"a": (330, 120, 120)})
     s.vanish("a")
     s.wait(90000)
+
+    s = scene("a dot shows in the closet's doorway and is gone, and nobody had walked there")
+    s.appear("x", (-300, 40), "solid")
+    s.move(300, x=(-302, 22))
+    s.move(300, x=(-304, 4))  # 36 cm on: it has not come away, so the door counts an unknown body, not a person
+    s.vanish("x")
+    s.wait(20000)
+    s.appear("cat", closet, "cat")  # and whatever walks out next takes that off, person-sized or not
+    s.walk({"cat": (-60, 200, 90)})
+    s.vanish("cat")
+    s.wait(60000)
+
+    s = scene("a dot comes 52 cm along the closet's doorway before it is gone: it had walked there")
+    s.appear("x", (-330, 25), "solid")
+    s.move(300, x=(-304, 25))
+    s.move(300, x=(-278, 25))
+    s.vanish("x")
+    s.wait(20000)
+    s.appear("cat", closet, "cat")  # a person is counted, and a cat that walks out counts nobody out
+    s.walk({"cat": (-60, 200, 90)})
+    s.vanish("cat")
+    s.wait(60000)
 
     s = scene("a cat alone in the closet is forgotten")
     s.appear("cat", (-60, 150), "cat")
