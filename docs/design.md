@@ -439,8 +439,7 @@ What it answers, its rules and their numbers, and what was measured:
   State shows where things stand. In Shadow no variable, event,
   condition or contact knows about it (D19). With Debug Mode on, the log
   also names each reading the engine is given, ahead of what it changes: the
-  event's number, the engine's time and the sensor's stamp, so that the
-  reference can be run on what this controller saw (#52).
+  event's number, the engine's time and the sensor's stamp (#52).
 - **On** (D27). The same, and programming hears the signals: Somebody Up on
   the room's device, Door In Use and People Behind Door on a door zone's, each
   signal with two events. The variable first, then the event, as
@@ -468,7 +467,7 @@ Through `C4:SendToDevice` with text values. Every message carries `key`.
 
 | Message | Direction | Content |
 | --- | --- | --- |
-| `AQARA_HELLO` | device → bridge | device id, key if known, its settings (Empty Delay, Keep Still People, Presence Engine, Sensor Position, Zone Role, Forget After). At each start, when bound, when one is changed, and when the bridge names others (twice at most) |
+| `AQARA_HELLO` | device → bridge | device id, key if known, its settings (Empty Delay, Keep Still People, Presence Engine, Sensor Position, Zone Role, Forget After). At each start, when bound, when one is changed, and when the bridge names others (twice at most) or takes one now that it did not before its update |
 | `AQARA_CONFIGURE` | bridge → device | after a re-link the key it had before; zone number and type, model, firmware, the settings the bridge has kept |
 | `AQARA_STATE` | bridge → device | the whole state: occupied, online; offline since when and why (server, sensor, or not on the server); or the deliberate end and why; people, lux, activity, absence time, mounting |
 | `AQARA_EVENT` | bridge → device | the number of one of the sensor's events (§5.4) |

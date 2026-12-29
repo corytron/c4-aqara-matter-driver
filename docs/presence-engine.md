@@ -207,7 +207,10 @@ is set (design D28): a walk-in closet is left within minutes, a bathroom is
 not. It is how long a missed walk out (E10) keeps a door in use, and whoever
 stays inside longer without coming back to the door is forgotten. The engine
 takes a new time while it runs: the counts stay, the time since the last
-activity goes on, and the next step goes by the new time. How often a time
+activity goes on, and the next step goes by the new time. It ends a path door
+that nobody is counted behind: such a door stays lit while somebody is up, but
+no longer than its forget time after the last dot at it, so with a short time
+it goes off while somebody still walks the room. How often a time
 under 30 min forgets somebody has not been measured.
 
 ### 4.6 The room
@@ -294,8 +297,7 @@ from there. Steps go on counting the time, and tell what time alone changes.
   has come out. A person and a pet behind it: the pet is unknown and is
   forgotten 5 minutes after the last activity at the door, or sooner (§4.5).
 - What counting costs: when a walk out is missed (E10), a count stays one too
-  high until it is forgotten. A rule for one person only would have switched
-  the light off at the next come-out.
+  high until it is forgotten.
 - What it cannot do: E13. Two people the sensor shows as one dot are one to the
   engine.
 
@@ -487,8 +489,7 @@ them (`presence_device_spec.lua`).
   without ever returning like a person stays counted behind that door until it
   is forgotten (§4.7): 5 min for a cat that sat in the doorway. A person in
   view keeps the dot moving, and one who returns like a person is seen coming
-  away: in 300 made-up cases each, nobody stayed counted with a person's
-  returns, 220 did with those of a person carrying a pile.
+  away; one who carries a pile often is not (archive).
 - **A dot handed over at a door** from a person to a pet within 10 s, or at a
   path door at any time, is not covered (E17). Neither is a dot handed from
   one walker to another.
@@ -501,9 +502,8 @@ them (`presence_device_spec.lua`).
   engine cannot see them there. Whoever steps from its side straight through a
   path door within a metre is not seen going in. Whoever walks up to it and
   stays is up for a minute or two more and no longer. Whoever leaves its side is
-  taken for the one counted behind the door it stands by, if anybody is. On
-  the evening of E21 that ended a count 7 min after it began; whether the
-  right person was counted out is not known.
+  taken for the one counted behind the door it stands by, if anybody is. That
+  happened once (archive).
 - **Somebody who moves on one spot without a pause** for a minute and a half,
   as on an exercise machine, is taken for a thing until they are 50 cm from
   that spot. In the 48 hours the highest count was 152 of the 300. How often
@@ -527,9 +527,8 @@ them (`presence_device_spec.lua`).
   scenes with people up): holds count steps from when the engine saw a
   walker, not from the sensor's time.
 - **First light** (§6.5) within 1 s in 99 % of the walks is out of reach of
-  these rules: on one or two samples a stir looks the same (#70). No pet was
-  recorded leaving on the far side of a bed; of made-up ones two in three are
-  up, with E27 as before it (68.3 and 67.7 %).
+  these rules: on one or two samples a stir looks the same (#70). Of
+  made-up pets that leave on the far side of a bed two in three are up.
 - **A rest zone drawn smaller than the bed:** whoever moves 30 cm out of it,
   or 15 cm in two strong samples, and returns like a person is up, a sleeper
   too (§6.5).
@@ -549,11 +548,7 @@ them (`presence_device_spec.lua`).
   reference with a stall of 61 s and not with one of 59 s. Not seen on a
   running sensor.
 - Whether 2 min and 10 s are the right waits before the engine ends a dot
-  itself (§4.7). In the 48 hours it ended 16 dots for showing no life and 13
-  for standing still at the closet door, and the closet's minutes did not
-  change.
-- Which attribute tells where the sensor sits on its grid. Attribute 2 of
-  cluster 0x115FFC0A changed from 2 to 3 when the sensor was moved to another
-  corner, and attribute 4 followed the height it was mounted at (1670, 2400).
-  Seen on one sensor; a sensor on a wall has not been looked at.
+  itself (§4.7).
+- Which attribute tells where the sensor sits: attribute 2 of cluster
+  0x115FFC0A may (archive).
 - The signals with lights on them (D27): not measured yet.

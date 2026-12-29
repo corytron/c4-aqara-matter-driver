@@ -542,3 +542,39 @@ A machine never pauses and a body does:
 **From design.md, the reason for D22.**
 
 The simulator runs that very file on its scenes, and the Lua engine matches it on every step of two recorded days.
+
+**From §8, where the sensor sits.**
+
+- Which attribute tells where the sensor sits on its grid. Attribute 2 of
+  cluster 0x115FFC0A changed from 2 to 3 when the sensor was moved to another
+  corner, and attribute 4 followed the height it was mounted at (1670, 2400).
+  Seen on one sensor; a sensor on a wall has not been looked at.
+
+**From §8, beside a machine.**
+
+Whoever leaves the machine's side is taken for the one counted behind the door it
+stands by. On the evening of E21 that ended a count 7 min after it began; whether
+the right person was counted out is not known.
+
+**From §8, the dots the engine ended itself.**
+
+In the 48 hours it ended 16 dots for showing no life and 13
+  for standing still at the closet door, and the closet's minutes did not
+  change.
+
+**From §8, pets on the far side of a bed.**
+
+No pet was
+  recorded leaving on the far side of a bed; of made-up ones two in three are
+  up, with E27 as before it (68.3 and 67.7 %).
+
+**From §5, what counting costs.**
+
+A rule for one person only would have switched
+  the light off at the next come-out.
+
+**From §8, a body dead still in a room door's strip.**
+
+One who returns like a person is seen coming
+  away: in 300 made-up cases each, nobody stayed counted with a person's
+  returns, 220 did with those of a person carrying a pile.

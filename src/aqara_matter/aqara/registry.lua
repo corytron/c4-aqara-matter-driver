@@ -41,6 +41,9 @@ registry.__index = registry
 registry.ROOM = 0
 registry.LONGEST_DELAY = 3600
 registry.SETTINGS = 200 -- the longest text of a device's settings that is kept
+-- The settings this bridge takes from a hello, by their names there. A new one is added here too: the text a device's
+-- settings were kept as by a bridge that did not take it proves nothing, so each device is asked for them again (#71).
+registry.TAKES = "delay keep engine at role forget"
 
 -- What the zone types of the Aqara app are called, as far as seen.
 registry.TYPES = { [54] = "Bed" }
@@ -68,6 +71,9 @@ function registry.new(o)
 	for _, d in ipairs(o.load("devices") or {}) do
 		local id = type(d) == "table" and num.within(d.id, 1)
 		if id and type(d.serial) == "string" and num.within(d.zone, 0) then
+			if d.takes ~= registry.TAKES then
+				d.settings = nil -- another build of the bridge kept them: it may have passed over one that this one takes
+			end
 			r:_follow(id, d)
 		end
 	end
@@ -137,6 +143,7 @@ function registry:_save()
 			id = d.id, serial = d.serial, zone = d.zone, delay = d.delay, keep = d.keep, type = d.type, model = d.model,
 			firmware = d.firmware, since = d.since, why = d.why, stored = d.stored,
 			engine = d.engine, at = d.at, role = d.role, forget = d.forget, settings = d.settings,
+			takes = registry.TAKES,
 		}
 	end
 	table.sort(out, function(a, b) return a.id < b.id end)
