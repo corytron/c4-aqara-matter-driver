@@ -111,13 +111,13 @@ again inside a rest zone, and when the dot has stood still for 10 s within
 60 cm of one.
 
 **On the way to the 30 cm** the bed-side score counts nothing, but the walking
-samples are added up as they would have counted. The sum is added with the
-dot's first walking sample from there on, if that sample returns 85 points or
-more, the sum is above nothing and the dot left its rest no more than 2 s
-before (E24); otherwise it is dropped there. A sleeper's dot that strays stays
-within the 30 cm, a pet that leaves with a sleeper's returns shows its own
-beyond them, and a dot that hangs about at the bedside comes too late. The sum
-ends where the score starts again.
+samples are added up, each as the score counts one, the sum without a limit.
+It is added with the dot's first walking sample past the 30 cm or 60 cm clear
+of the rest zone, if that sample returns 85 points or more, the sum is above
+nothing and the dot left its rest no more than 2 s before (E24); otherwise it
+is dropped there. A sleeper's dot that strays stays within the 30 cm, a pet
+leaving with a sleeper's returns shows its own beyond, and a dot that hangs
+about comes too late. The sum ends where the score starts again.
 
 ### 4.3 The map
 
@@ -437,10 +437,10 @@ two, together): "up" within 1 s of the start of a walk from the bed in 71.7 /
 83.2 / 85.4 % instead of 66.0 / 78.3 / 80.8 %. "Up" ends within 60 s of back
 in bed in 87.5 / 83.9 / 82.4 % instead of 87.8 / 84.0 / 82.7 %: somebody who
 settles into bed with a turn 30 cm out of the zone is up once more. On no step
-of the 12,288 scenes is "up" off where it was on. Walkers lost and both doors
-are the same to the last digit, and so are the nights asleep (7.3 starts per
-30 nights), but the simulated sleepers never leave their zone: for what the
-gate protects, the recording is the evidence.
+of 12,288 scenes is "up" off where it was on. Walkers lost and both doors are
+the same, and so are the nights asleep (7.3 starts per 30 nights), but
+simulated sleepers never leave their zone: for what the gate protects, the
+recording is the evidence.
 
 ## 7. Reference and vectors
 
@@ -457,7 +457,7 @@ whose dot stays on the machine, a
 controller that holds the readings for 2.6 s as somebody gets up, goes into
 the bathroom and comes out, a sensor that starts again), one scene
 for each number that scenes nobody planned do not already pin down, and scenes
-nobody planned, twelve of them with readings that arrive late: 105 in all.
+nobody planned, twelve of them with readings that arrive late: 106 in all.
 `src/aqara_matter/aqara/engine.lua` must give the same signals and counts on
 every step of every scene. A mistake put into any of the 45 numbers on
 purpose changes at least one scene; a test makes sure of it, and of the two

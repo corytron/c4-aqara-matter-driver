@@ -593,6 +593,7 @@ POINTS = dict(
     middling=(60, 0),
     leaping=(85, 0),
     dim=(38, 0),
+    fair=(83, 0),
     machine=(90, 0),
 )
 
@@ -972,7 +973,21 @@ def scripted():
     s.move(250, a=(-116, 287))  # 38 points at 16 cm
     s.actors["a"][3] = "solid"
     s.move(250, a=(-128, 276))  # 33 cm out: its own point and the 0.12 left of the two
-    s.move(250, a=(-140, 265))
+    s.actors["a"][3] = "fair"
+    s.move(250, a=(-140, 265))  # 83 points count 0.92: a person with the 0.12, not without
+    s.actors["a"][3] = "solid"
+    s.walk({"a": far + (120,)})
+    s.walk({"a": (330, 120, 120)})
+    s.vanish("a")
+    s.wait(90000)
+
+    s = scene("somebody paces at the bedside, returning much at first and then little")
+    out_of_bed(s, ((-104, 298), (-124, 298), (-124, 278), (-104, 278)))  # 150 points four times, within 30 cm
+    s.actors["a"][3] = "dim"
+    for at in ((-104, 298), (-124, 298), (-124, 278)):  # 38 points three times: of 4 held, 1.36 is left
+        s.move(250, a=at)
+    s.actors["a"][3] = "solid"
+    s.move(250, a=(-135, 265))  # 45 cm out, 1.75 s after leaving the bed
     s.walk({"a": far + (120,)})
     s.walk({"a": (330, 120, 120)})
     s.vanish("a")
@@ -985,10 +1000,10 @@ def scripted():
     s.vanish("a")
     s.wait(90000)
 
-    s = scene("a dot hangs about at the bedside for 3 s before it walks on")
+    s = scene("a dot hangs about at the bedside for 2 s before it walks on")
     out_of_bed(s, ((-104, 298), (-116, 287)))
-    s.wait(2750)
-    for at in ((-128, 276), (-140, 265), (-152, 254)):  # 33 cm out 3.25 s after it left: a person a sample later
+    s.wait(1750)
+    for at in ((-128, 276), (-140, 265), (-152, 254)):  # 33 cm out 2.25 s after it left: a person a sample later
         s.move(250, a=at)
     s.walk({"a": far + (120,)})
     s.walk({"a": (330, 120, 120)})
@@ -1226,12 +1241,12 @@ def numbers():
     s.move(250, a=(140, 404))
     s.wait(40000)
 
-    s = scene("1.75 s after leaving the bed, the first steps still count")  # CARRY_MS
+    s = scene("2 s after leaving the bed, the first steps still count")  # CARRY_MS
     s.appear("a", (-80, 320), "solid")
     s.wait(30000)
     for at in ((-92, 309), (-104, 298), (-116, 287)):  # out of bed at its near corner: 0 and 16 cm
         s.move(250, a=at)
-    s.wait(1250)
+    s.wait(1500)
     s.move(250, a=(-128, 276))  # 33 cm out
     s.walk({"a": (250, 150, 120)}, jitter=False)
     s.walk({"a": (330, 120, 120)}, jitter=False)

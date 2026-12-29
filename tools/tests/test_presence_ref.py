@@ -47,7 +47,7 @@ MISTAKES = dict(
     FAR=440 * 440,
     BESIDE2=50 * 50,
     GATE2=40 * 40,
-    CARRY_MS=1500,
+    CARRY_MS=1900,
     SPOT2=55 * 55,
     MOVED2=85 * 85,
     QUICK2=85 * 85,
@@ -334,16 +334,37 @@ class Stories(unittest.TestCase):
         self.assertEqual(changes[0], (63500 // ref.STEP, (True, False, 0, 0, False, 0, 0)), "the second of a person")
 
     def test_what_was_held_back_is_the_sum_of_strong_and_weak(self):
-        # 150 points at 0 cm, 38 at 16 cm, then 150 at 33 cm (32 s) and 49 cm (32.25 s): 1.12 points, then 2.12.
-        changes = changed("on the way to the gate a strong and a weak sample weigh against each other")
-        self.assertEqual(changes[0][0], 32250 // ref.STEP)
+        # 150 points at 0 cm, 38 at 16 cm, then 150 at 33 cm (32 s) and 83 at 49 cm (32.25 s): 1.12 points, then 2.04.
+        name = "on the way to the gate a strong and a weak sample weigh against each other"
+        self.assertEqual(changed(name)[0][0], 32250 // ref.STEP, "0.92 for the 83 points: a person with the 0.12")
+        with mock.patch.object(ref, "CARRY_MS", -1):  # the sum dropped: 1.92, and it takes a sample more
+            self.assertGreater(changed(name)[0][0], 32250 // ref.STEP)
+
+    def test_what_is_held_back_has_no_limit(self):
+        # Out of the rest zone at 31.5 s and pacing within 30 cm: 150 points four times, then 38 three times.
+        name = "somebody paces at the bedside, returning much at first and then little"
+        room, scene = next((room, s) for n, room, s in ref.scripted() if n == name)
+        cfg = ref.ROOMS[room]
+        e = ref.Engine(cfg["rest"], cfg["doors"], cfg["sensor"], t0=0)
+        held = []
+        for r in scene.out:
+            e.reading(r[0], [tuple(v) for v in r[1]])
+            e.advance(r[0])
+            held += [round(d.held, 2) for d in e.live.values() if 31500 <= r[0] <= 33250]
+        self.assertEqual(held, [1.0, 2.0, 3.0, 4.0, 3.12, 2.24, 1.36, 0.0])
+        self.assertEqual(changed(name)[0][0], 33250 // ref.STEP, "45 cm out: its own point and the 1.36")
 
     def test_what_a_dot_returned_at_the_bedside_counts_for_2_s(self):
-        in_time = changed("number: 1.75 s after leaving the bed, the first steps still count")
-        self.assertEqual(in_time[0][0], 33250 // ref.STEP)
-        # Out of the rest zone at 31.5 s, 33 cm out at 34.75 s: that sample counts alone, and the next one settles it.
-        too_late = changed("a dot hangs about at the bedside for 3 s before it walks on")
-        self.assertEqual(too_late[0][0], 35000 // ref.STEP)
+        # Out of the rest zone at 31.5 s, 33 cm out at 33.5 s: exactly 2 s is in time.
+        in_time = "number: 2 s after leaving the bed, the first steps still count"
+        self.assertEqual(changed(in_time)[0][0], 33500 // ref.STEP)
+        with mock.patch.object(ref, "CARRY_MS", 1999):
+            self.assertEqual(changed(in_time)[0][0], 33750 // ref.STEP)
+        # 33 cm out at 33.75 s, 2.25 s after it left: that sample counts alone, and the next one settles it.
+        too_late = "a dot hangs about at the bedside for 2 s before it walks on"
+        self.assertEqual(changed(too_late)[0][0], 34000 // ref.STEP)
+        with mock.patch.object(ref, "CARRY_MS", 2250):
+            self.assertEqual(changed(too_late)[0][0], 33750 // ref.STEP)
 
     def test_at_the_door_it_came_out_of_one_good_return_is_enough_once_it_has_come_away(self):
         changes = changed("somebody stands in the bathroom's doorway before walking on")
