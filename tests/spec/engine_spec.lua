@@ -137,3 +137,58 @@ describe("the presence engine, scene by scene", function()
 		end
 	end)
 end)
+
+-- E27: a rest zone 2.5 m by 2 m whose near corner is within the judged range
+-- and whose far side is not, one dot, and a reading every 0.3 s.
+describe("the first light in two steps", function()
+	local rest = {}
+	for c = 6, 10 do
+		for r = 6, 9 do
+			rest[#rest + 1] = { c, r }
+		end
+	end
+
+	-- When "somebody is up" was told, in ms after the dot left the rest zone;
+	-- false: never. inside: where it lay; samples: { x, y, points }, the first
+	-- one is where it leaves. lay: false for a dot that is first seen there.
+	local function up_after(inside, samples, lay)
+		local e = engine.new({ rest = rest, doors = {}, sensor = { -400, 0 }, t0 = 0 })
+		local t, left, told = 1000, nil, false
+		e.changed = function()
+			told = told or (e.up and t - left)
+		end
+		if lay ~= false then
+			e:reading(t, dots_of({ { 0, inside[1], inside[2], 2, 0 } }))
+			t = t + 5000
+			e:reading(t, dots_of({ { 0, inside[1], inside[2], 2, 0 } }))
+		end
+		for _, p in ipairs(samples) do
+			t = t + 300
+			left = left or t
+			e:reading(t, dots_of({ { 0, p[1], p[2], p[3], 0 } }))
+		end
+		return told
+	end
+
+	it("lets two of a person's samples beside the rest zone do, the second further out", function()
+		local bed = { -80, 320 }
+		assert.equal(300, up_after(bed, { { -104, 298, 85 }, { -116, 287, 85 } }), "16 cm on")
+		assert.is_false(up_after(bed, { { -104, 298, 85 }, { -114, 289, 85 } }), "13 cm on")
+		assert.is_false(up_after(bed, { { -104, 298, 84 }, { -116, 287, 85 } }), "the first is no person's by itself")
+		assert.is_false(up_after(bed, { { -104, 298, 85 }, { -116, 287, 84 } }), "nor the second")
+		assert.is_false(up_after(bed, { { -116, 287, 85 }, { -104, 298, 85 } }), "nearer again")
+	end)
+
+	it("lets 45 cm off the far side do for a dot that has rested and keeps going", function()
+		local bed = { 140, 480 }
+		local out = { { 160, 480, 30 }, { 176, 480, 30 }, { 192, 480, 30 }, { 208, 480, 30 } }
+		assert.equal(900, up_after(bed, out), "48 cm, further at each of three samples")
+		assert.is_false(up_after(bed, { out[1], { 184, 480, 30 }, out[4] }), "48 cm in two samples")
+		assert.is_false(up_after(bed, { out[1], out[2], out[3], { 203, 480, 30 } }), "43 cm in three")
+		local floor = {}
+		for i = 0, 4 do -- first seen on the floor: 50 cm on it has come away, and E6 asks for 75
+			floor[i + 1] = { 240 + 17 * i, 480, 30 }
+		end
+		assert.is_false(up_after(nil, floor, false), "68 cm on, but it has left no rest zone")
+	end)
+end)

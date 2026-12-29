@@ -48,10 +48,14 @@ MISTAKES = dict(
     BESIDE2=50 * 50,
     GATE2=40 * 40,
     CARRY_MS=1900,
+    EDGE2=17 * 17,
     SPOT2=55 * 55,
     MOVED2=85 * 85,
     QUICK2=85 * 85,
     QUICK_MS=3500,
+    SHORT2=50 * 50,
+    SHORT_MS=1900,
+    STRIDES=4,
     STILL_MS=9000,
     KEEP_MS=9000,
     QUIET_MS=121000,
@@ -314,21 +318,53 @@ class Stories(unittest.TestCase):
         self.assertEqual(later[0], (208250, (True, True, 0)), "counted out at the first sample of 150 points")
         self.assertEqual(later[1:], [(230250, (True, False, 0)), (270250, (False, False, 0))], "and the door is free")
 
-    def test_who_steps_off_a_bed_is_up_at_their_first_sample_30_cm_out(self):
+    def test_who_steps_off_a_bed_and_keeps_going_is_up_at_their_second_sample(self):
         # Out of the rest zone at 31.5 s; samples of 150 points at 0, 16 and 33 cm, 0.25 s apart.
-        changes = changed("somebody steps off the bed")
-        self.assertEqual(changes[0], (32000 // ref.STEP, (True, False, 0, 0, False, 0, 0)), "at the third of them")
-        with mock.patch.object(ref, "CARRY_MS", -1):  # the first two dropped: it takes a second one past the gate
-            self.assertEqual(changed("somebody steps off the bed")[0][0], 32500 // ref.STEP)
+        name = "somebody steps off the bed"
+        self.assertEqual(changed(name)[0], (31750 // ref.STEP, (True, False, 0, 0, False, 0, 0)), "at 16 cm (E27)")
+        with mock.patch.object(ref, "EDGE2", ref.LONG_AGO):  # without E27: the first past the gate, with what was held
+            self.assertEqual(changed(name)[0][0], 32000 // ref.STEP)
+            with mock.patch.object(ref, "CARRY_MS", -1):  # without E24 either: it takes a second one past the gate
+                self.assertEqual(changed(name)[0][0], 32500 // ref.STEP)
 
-    def test_a_sleeper_whose_dot_strays_25_cm_out_of_the_rest_zone_raises_nothing(self):
-        name = "a sleeper turns over and their dot strays 25 cm out of bed"
-        self.assertEqual(told(name), [], "three walking samples of 150 points, none of them 30 cm out")
+    def test_two_strong_samples_further_out_count_for_2_s(self):
+        # Out of the rest zone at 31.5 s; 150 points at 11 and 22 cm, the second 2 s after that, or 2.25 s.
+        name = "number: %s s after leaving the bed, two samples further out are %s"
+        self.assertEqual(changed(name % ("2", "still enough"))[0][0], 33500 // ref.STEP)
+        self.assertEqual(told(name % ("2.25", "not enough")), [])
+
+    def test_strong_and_weak_samples_by_turns_at_the_bedside_raise_nothing(self):
+        self.assertEqual(told("a sleeper's dot beside the bed returns much and little by turns"), [])
+
+    def test_who_leaves_the_far_side_and_keeps_going_is_up_45_cm_out(self):
+        # Out of the rest zone at 31.25 s, 16 cm further every 0.25 s, in range of no size test.
+        name = "somebody gets up on the far side of the bed and keeps going"
+        self.assertEqual(changed(name)[0], (32000 // ref.STEP, (True, False, 0, 0, False, 0, 0)), "at 48 cm (E27)")
+        with mock.patch.object(ref, "STRIDES", 99):  # without E27: far trust, 84 cm from where it lay (section 4.4)
+            self.assertEqual(changed(name)[0][0], 32250 // ref.STEP)
+        # The last three samples count, each against the one before: turning back once costs no more than that.
+        self.assertEqual(changed("somebody on the far side of the bed turns back once and then keeps going")[0][0], 130)
+
+    def test_a_stir_on_the_far_side_raises_nothing(self):
+        # 48 cm out and back in two samples; then in three, but 2.25 s after it left.
+        name = "a sleeper's dot strays 48 cm out on the far side of the bed and back"
+        self.assertEqual(told(name), [])
+        for number, off in (("STRIDES", 2), ("SHORT_MS", 2250)):
+            with mock.patch.object(ref, number, off):
+                self.assertNotEqual(told(name), [], number)
+
+    def test_a_dot_first_seen_far_out_has_left_no_bed(self):
+        # 16 cm further every 0.25 s from 1 s on: 48 cm at 1.75 s, 80 cm at 2.25 s.
+        self.assertEqual(changed("a dot first seen far out on the floor has left no bed")[0][0], 2250 // ref.STEP)
+
+    def test_a_sleeper_whose_dot_strays_along_the_edge_of_the_rest_zone_raises_nothing(self):
+        name = "a sleeper turns over and their dot strays 25 cm along the edge of the bed"
+        self.assertEqual(told(name), [], "five walking samples of 150 points, none 30 cm on or further out by 15")
         with mock.patch.object(ref, "GATE2", 20 * 20):
             self.assertNotEqual(told(name), [], "the gate is what keeps it so")
 
     def test_a_pet_that_leaves_a_bed_with_the_sleepers_returns_raises_nothing(self):
-        # 150 points at 0, 11 and 23 cm out, 25 points from 30 cm on: what was held back is dropped, not added.
+        # 150 points at 0 and 11 cm out, 25 points from there on: what was held back is dropped, not added.
         name = "a cat jumps off the bed, and its first samples are the sleeper's"
         self.assertEqual(told(name), [])
         room, scene = next((room, s) for n, room, s in ref.scripted() if n == name)
@@ -339,10 +375,10 @@ class Stories(unittest.TestCase):
             e.reading(r[0], [tuple(v) for v in r[1]])
             e.advance(r[0])
             held += [(r[0], d.held, d.e_side) for d in e.live.values() if 31500 <= r[0] <= 32300]
-        self.assertEqual(held, [(31500, 1.0, 0.0), (31750, 2.0, 0.0), (32000, 3.0, 0.0), (32283, 0.0, -1.0)])
+        self.assertEqual(held, [(31500, 1.0, 0.0), (31750, 2.0, 0.0), (32010, 0.0, -1.0)])
 
     def test_weak_first_returns_off_a_bed_count_for_nothing_and_what_was_held_ends_with_the_rest(self):
-        # The turn of the scene above leaves 3 points held; back in the rest zone they are gone. Out again at 62.75 s
+        # The turn before it leaves 4 points held; back in the rest zone they are gone. Out again at 62.75 s
         # with 38 points at 0 and 16 cm, then 150 points at 33 and 49 cm (63.25 and 63.5 s).
         changes = changed("a sleeper turns over, and later steps off the bed returning little at first")
         self.assertEqual(changes[0], (63500 // ref.STEP, (True, False, 0, 0, False, 0, 0)), "the second of a person")
@@ -366,7 +402,7 @@ class Stories(unittest.TestCase):
             e.advance(r[0])
             held += [round(d.held, 2) for d in e.live.values() if 31500 <= r[0] <= 33250]
         self.assertEqual(held, [1.0, 2.0, 3.0, 4.0, 3.12, 2.24, 1.36, 0.0])
-        self.assertEqual(changed(name)[0][0], 33250 // ref.STEP, "45 cm out: its own point and the 1.36")
+        self.assertEqual(changed(name)[0][0], 33250 // ref.STEP, "35 cm out: its own point and the 1.36")
 
     def test_what_a_dot_returned_at_the_bedside_counts_for_2_s(self):
         # Out of the rest zone at 31.5 s, 33 cm out at 33.5 s: exactly 2 s is in time.

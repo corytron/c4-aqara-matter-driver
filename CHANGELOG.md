@@ -66,6 +66,10 @@ listed; what a prerelease brought is in the release that follows it.
   like a person, so the door does not stay in use for half an hour (#58).
   Somebody who steps off a bed is up about a quarter of a second sooner: their
   first steps beside the bed now count once they are 30 cm away from it (#60).
+  Whoever keeps going is up another tenth of a second sooner: two strong steps
+  away from the bed are enough, and beyond the range where size can be told,
+  three steps and 45 cm. A sleeper or a pet that moves like that beside the bed
+  is up as well (#70).
   A Room Door counts a person behind it only when the engine saw them walk
   there. Something that only shows in the doorway and is gone, such as a pet
   slipping in next to the sensor, keeps the door in use for five minutes at

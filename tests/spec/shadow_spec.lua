@@ -359,11 +359,15 @@ describe("the presence engine in shadow mode", function()
 			t.clock.to(r[1]) -- the steps that are due before this reading
 			with_step = with_step + starts(before)
 			before = #t.heard
-			local due = t.shadow.engine.next
+			local e = t.shadow.engine
+			if e:idle() then
+				e:advance(r[1] - 1) -- an idle engine runs no timer: it counts the steps that were due when it is next asked
+			end
+			local due = e.next
 			t.shadow:reading(dots_of(r[2]), nil, r[3])
 			if starts(before) > 0 then
 				with_reading = with_reading + starts(before)
-				assert.equal(due, t.shadow.engine.next, "no step has run for it")
+				assert.equal(due, e.next, "no step has run for it")
 				assert.equal(r[1], t.clock.now, "and no time has passed")
 			end
 		end

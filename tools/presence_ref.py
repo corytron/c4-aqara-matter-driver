@@ -135,7 +135,7 @@ class Dot:
         self.e_walk, self.verdict, self.was_big = 0.0, 0, False  # the main score: walking samples clear of a rest zone
         self.e_side, self.side_big = 0.0, False  # the same, counting beside the rest zone too
         self.held = 0.0  # what it returned beside the rest zone before it had come 30 cm
-        self.edge2 = None  # its last walking sample there: how far from the zone, squared, if it was a person's by itself
+        self.edge2 = None  # its last walking sample there, if a person's by itself: how far from the zone, squared
         self.e_quick, self.quick = 0.0, 0  # every moving sample: one good one is enough (used at a room door)
         self.e_lean, self.lean = 0.0, False  # every moving sample, scaled by range: the returns so far lean small
         self.last_move = None  # when it last moved at all
@@ -143,7 +143,7 @@ class Dot:
         self.out = False  # it has left its last rest; from where and when, how far it has come since
         self.ox = self.oy = self.ot = 0
         self.come2 = 0
-        self.way2, self.strides = 0, 0  # how far off it was at its last sample; walking samples running, each further off
+        self.way2, self.strides = 0, 0  # how far off at its last sample; walking samples running, each further off
         self.rested = False  # it has rested at least once: only then is there a rest it left
         self.out_far = self.quick_off = False
         # what the rules keep about it
@@ -1084,8 +1084,8 @@ def scripted():
     s.vanish("a")
     s.wait(90000)
 
-    s = scene("somebody gets up on the far side of the bed and keeps going")  # nothing they return tells their size there
-    s.appear("a", (140, 480), "dim")
+    s = scene("somebody gets up on the far side of the bed and keeps going")
+    s.appear("a", (140, 480), "dim")  # nothing they return tells their size there
     s.wait(30000)
     for x in (160, 176, 192, 208, 224, 240, 256):  # 48 cm from where they left at the fourth, 0.75 s after it
         s.move(250, a=(x, 480))
