@@ -13,9 +13,11 @@
 --             zones = { [zone] = { role = "rest" or "path" or "room", squares = { { column, row }, ... } } },
 --             unknown = { zone, ... } })     zones with a role whose squares the sensor does not tell
 --                          the same setup again changes nothing; another one starts with nobody counted
---   s:reading(list, n)     model.positions(): { { id =, x =, y =, dyn =, mms = }, ... }; n: the event's number
+--   s:reading(list, n, stamp)   model.positions(): { { id =, x =, y =, dyn =, mms = }, ... }; n: the event's
+--                          number; stamp: the sensor's own time for it (model.stamp), which times the reading (D26)
 --   s:offline()            the sensor counts as offline (D8): its dots are dropped
---                          with log.enabled("debug") both are named in the log with the engine's time
+--                          with log.enabled("debug") both are named in the log with the engine's time,
+--                          a reading with its stamp as well
 --   s:again()              the room's device has started: it is told the text again
 --   s:lines()              for the diagnostics
 --   s:stop()
@@ -255,16 +257,19 @@ function shadow:setup(cfg, why)
 end
 
 -- Debug Mode: what the engine was given and at what time of its own, counted
--- from its start. With that the reference can be run on the very readings this
--- controller saw, at the moments it saw them (#52).
-function shadow:_trace(what, now)
+-- from its start, and the stamp a reading came with. With that the reference
+-- can be run on the very readings this controller saw, at the moments it saw
+-- them (#52).
+function shadow:_trace(what, now, stamp)
 	local log = self.o.log
 	if log.enabled and log.enabled("debug") then
-		log.debug("presence engine: %s at %d", what, now - self.t0)
+		-- %.0f: a stamp passes what %d holds after 25 days, and so does the engine's own time
+		local stamped = stamp and string.format(", stamped %.0f", stamp) or ""
+		log.debug("presence engine: %s at %.0f%s", what, now - self.t0, stamped)
 	end
 end
 
-function shadow:reading(list, number)
+function shadow:reading(list, number, stamp)
 	local e = self.engine
 	if not e then
 		return
@@ -282,8 +287,8 @@ function shadow:reading(list, number)
 		self.pointless = self.pointless + 1
 	end
 	local now = self:_now()
-	e:reading(now, dots)
-	self:_trace("reading " .. tostring(number or "?"), now)
+	e:reading(now, dots, stamp)
+	self:_trace("reading " .. tostring(number or "?"), now, stamp)
 	self:_arm()
 end
 

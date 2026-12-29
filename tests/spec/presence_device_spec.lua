@@ -697,14 +697,15 @@ describe("the presence devices", function()
 			end
 			return n
 		end
-		local function reading(t, list, number)
+		local function reading(t, list, number, stamp)
 			local location = {}
 			for i, p in ipairs(list) do
 				location[i] = { targetID = p[1], targetXCoordinate = p[2], targetYCoordinate = p[3], dynPnts = p[4],
 					mmsPnts = p[5], targetType = 0, targetZoneId = 0, trackingState = 2000, targetPosture = 0 }
 			end
 			t.bytes(lab.text({ event = "node_event", data = { node_id = 1, endpoint_id = 1, cluster_id = 291503116,
-				event_id = 0, event_number = number, data = { location = location } } }))
+				event_id = 0, event_number = number, timestamp = stamp, timestamp_type = stamp and 0 or nil,
+				data = { location = location } } }))
 		end
 		-- Every Engine State the room's device was given, in order.
 		local function states(t, id)
@@ -953,12 +954,17 @@ describe("the presence devices", function()
 			assert.equal(0, logged(t, "presence engine: reading"))
 			property(t.env, "Debug Mode", "On")
 			t.pass(300)
-			reading(t, { { 1, 100, 310, 0, 60 } }, 8)
+			reading(t, { { 1, 100, 310, 0, 60 } }, 8, 68000300)
+			t.pass(300)
+			reading(t, { { 1, 100, 315, 0, 60 } }, 9)
 			property(t.env, "Debug Mode", "Off")
 			t.pass(300)
-			reading(t, { { 1, 100, 320, 0, 60 } }, 9)
-			assert.equal(1, logged(t, "presence engine: reading"))
+			reading(t, { { 1, 100, 320, 0, 60 } }, 10)
+			assert.equal(2, logged(t, "presence engine: reading"))
 			assert.equal(1, logged(t, "presence engine: reading 8 at "))
+			assert.equal(1, logged(t, "presence engine: reading 9 at "))
+			assert.equal(1, logged(t, ", stamped ")) -- the sensor's stamp, where the reading came with one
+			assert.equal(1, logged(t, ", stamped 68000300"))
 		end)
 
 		it("tells what the sensor says before it looks after the engine", function()

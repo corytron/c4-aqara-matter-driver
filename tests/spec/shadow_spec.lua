@@ -67,11 +67,17 @@ local function start(h)
 		failed = function(err) t.failed[#t.failed + 1] = tostring(err) end,
 		show = function(text)
 			t.shown[#t.shown + 1] = text
-			t.steps[#t.steps + 1] = t.shadow.engine and t.shadow.engine.steps - 1 -- the step that changed it
+			t.steps[#t.steps + 1] = t.step or -1 -- the step the engine names for the change
 		end,
 	})
 	if h then
 		t.shadow:setup(setup_of(h))
+		-- The step the engine names: the one that ran, or after a look the one that is due next.
+		local told = t.shadow.engine.changed
+		t.shadow.engine.changed = function(e, step)
+			t.step = step
+			told(e, step)
+		end
 	end
 	-- The readings from one place of the scene to another, at their times (later by: ms).
 	function t.play(from, to, later)
@@ -81,7 +87,7 @@ local function start(h)
 			if r[2] == "skip" then
 				t.shadow:offline()
 			else
-				t.shadow:reading(dots_of(r[2]))
+				t.shadow:reading(dots_of(r[2]), nil, r[3]) -- r[3]: the sensor's stamp, where the scene's sensor gives one
 			end
 		end
 	end
@@ -355,13 +361,47 @@ describe("the presence engine in shadow mode", function()
 		assert.same({}, said)
 		on = true
 		t.clock.to(400)
-		t.shadow:reading({ { id = 3, x = 100, y = 160, dyn = 0, mms = 60 } }, 42)
+		t.shadow:reading({ { id = 3, x = 100, y = 160, dyn = 0, mms = 60 } }, 42, 68000300)
 		t.clock.to(700)
 		t.shadow:reading({ { id = 3, x = 100, y = 170, dyn = 0, mms = 60 } })
 		t.clock.to(900)
 		t.shadow:offline()
-		assert.same({ "presence engine: reading 42 at 400", "presence engine: reading ? at 700",
+		assert.same({ "presence engine: reading 42 at 400, stamped 68000300", "presence engine: reading ? at 700",
 			"presence engine: offline at 900" }, said)
+	end)
+
+	-- D26: the readings of 0.9 s reach the controller in one moment. Each is timed
+	-- by the sensor's stamp and looked at before the next counts, so the log tells
+	-- what it tells of readings that come on time.
+	it("times a reading by the sensor's stamp, and looks at every reading of a bunch", function()
+		local h = named["one person: closet and back"]
+		local function told(bunch)
+			local t = start(h)
+			local held
+			for i, r in ipairs(h.readings) do
+				-- every fourth reading on time, the three before it with it
+				local at = bunch and h.readings[math.min(i + (4 - i % 4) % 4, #h.readings)][1] or r[1]
+				held = math.max(at, held or 0)
+				t.clock.to(held)
+				t.shadow:reading(dots_of(r[2]), i, 5000000 + r[1])
+			end
+			t.finish()
+			return t
+		end
+		local on_time, late = told(false), told(true)
+		assert.same(wanted(h), on_time.shown)
+		assert.same(on_time.shown, late.shown)
+		assert.equal(on_time.shadow.engine.steps, late.shadow.engine.steps)
+		-- and timed by arrival alone, the same bunches tell another story
+		local t = start(h)
+		local held
+		for i, r in ipairs(h.readings) do
+			held = math.max(h.readings[math.min(i + (4 - i % 4) % 4, #h.readings)][1], held or 0)
+			t.clock.to(held)
+			t.shadow:reading(dots_of(r[2]), i)
+		end
+		t.finish()
+		assert.are_not.same(on_time.shown, t.shown)
 	end)
 
 	it("drops the dots of a sensor that is offline, and keeps what was counted", function()

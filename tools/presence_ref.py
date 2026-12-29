@@ -3,10 +3,11 @@
 The driver's Lua engine (src/aqara_matter/aqara/engine.lua) is held to this file step for step by the test vectors that
 `python3 tools/presence_ref.py vectors` writes. Change a rule here first, then there, then write the vectors again.
 
-What goes in: every positions reading of one sensor, as (time in ms, [(id, x, y, dynPnts, mmsPnts), ...]), and the
-squares of the zones with a role: the rest zones (bed, sofa) and the door zones (the strip of floor in front of a door
-to a room the sensor cannot see). What comes out, four times a second: "somebody is up" for the room, and for every
-door "lit" (somebody is at or behind it) with how many people and how many unknown bodies are counted behind it.
+What goes in: every positions reading of one sensor, as (time in ms, [(id, x, y, dynPnts, mmsPnts), ...], the sensor's
+own stamp for it), and the squares of the zones with a role: the rest zones (bed, sofa) and the door zones (the strip
+of floor in front of a door to a room the sensor cannot see). What comes out, four times a second: "somebody is up"
+for the room, and for every door "lit" (somebody is at or behind it) with how many people and how many unknown bodies
+are counted behind it.
 
 Nothing here knows a room: the squares come from the zones drawn on the sensor, the margins around them are worked
 out by rule (derive), and every number is in the tables below.
@@ -37,6 +38,7 @@ RING_SQUARES = 1  # the ring around a rest zone
 PICKUP_SQUARES = 4  # around a door: a dot first seen here can be somebody who came out of a room door
 
 # The tracker's and the size test's numbers (cm, ms, radar points).
+SLIP = 60000  # the sensor's clock is believed while it differs by no more than this from the engine's about one gap
 JUMP2 = 200 * 200  # a dot that jumps further than 2 m between two readings is a new dot
 BACK, BACK_MIN = 600, 150  # speed is measured against the oldest sample of the last 0.6 s, at least 0.15 s old
 WALK2, ANY2 = 40 * 40, 8 * 8  # cm/s, squared: walking; moving at all
@@ -168,15 +170,20 @@ class Engine:
         self.gone = []  # dots that ended since the last step
         self.asleep = {}  # the sensor's id -> where a dot stood when the engine ended it itself: x, y, as a thing
         self.settled = False  # a step has run since the last reading
+        self.read = None  # the reading before: when it arrived, the sensor's stamp, the time it counts from
         self.next = t0  # when the next step is due
         self.steps = 0
         self.changes = []  # (step, state) whenever the state changed
 
     # ---- readings and time
 
-    def reading(self, t, targets):
-        """One positions reading: every dot the sensor has right now."""
+    def reading(self, t, targets, stamp=None):
+        """One positions reading: every dot the sensor has right now. t: when it arrived, on the engine's clock. That
+        decides which step sees it. stamp: the sensor's own time for it, in ms on its own clock, if it gives one."""
         self._run(t, False)
+        if not self.settled:
+            self._look()
+        t = self._at(t, stamp)
         ids = set()
         for i, x, y, dyn, mms in targets:
             ids.add(i)
@@ -211,6 +218,23 @@ class Engine:
         for i in [i for i in self.asleep if i not in ids]:
             del self.asleep[i]
         self.settled = False
+
+    def _at(self, t, stamp):
+        """The time a reading counts from: the sensor's. Everything a dot is timed by (its speed, how long it has been
+        still, quiet or inside a rest zone) is the time between two readings, and that is the difference of the
+        sensor's stamps: a reading that reaches the engine late has still measured what it measured. The engine's own
+        clock says the time between two readings where one of them has no stamp, where the stamp ran backwards, and
+        where the two clocks differ about it by more than a minute: the sensor started again, or a clock was set."""
+        if self.read is None:
+            at = t
+        else:
+            t1, stamp1, at1 = self.read
+            gap = max(t - t1, 0)
+            if stamp is not None and stamp1 is not None and stamp >= stamp1 and abs(stamp - stamp1 - gap) <= SLIP:
+                gap = stamp - stamp1
+            at = at1 + gap
+        self.read = (t, stamp, at)
+        return at
 
     def advance(self, t):
         """Run the steps that are due at time t."""
@@ -252,6 +276,16 @@ class Engine:
             due -= 1
             if self.state() != before:
                 self.changes.append((self.steps - 1, self.state()))
+
+    def _look(self):
+        """No step has looked at the reading before, and here is the next: the readings came in a bunch. The rules look
+        at the one before now, as a step would, but no time passes: nothing that only a late reading shows is passed
+        over. What changes counts for the step that is due next."""
+        before = self.state()
+        self._step(0)
+        self.settled = True
+        if self.state() != before:
+            self.changes.append((self.steps, self.state()))
 
     def _end(self, i):
         d = self.live.pop(i)
@@ -360,7 +394,7 @@ class Engine:
         r = clamp(y // CELL, 0, ROWS - 1)
         return c, r
 
-    def _step(self):
+    def _step(self, tick=1):
         doors = self.doors
         for dr in doors:
             dr.people0, dr.unknown0 = dr.people, dr.unknown
@@ -488,19 +522,19 @@ class Engine:
             if d.away and ((d.counted and open_floor) or (z == RING and (side or (quick_off and unknown)))):
                 walker = True
         # 5. The signals.
-        self.calm = 0 if walker else min(self.calm + 1, LONG_AGO)
+        self.calm = 0 if walker else min(self.calm + tick, LONG_AGO)
         for i, dr in enumerate(doors):
             strip = 4 + 2 * i
             if dr.kind == PATH:
                 at = any(d.zone == strip or d.zone == strip + 1 for d in dots)
-                dr.quiet = 0 if at else min(dr.quiet + 1, LONG_AGO)
+                dr.quiet = 0 if at else min(dr.quiet + tick, LONG_AGO)
                 if any(d.counted and d.zone == strip for d in dots):
                     dr.lit = True
                     self.up = True
             else:
                 at = any(d.zone == strip for d in dots)
                 entered = dr.went_in > 0 or dr.activity
-                dr.quiet = 0 if (at or entered) else min(dr.quiet + 1, LONG_AGO)
+                dr.quiet = 0 if (at or entered) else min(dr.quiet + tick, LONG_AGO)
                 if entered or any((d.counted or d.moved) and d.zone == strip for d in dots):
                     dr.lit = True
                 if dr.quiet >= FORGET_UNKNOWN:
@@ -559,13 +593,29 @@ def centre(square):
 
 
 class Scene:
-    """Readings as a sensor would send them: actors walk between places, stand, vanish and appear."""
+    """Readings as a sensor would send them: actors walk between places, stand, vanish and appear.
+
+    Once `clock` is set, the sensor stamps its readings: with its own time, which is the scene's plus `clock`. And
+    `stall` makes a controller of the scene: what the sensor takes during a stall reaches the engine when the stall
+    is over, in a bunch and in order."""
 
     def __init__(self, room, seed):
         self.room, self.rnd = room, random.Random(seed)
         self.t = 1000
         self.actors = {}  # name -> [id, x, y, kind]
-        self.out = []
+        self.out = []  # [when it reaches the engine, the dots] or [..., ..., the sensor's stamp]
+        self.clock = None
+        self.held = 0  # nothing reaches the engine before this
+
+    def send(self, what):
+        self.held = max(self.t, self.held)
+        self.out.append(
+            [self.held, what] if self.clock is None or what == "skip" else [self.held, what, self.t + self.clock]
+        )
+
+    def stall(self, ms):
+        """The controller is held up for `ms` from now."""
+        self.held = max(self.held, self.t + ms)
 
     def emit(self, moving=(), exact=None):
         targets = []
@@ -577,7 +627,7 @@ class Scene:
             pts = int(clamp(self.rnd.gauss(mean, spread) if spread else mean, 0, 255))
             dyn = pts * self.rnd.randrange(0, 5) // 4
             targets.append([i, x, y, dyn, pts - dyn])
-        self.out.append([self.t, targets])
+        self.send(targets)
 
     def appear(self, name, at, kind):
         used = {a[0] for a in self.actors.values()}
@@ -641,7 +691,7 @@ class Scene:
     def repeat(self, ms):
         """The sensor sends its last reading again, unchanged."""
         self.t += ms
-        self.out.append([self.t, [list(v) for v in self.out[-1][1]]])
+        self.send([list(v) for v in self.out[-1][1]])
 
     def wait(self, ms, every=10000):
         end = self.t + ms
@@ -653,7 +703,7 @@ class Scene:
 
     def skip(self, ms):
         self.t += ms
-        self.out.append([self.t, "skip"])
+        self.send("skip")
         self.actors = {}
 
 
@@ -989,6 +1039,34 @@ def scripted():
     s.appear("n", (-375, 200), "machine")
     s.hum("n", 40)
     s.wait(100000)
+
+    # D26: one walk to the bathroom and back from a sensor that stamps its readings, told three times. It must be
+    # one story: a controller that is held up changes when a reading arrives, and a sensor that starts again
+    # changes its stamps, but neither changes what was measured. They come out with 85 points, which takes two
+    # walking samples to be a person, and are beside the bed 2.6 s later.
+    def night(name, busy=0, restart=False):
+        s = scene(name)
+        s.clock = 68000000
+        s.appear("a", bed, "solid")
+        s.wait(20000)
+        if restart:
+            s.clock = 3000 - s.t  # the sensor started again 3 s ago: its stamps begin anew
+        s.wait(10000)
+        s.stall(busy)  # held up as they step off the bed ...
+        s.walk({"a": ring + (80,)})
+        s.walk({"a": bath_out + (110,)})
+        s.stall(busy)  # ... as they go through the door: the dot's last readings and the one without it in a bunch ...
+        into(s, "a", bath)
+        s.wait(40000)
+        s.stall(busy)  # ... and as they come out: every reading that shows them walking clear of the bed
+        s.appear("a", bath, "leaping")
+        s.walk({"a": ring + (110,)}, jitter=False)
+        s.walk({"a": bed + (60,)})
+        s.wait(100000)
+
+    night("to the bathroom and back, every reading stamped by the sensor")
+    night("the controller is held up as somebody gets up, goes into the bathroom and comes out", busy=2600)
+    night("the sensor starts again before somebody walks to the bathroom", restart=True)
     return out
 
 
@@ -1160,14 +1238,29 @@ def numbers():
     s.wait(100000)
     leave(s)
 
+    # SLIP: a dot is left behind, and the readings go on every 10 s. Twice the sensor's clock gains on the engine's
+    # between two of them: by 59.5 s, and the dot has been quiet that much longer; by 60.5 s, and it has not.
+    s = scene("the sensor's clock is believed while the two differ by no more than a minute")
+    s.clock = 5000000
+    left_behind(s)
+    s.wait(20000)
+    s.clock += 59500
+    s.wait(20000)
+    s.clock += 60500
+    s.wait(200000)
+    leave(s)
+
     return out
 
 
-def fuzz(room, seed, arrivals=14):
+def fuzz(room, seed, arrivals=14, late=False):
     """A scene nobody planned: a few actors of every kind wander between the places that matter to the rules."""
     cfg = ROOMS[room]
     s = Scene(room, seed)
     rnd = s.rnd
+    if late:  # a sensor that stamps its readings, and a controller that is held up before one move in three
+        s.clock = 1000000 * seed
+        busy = random.Random(seed + 5)
     grid = derive(cfg["rest"], cfg["doors"])
     kinds = {}
     for r in range(ROWS):
@@ -1194,6 +1287,8 @@ def fuzz(room, seed, arrivals=14):
         if rnd.random() < 0.04:
             s.actors[n][1], s.actors[n][2] = x, y  # the sensor moves the dot at a stroke
         others = {m: place() + (rnd.choice([30, 90, 130]),) for m in s.actors if m != n and rnd.random() < 0.15}
+        if late and busy.random() < 0.34:
+            s.stall(busy.choice([160, 340, 500, 640, 1300]))
         s.walk({n: (x, y, rnd.choice([30, 60, 90, 130, 170])), **others})
         c, r = clamp((x - X0) // CELL, 0, COLS - 1), clamp(y // CELL, 0, ROWS - 1)
         roll = rnd.random()
@@ -1213,17 +1308,22 @@ def cases():
     out = scripted() + numbers()
     out += [("wandering %d" % i, "bedroom", fuzz("bedroom", 100 + i)) for i in range(22)]
     out += [("wandering in the studio %d" % i, "studio", fuzz("studio", 200 + i)) for i in range(12)]
+    out += [("wandering, the readings late %d" % i, "bedroom", fuzz("bedroom", 300 + i, late=True)) for i in range(8)]
+    out += [
+        ("wandering in the studio, the readings late %d" % i, "studio", fuzz("studio", 400 + i, late=True))
+        for i in range(4)
+    ]
     return out
 
 
 def run(room, readings):
     cfg = ROOMS[room]
     e = Engine(cfg["rest"], cfg["doors"], cfg["sensor"], t0=0)
-    for t, targets in readings:
-        if targets == "skip":
-            e.skip(t)
+    for r in readings:
+        if r[1] == "skip":
+            e.skip(r[0])
         else:
-            e.reading(t, [tuple(v) for v in targets])
+            e.reading(r[0], [tuple(v) for v in r[1]], r[2] if len(r) > 2 else None)
     e.advance(readings[-1][0])
     return e
 

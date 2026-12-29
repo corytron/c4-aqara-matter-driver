@@ -276,7 +276,7 @@ function registry:_positions(model, data)
 		end
 		local engine = self.shadows[serial]
 		if engine then
-			self:_guard(serial, engine.reading, engine, list, data.event_number)
+			self:_guard(serial, engine.reading, engine, list, data.event_number, model.stamp(data))
 		end
 	end
 end

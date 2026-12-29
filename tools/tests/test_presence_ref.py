@@ -35,6 +35,7 @@ MISTAKES = dict(
     FORGET_UNKNOWN=1201,
     RING_SQUARES=2,
     PICKUP_SQUARES=3,
+    SLIP=59000,
     JUMP2=190 * 190,
     BACK=650,
     BACK_MIN=200,
@@ -83,11 +84,11 @@ def replay(case):
         [(kind, [tuple(q) for q in squares]) for kind, squares in case["doors"]],
         tuple(case["sensor"]),
     )
-    for t, targets in case["readings"]:
-        if targets == "skip":
-            e.skip(t)
+    for r in case["readings"]:
+        if r[1] == "skip":
+            e.skip(r[0])
         else:
-            e.reading(t, [tuple(v) for v in targets])
+            e.reading(r[0], [tuple(v) for v in r[1]], r[2] if len(r) > 2 else None)
     e.advance(case["readings"][-1][0])
     return e.steps, [[k, [int(v) for v in state]] for k, state in e.changes]
 
@@ -108,6 +109,42 @@ def told(name):
     raise KeyError(name)
 
 
+def retold(name, engine=None, stamps=True):
+    """What a scene with a story changes under another engine, or with the sensor's stamps taken away."""
+    room, scene = next((room, s) for n, room, s in ref.scripted() + ref.numbers() if n == name)
+    cfg = ref.ROOMS[room]
+    e = (engine or ref.Engine)(cfg["rest"], cfg["doors"], cfg["sensor"], t0=0)
+    for r in scene.out:
+        if r[1] == "skip":
+            e.skip(r[0])
+        else:
+            e.reading(r[0], [tuple(v) for v in r[1]], r[2] if stamps and len(r) > 2 else None)
+    e.advance(scene.out[-1][0])
+    return e.changes
+
+
+# The time each reading counts from (D26), reading by reading: when it arrived, the sensor's stamp (None: it has none),
+# and the time the engine gives it. The same table is in tests/spec/engine_spec.lua, for the Lua engine.
+CLOCK = [
+    (1000, 5000, 1000),  # the first reading counts from its arrival
+    (1300, 5300, 1300),
+    (1900, 5600, 1600),  # held up for 0.3 s: the stamps say 0.3 s, and they are believed
+    (2000, None, 1700),  # no stamp: the engine's clock says the gap, from where the time stood
+    (2300, 6500, 2000),  # the stamp before is not known: not the one of two readings back
+    (2600, 6800, 2300),
+    (2900, 6800, 2300),  # the same stamp again: no time has passed
+    (7900, 3000, 7300),  # the stamp ran backwards (the sensor started again): the engine's clock
+    (8900, 64000, 68300),  # the sensor's clock gained 60 s on the engine's, to the millisecond: believed
+    (9900, 125001, 69300),  # one millisecond more: not believed
+    (70900, 126001, 70300),  # the engine's clock gained 60 s on the sensor's: believed
+    (131901, 127001, 131301),  # one millisecond more: not believed
+]
+
+ON_TIME = "to the bathroom and back, every reading stamped by the sensor"
+HELD_UP = "the controller is held up as somebody gets up, goes into the bathroom and comes out"
+AGAIN = "the sensor starts again before somebody walks to the bathroom"
+
+
 class Vectors(unittest.TestCase):
     def test_the_file_is_what_the_reference_writes(self):
         with open(VECTORS) as f:
@@ -118,7 +155,7 @@ class Vectors(unittest.TestCase):
             self.assertEqual(replay(case), (case["steps"], case["changes"]), case["name"])
 
     def test_they_stay_small_and_hold_no_recording(self):
-        self.assertLess(os.path.getsize(VECTORS), 450000)
+        self.assertLess(os.path.getsize(VECTORS), 560000)
         self.assertEqual({tuple(c["sensor"]) for c in stored()}, {(-400, 0), (0, 0)})
 
     def test_a_mistake_in_any_number_changes_a_scene(self):
@@ -301,6 +338,70 @@ class Stories(unittest.TestCase):
         self.assertEqual([s[UP] for _, s in changes], [True, False])
         thing = 87250  # the 300th steady sample
         self.assertEqual(changes[1][0] * ref.STEP, thing + ref.UP_HOLD * ref.STEP, "up ends a minute later")
+
+    def test_readings_that_come_late_tell_the_same_story(self):
+        on_time, late = changed(ON_TIME), changed(HELD_UP)
+        self.assertEqual([s for _, s in late], [s for _, s in on_time], "the same states in the same order")
+        self.assertEqual([s[PATH_PEOPLE] for _, s in late], [0, 0, 1, 0, 0, 0], "counted in, and counted out")
+        waits = [(b - a) * ref.STEP for (a, _), (b, _) in zip(on_time, late, strict=True)]
+        self.assertTrue(all(0 <= w <= 2600 + ref.STEP for w in waits), "no sooner, and no later than it was held up")
+        self.assertEqual(waits[-2:], [0, 0], "the lights go down when they would have")
+        room, scene = next((room, s) for n, room, s in ref.scripted() if n == HELD_UP)
+        bunch = sum(1 for a, b in zip(scene.out, scene.out[1:], strict=False) if a[0] == b[0])
+        self.assertTrue(bunch >= 20, "the scene is what it says: %d readings arrive with the one before" % bunch)
+
+    def test_each_reading_counts_from_the_sensors_time(self):
+        cfg = ref.ROOMS["bedroom"]
+        e = ref.Engine(cfg["rest"], cfg["doors"], cfg["sensor"], t0=0)
+        for i, (t, stamp, at) in enumerate(CLOCK):
+            e.reading(t, [], stamp)
+            self.assertEqual(e.read[2], at, "reading %d" % (i + 1))
+        self.assertEqual(ref.SLIP, 60000, "the table is written for a minute")
+
+    def test_the_late_story_needs_the_look_and_the_stamps(self):
+        class NoLook(ref.Engine):
+            def _look(self):
+                pass
+
+        states = [s for _, s in retold(HELD_UP, NoLook)]
+        self.assertEqual(max(s[PATH_PEOPLE] for s in states), 0, "passed over in a bunch, they were never counted in")
+        self.assertFalse(any(s[PATH_LIT] for s in states), "and the door never lit")
+        last = retold(HELD_UP, stamps=False)[-1][1]
+        self.assertEqual((last[PATH_LIT], last[PATH_PEOPLE]), (True, 1), "timed by arrival, they never come out")
+
+    def test_a_sensor_that_starts_again_tells_the_same_story(self):
+        self.assertEqual(changed(AGAIN), changed(ON_TIME))
+
+        class AsItIs(ref.Engine):  # the stamps' difference, whatever it is
+            def _at(self, t, stamp):
+                at = t if self.read is None else self.read[2] + stamp - self.read[1]
+                self.read = (t, stamp, at)
+                return at
+
+        self.assertNotEqual(retold(AGAIN, AsItIs), changed(ON_TIME), "the scene notices a stamp that ran backwards")
+
+    def test_the_sensors_clock_is_believed_up_to_a_minute(self):
+        name = "number: the sensor's clock is believed while the two differ by no more than a minute"
+        changes = changed(name)
+        self.assertEqual([s[UP] for _, s in changes], [True, False])
+        by_arrival = retold(name, stamps=False)
+        self.assertEqual(by_arrival[0], changes[0])
+        sooner = (by_arrival[1][0] - changes[1][0]) * ref.STEP
+        self.assertEqual(sooner, 50000, "quiet 59.5 s longer by the sensor's clock: ended five readings sooner")
+
+    def test_stamps_that_agree_with_the_arrival_change_nothing(self):
+        for name, room, scene in ref.cases():
+            if any(len(r) > 2 for r in scene.out):
+                continue
+            cfg = ref.ROOMS[room]
+            e = ref.Engine(cfg["rest"], cfg["doors"], cfg["sensor"], t0=0)
+            for t, targets in scene.out:
+                if targets == "skip":
+                    e.skip(t)
+                else:
+                    e.reading(t, [tuple(v) for v in targets], t + 987654321)
+            e.advance(scene.out[-1][0])
+            self.assertEqual(e.changes, ref.run(room, scene.out).changes, name)
 
     def test_a_reading_sent_twice_is_one_measurement(self):
         self.assertEqual(told("the sensor sends a reading twice"), [])

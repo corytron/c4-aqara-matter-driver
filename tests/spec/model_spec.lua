@@ -120,6 +120,16 @@ describe("the model", function()
 				{ targetXCoordinate = {}, targetYCoordinate = 3 }, { targetXCoordinate = 0, targetYCoordinate = 50 } },
 		})))
 		assert.same({}, model.positions(event(model.LOCATION_CLUSTER, { location = {} })))
+		-- the sensor's own time for the reading: ms since it started, and no other kind of stamp
+		local stamped = event(model.LOCATION_CLUSTER, { location = {} })
+		assert.equal(5, model.stamp(stamped))
+		stamped.timestamp = 5.5
+		assert.is_nil(model.stamp(stamped))
+		stamped.timestamp, stamped.timestamp_type = 5, 1
+		assert.is_nil(model.stamp(stamped))
+		stamped.timestamp, stamped.timestamp_type = {}, 0
+		assert.is_nil(model.stamp(stamped))
+		assert.is_nil(model.stamp(nil))
 		assert.is_nil(model.positions(event(model.LOCATION_CLUSTER, {})))
 		assert.same({ { x = 10, y = 20, id = 4, zone = 2, person = true, reason = 3, dyn = 12, mms = 0 } },
 			model.positions(event(model.LOCATION_CLUSTER, { location = { { targetXCoordinate = 10, targetYCoordinate = 20,
