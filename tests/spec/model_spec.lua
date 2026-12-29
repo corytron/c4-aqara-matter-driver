@@ -121,5 +121,59 @@ describe("the model", function()
 		})))
 		assert.same({}, model.positions(event(model.LOCATION_CLUSTER, { location = {} })))
 		assert.is_nil(model.positions(event(model.LOCATION_CLUSTER, {})))
+		assert.same({ { x = 10, y = 20, id = 4, zone = 2, person = true, reason = 3, dyn = 12, mms = 0 } },
+			model.positions(event(model.LOCATION_CLUSTER, { location = { { targetXCoordinate = 10, targetYCoordinate = 20,
+				targetID = 4, targetZoneId = 2, targetType = 0, trackingState = 2300, dynPnts = 12, mmsPnts = 0,
+				targetPosture = 1 } } })), "the radar points of a dot (P8)")
+		assert.same({ { x = 10, y = 20 } }, model.positions(event(model.LOCATION_CLUSTER, {
+			location = { { targetXCoordinate = 10, targetYCoordinate = 20, dynPnts = "many", mmsPnts = 1.5 } } })))
+	end)
+
+	it("reads the squares of a zone from its map", function()
+		local function squares(map)
+			local node = lab.node({})
+			node.attributes["1/291503114/16"] = { { ["0"] = 1, ["1"] = 54, ["2"] = map, ["3"] = 1 } }
+			return with(node):sensor(S).squares[1]
+		end
+		-- 20 rows of 16 bits, the high byte first: row 0 is the one at the sensor, bit 0 the far left (P9).
+		assert.same({ { 0, 0 }, { 6, 6 }, { 7, 6 }, { 5, 7 }, { 6, 7 }, { 7, 7 }, { 8, 7 }, { 15, 19 } },
+			squares("AAEAAAAAAAAAAAAAAMAB4AAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAA=="))
+		local drawn = { { 0, 3 }, { 0, 4 }, { 0, 5 }, { 9, 11 }, { 15, 19 } }
+		assert.same(drawn, squares(lab.zone_map(drawn)))
+		assert.equal(squares(lab.zone_map(drawn)), squares(lab.zone_map(drawn)), "the same table for the same map")
+		assert.same({}, squares(lab.zone_map({})))
+		for _, map in ipairs({ "", "AAEA", "AAEAAAAAAAAAAAAAAMAB4AAAAAAAAAAAAAAAAAAAAAAAAAAAAACA*A==", 7, {} }) do
+			assert.is_nil(squares(map), "not a map: " .. tostring(map))
+		end
+		assert.same({}, with(lab.node({})):sensor(S).squares, "a zone without a map has no squares")
+	end)
+
+	it("takes the zone list read from the sensor over the server's copy, until the server reports a change", function()
+		-- Z9: a second zone is offered, but the server's copy of the list has the first only.
+		local node = lab.node({})
+		local old = { { ["0"] = 1, ["1"] = 54, ["2"] = lab.zone_map({ { 5, 5 } }), ["3"] = true } }
+		node.attributes["0/29/3"] = { 1, 2, 3, 4 }
+		node.attributes["4/1030/0"], node.attributes["4/291503115/1"] = 0, 2
+		node.attributes["1/291503114/16"] = old
+		local m = with(node)
+		assert.is_true(m:sensor(S).unlisted)
+		assert.is_nil(m:sensor(S).squares[2])
+		assert.is_nil(m:sensor(S).zones[2].type)
+		assert.same({ 1, "1/291503114/16" }, { m:zone_list(S) })
+		local read = { old[1], { ["0"] = 2, ["1"] = 0, ["2"] = lab.zone_map({ { 0, 0 }, { 1, 0 } }), ["3"] = true } }
+		assert.equal(S, m:zones_read(1, read))
+		assert.same({ { 0, 0 }, { 1, 0 } }, m:sensor(S).squares[2])
+		assert.equal(0, m:sensor(S).zones[2].type)
+		assert.is_nil(m:sensor(S).unlisted)
+		m:event("node_updated", node) -- the server's news still holds its old copy
+		assert.same({ { 0, 0 }, { 1, 0 } }, m:sensor(S).squares[2])
+		m:event("attribute_updated", { 1, "1/291503114/16", old }) -- a change it does report is newer
+		assert.is_nil(m:sensor(S).squares[2])
+		assert.is_true(m:sensor(S).unlisted)
+		assert.is_nil(m:zones_read(9, read), "an unknown node")
+		assert.is_nil(m:zones_read(1, "no list"))
+		assert.is_nil(m:zone_list("NOBODY"))
+		m:reset({ node }) -- a new listing starts from the server's copy again
+		assert.is_nil(m:sensor(S).squares[2])
 	end)
 end)

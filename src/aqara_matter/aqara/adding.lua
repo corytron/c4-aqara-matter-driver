@@ -9,6 +9,7 @@
 --     create = f(room_id, name, cb(device_id or nil)),   C4:AddDevice
 --     bind = f(device_id),
 --     look = f(),                                        the new device is told its state
+--     ask = f(),                                         optional: positions are asked for at once
 --     result = f(text),                                  Last Action
 --   })
 --   a:sensor_list()  a:zone_list()  a:room_list()        lists for Composer: { text =, value = }
@@ -171,6 +172,9 @@ function adding:relink(params)
 	end
 	self.o.registry:relink(id, s.serial, zone)
 	self.o.look()
+	if self.o.ask then
+		self.o.ask() -- its settings may need the positions of a sensor that was not asked so far
+	end
 	self.o.result(string.format("%s follows %s now", names[id],
 		zone == registry.ROOM and "the whole room" or zone_name(zone, s.zones[zone].type)))
 end

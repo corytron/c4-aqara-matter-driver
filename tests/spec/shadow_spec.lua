@@ -1,0 +1,428 @@
+-- aqara/shadow.lua: the presence engine on a clock (docs/design.md section
+-- 5.10). With the scenes of the reference (tests/fixtures/presence_vectors.jsonl)
+-- it must show what the reference says, change for change, although here a
+-- timer takes the steps and only while something could change.
+local engine = require("aqara.engine")
+local lab = require("helpers.link_lab")
+local shadow = require("aqara.shadow")
+
+local scenes, named = {}, {}
+for line in io.lines("tests/fixtures/presence_vectors.jsonl") do
+	local h = lab.decode(line)
+	scenes[#scenes + 1], named[h.name] = h, h
+end
+
+-- The scene's room as the owner would set it up: the rest zone is zone 1, the
+-- doors are zones 2, 3 and so on.
+local function setup_of(h)
+	local zones = { { role = "rest", squares = h.rest } }
+	for i, d in ipairs(h.doors) do
+		zones[i + 1] = { role = d[1], squares = d[2] }
+	end
+	return { at = h.sensor, zones = zones }
+end
+
+-- A state of the scene, { up, lit, people, unknown, lit, ... }, as Engine State says it.
+local function text_of(state)
+	local out = { "Up: " .. (state[1] == 1 and "yes" or "no") }
+	for i = 2, #state, 3 do
+		local s = "Zone " .. (i + 4) / 3 .. ": " .. (state[i] == 1 and "lit" or "off")
+		if state[i + 1] > 0 then
+			s = s .. ", " .. state[i + 1] .. (state[i + 1] == 1 and " person" or " people")
+		end
+		if state[i + 2] > 0 then
+			s = s .. ", " .. state[i + 2] .. " unknown"
+		end
+		out[#out + 1] = s
+	end
+	return table.concat(out, ". ")
+end
+
+local function wanted(h)
+	local all_off = { 0 }
+	for _ = 1, #h.doors do
+		all_off[#all_off + 1], all_off[#all_off + 2], all_off[#all_off + 3] = 0, 0, 0
+	end
+	local out = { text_of(all_off) }
+	for _, c in ipairs(h.changes) do
+		out[#out + 1] = text_of(c[2])
+	end
+	return out
+end
+
+local function dots_of(reading)
+	local dots = {}
+	for i, p in ipairs(reading) do
+		dots[i] = { id = p[1], x = p[2], y = p[3], dyn = p[4], mms = p[5] }
+	end
+	return dots
+end
+
+local function start(h)
+	local t = { clock = lab.clock(), shown = {}, steps = {}, logged = {}, failed = {}, set = 0 }
+	t.shadow = shadow.new({
+		timer = t.clock.timer,
+		now = function() return t.clock.now + t.set end, -- set: what somebody set the controller's clock by
+		log = { always = function(...) t.logged[#t.logged + 1] = string.format(...) end },
+		failed = function(err) t.failed[#t.failed + 1] = tostring(err) end,
+		show = function(text)
+			t.shown[#t.shown + 1] = text
+			t.steps[#t.steps + 1] = t.shadow.engine and t.shadow.engine.steps - 1 -- the step that changed it
+		end,
+	})
+	if h then
+		t.shadow:setup(setup_of(h))
+	end
+	-- The readings from one place of the scene to another, at their times (later by: ms).
+	function t.play(from, to, later)
+		for i = from or 1, to or #h.readings do
+			local r = h.readings[i]
+			t.clock.to(r[1] + (later or 0))
+			if r[2] == "skip" then
+				t.shadow:offline()
+			else
+				t.shadow:reading(dots_of(r[2]))
+			end
+		end
+	end
+	function t.finish()
+		t.clock.to(h.readings[#h.readings][1] + 1)
+	end
+	function t.log(pattern)
+		local n = 0
+		for _, line in ipairs(t.logged) do
+			n = n + (line:find(pattern) and 1 or 0)
+		end
+		return n
+	end
+	return t
+end
+
+describe("the presence engine in shadow mode", function()
+	it("shows what the reference says, in every scene", function()
+		assert.is_true(#scenes > 40)
+		for _, h in ipairs(scenes) do
+			local t = start(h)
+			t.play()
+			t.finish()
+			assert.same(wanted(h), t.shown, h.name)
+			assert.equal(h.steps, t.shadow.engine.steps, h.name)
+			for i, c in ipairs(h.changes) do
+				assert.equal(c[1], t.steps[i + 1], h.name .. ": the step of change " .. i)
+			end
+		end
+	end)
+
+	-- A step and a reading can fall on the same millisecond: the reference takes
+	-- the reading first. Every way the two can meet, a millisecond apart each.
+	it("takes a reading of the very millisecond before the step, as the engine alone does", function()
+		local h = named["one person: closet and back"]
+		for later = 0, 249 do
+			local alone, told = engine.new({ rest = h.rest, sensor = h.sensor, t0 = 0, doors = {
+				{ kind = h.doors[1][1], squares = h.doors[1][2] }, { kind = h.doors[2][1], squares = h.doors[2][2] } } }), {}
+			alone.changed = function(_, step)
+				local d = alone.doors[2]
+				told[#told + 1] = table.concat({ step, alone.up and 1 or 0, d.lit and 1 or 0, d.people, d.unknown }, " ")
+			end
+			for _, r in ipairs(h.readings) do
+				alone:reading(r[1] + later, dots_of(r[2]))
+			end
+			local last = h.readings[#h.readings][1] + later
+			alone:advance(last)
+
+			local t, got = start(h), {}
+			t.shadow.engine.changed = function(e, step)
+				local d = e.doors[2]
+				got[#got + 1] = table.concat({ step, e.up and 1 or 0, d.lit and 1 or 0, d.people, d.unknown }, " ")
+			end
+			t.play(nil, nil, later)
+			t.clock.to(last + 1)
+			assert.same(told, got, "readings " .. later .. " ms later")
+			assert.equal(#h.changes, #got)
+		end
+	end)
+
+	it("runs no timer while nothing can change", function()
+		local h = named["a cat walks the room while everybody sleeps"]
+		local t = start(h)
+		assert.equal(0, t.clock.count(), "nothing seen yet")
+		t.play()
+		t.clock.to(h.readings[#h.readings][1] + 1000)
+		assert.equal(0, t.clock.count(), "a cat that has stopped moves no clock")
+		assert.is_true(t.clock.made < 2 * #h.readings, "one step for each reading, no more")
+		assert.same({ "Up: no. Zone 2: off. Zone 3: off" }, t.shown)
+
+		h = named["one person: closet and back"]
+		t = start(h)
+		t.play()
+		assert.equal(1, t.clock.count(), "somebody was up a moment ago")
+		t.clock.to(h.readings[#h.readings][1] + 3600000)
+		assert.equal(0, t.clock.count(), "all off, and seen to be")
+		assert.equal("Up: no. Zone 2: off. Zone 3: off", t.shown[#t.shown])
+
+		-- Half an hour with somebody counted behind a door: a timer for each step, no more.
+		h = named["somebody counted in the closet is never seen coming out"]
+		t = start(h)
+		t.play()
+		t.finish()
+		assert.is_true(t.clock.made > 7000)
+		assert.is_true(t.clock.made <= t.shadow.engine.steps + #h.readings)
+	end)
+
+	it("says in the log what changed and why", function()
+		local t = start(named["one person: closet and back"])
+		t.play()
+		t.finish()
+		assert.equal("presence engine: started in shadow mode, sensor at -400, 0; "
+			.. "zone 1 rest (20 squares), zone 2 path (3 squares), zone 3 room (3 squares)", t.logged[1])
+		assert.equal(1, t.log("^presence engine: Up: yes%. Zone 2: off%. Zone 3: off "
+			.. "%[walking: dot 0 at %-?%d+, %-?%d+ %(floor%), person%-sized%]$"))
+		assert.equal(1, t.log("^presence engine: Up: yes%. Zone 2: off%. Zone 3: lit, 1 person %[zone 3: 1 person in"))
+		assert.equal(1, t.log("^presence engine: Up: yes%. Zone 2: off%. Zone 3: lit %[zone 3: 1 person out"))
+		assert.equal(1 + #named["one person: closet and back"].changes, #t.logged)
+
+		t = start(named["a pile is carried into the closet, and its carrier comes out empty-handed"])
+		t.play()
+		t.finish()
+		assert.is_true(t.log("zone 3: 1 unknown in") >= 1)
+
+	end)
+
+	it("says when it takes a dot for a thing", function()
+		local h = named["a machine runs by the bathroom door, and the sensor moves its dot once"]
+		local t = start(h)
+		t.play()
+		t.finish()
+		assert.equal(1, t.log("^presence engine: dot 0 at %-325, 200 %(in front of zone 2%) ran on one spot without a pause: "
+			.. "a thing, ignored$"))
+		assert.equal(2, #t.logged) -- started, and that line: nothing else happens, not when the sensor moves its dot
+
+		h = named["a machine stands in the closet's doorway"]
+		t = start(h)
+		t.play()
+		t.finish()
+		assert.equal(1, t.log("^presence engine: dot 0 at %-275, 25 %(door of zone 3%) ran on one spot without a pause: "
+			.. "a thing, ignored$"))
+		assert.equal(0, t.log("person in"))
+		assert.equal(2 + #h.changes, #t.logged)
+
+		-- A person's dot that the sensor left on a machine in a doorway: the person has gone in.
+		h = named["somebody goes into the bathroom past a machine in its doorway, and their dot stays on the machine"]
+		t = start(h)
+		t.play()
+		t.finish()
+		assert.equal(1, t.log("^presence engine: dot 1 at %-363, 200 %(door of zone 2%) ran on one spot without a pause: "
+			.. "a thing, and the person who walked it there ends there$"))
+		assert.equal(1, t.log("%[zone 2: 1 person in%]$"))
+		assert.equal(1, t.log("%[zone 2: 1 person out; walking: dot 1 at "))
+	end)
+
+	it("says when it ends a dot itself", function()
+		local h = named["a dot is left on the floor when its person has gone"]
+		local t = start(h)
+		t.play()
+		t.finish()
+		assert.equal(1, t.log("^presence engine: dot 0 at %-90, 150 %(near a door%) showed no life for 2 min: ended$"))
+		assert.equal(2 + #h.changes, #t.logged)
+
+		h = named["a dot stays at the bathroom door when its person has gone in"]
+		t = start(h)
+		t.play()
+		t.finish()
+		assert.equal(1, t.log("^presence engine: dot 0 at %-380, 225 %(door of zone 2%) showed no life for 2 min: ended$"))
+		assert.equal(1, t.log("^presence engine: Up: yes%. Zone 2: lit, 1 person%. Zone 3: off %[zone 2: 1 person in"))
+
+		h = named["somebody goes into the closet, and a cat walks off with their dot"]
+		t = start(h)
+		t.play()
+		t.finish()
+		assert.equal(1, t.log("^presence engine: dot 0 at %-275, 25 %(door of zone 3%) stood still for 10 s: ended$"))
+		assert.equal(1, t.log("^presence engine: Up: yes%. Zone 2: off%. Zone 3: lit, 1 person %[zone 3: 1 person in"))
+		assert.equal(2 + #h.changes, #t.logged)
+
+		h = named["somebody never shown to be a person goes into the closet, and a cat walks off with their dot"]
+		t = start(h)
+		t.play()
+		t.finish()
+		assert.equal(1, t.log("^presence engine: Up: no%. Zone 2: off%. Zone 3: lit, 1 unknown %[zone 3: 1 unknown in"))
+		assert.equal(0, t.log("unknown out"), "the dot that walks off is not what went in")
+	end)
+
+	it("goes on with nobody counted after another setup, and keeps everything through the same one", function()
+		local h = named["one person: closet and back"]
+		local t = start(h)
+		local inside = "Up: yes. Zone 2: off. Zone 3: lit, 1 person"
+		local at = 1
+		repeat -- up to the reading after which somebody is counted in the closet
+			t.play(at, at)
+			at = at + 1
+		until t.shown[#t.shown] == inside
+		local shown = #t.shown
+		t.shadow:setup(setup_of(h))
+		assert.equal(shown, #t.shown, "the same setup: nothing is said")
+		assert.equal(1, t.log("started in shadow mode"))
+		t.shadow:again() -- the device has started anew
+		t.shadow:setup(setup_of(h))
+		assert.equal(inside, t.shown[shown + 1])
+		assert.equal(shown + 1, #t.shown)
+
+		local other = setup_of(h)
+		other.zones[3].squares = { { 1, 0 }, { 2, 0 } } -- the closet's zone was drawn again
+		t.shadow:setup(other)
+		assert.equal("Up: no. Zone 2: off. Zone 3: off", t.shown[#t.shown])
+		assert.equal(2, t.log("started in shadow mode"))
+		assert.equal(0, t.shadow.engine.steps)
+		other = setup_of(h)
+		other.zones[3].squares = { { 1, 0 }, { 2, 0 } }
+		other.at = { 400, 0 }
+		t.shadow:setup(other)
+		assert.equal(3, t.log("started in shadow mode"))
+	end)
+
+	it("stops, and says why it does not run", function()
+		local t = start()
+		t.shadow:setup(nil, "Off")
+		t.shadow:setup(nil, "Off")
+		assert.same({ "Off" }, t.shown)
+		assert.same({}, t.logged)
+		assert.same({ "presence engine: Off" }, t.shadow:lines())
+		t.shadow:reading({ { id = 1, x = 0, y = 100 } }) -- nothing to do with it
+		t.shadow:offline()
+
+		local h = named["one person: closet and back"]
+		t = start(h)
+		t.play(1, 20)
+		assert.equal(1, t.clock.count())
+		t.shadow:setup(nil, "Sensor Position (cm) needs two numbers")
+		assert.equal(0, t.clock.count())
+		assert.equal("Sensor Position (cm) needs two numbers", t.shown[#t.shown])
+		assert.equal("presence engine: stopped (Sensor Position (cm) needs two numbers)", t.logged[#t.logged])
+		t.play(21, 30)
+		assert.equal(0, t.clock.count())
+		t.shadow:setup(setup_of(h))
+		assert.equal("Up: no. Zone 2: off. Zone 3: off", t.shown[#t.shown])
+		t.play(31, 40)
+		assert.equal(1, t.clock.count())
+		t.shadow:stop()
+		assert.equal(0, t.clock.count())
+		t.shadow:reading({ { id = 1, x = 0, y = 100 } })
+		assert.equal(0, t.clock.count())
+	end)
+
+	it("runs without a zone that has a role, and names a zone whose squares it was not told", function()
+		local t = start()
+		t.shadow:setup({ at = { 0, 0 }, zones = {}, unknown = { 2, 5 } })
+		assert.same({ "Up: no. Zone 2: its squares are not known. Zone 5: its squares are not known" }, t.shown)
+		assert.equal("presence engine: started in shadow mode, sensor at 0, 0; no zone has a role", t.logged[1])
+		for i = 0, 20 do -- somebody walks across the room, two metres in front of the sensor
+			t.clock.to(i * 250)
+			t.shadow:reading({ { id = 7, x = -200 + 20 * i, y = 200, dyn = 110, mms = 40 } })
+		end
+		assert.truthy(t.shown[#t.shown]:find("^Up: yes%."))
+		t.shadow:setup({ at = { 0, 0 }, zones = {}, unknown = { 2 } })
+		assert.equal("Up: no. Zone 2: its squares are not known", t.shown[#t.shown])
+	end)
+
+	it("takes a number said twice as one dot, and leaves out a dot without a number", function()
+		local t = start(named["one person: closet and back"])
+		for i = 0, 8 do
+			t.clock.to(i * 250)
+			t.shadow:reading({
+				{ id = 3, x = 100, y = 150 + i, dyn = 0, mms = 60 }, { id = 3, x = 100, y = 400, dyn = 0, mms = 60 },
+				{ x = 0, y = 300, dyn = 0, mms = 60 },
+			})
+		end
+		local e, n = t.shadow.engine, 0
+		for id in pairs(e.live) do
+			n = n + 1
+			assert.equal(3, id)
+		end
+		assert.equal(1, n)
+		assert.equal(158, e.live[3].y)
+		assert.truthy(t.shadow:lines()[2]:find("readings 9 (0 without radar points), dots 1", 1, true))
+		t.shadow:reading({ { id = 3, x = 100, y = 159 }, { id = 4, x = 0, y = 300 } }) -- firmware without the points
+		assert.truthy(t.shadow:lines()[2]:find("readings 10 (1 without radar points), dots 2", 1, true))
+		assert.equal("presence engine (shadow): Up: no. Zone 2: off. Zone 3: off", t.shadow:lines()[1])
+	end)
+
+	it("drops the dots of a sensor that is offline, and keeps what was counted", function()
+		local h = named["the readings stop while somebody is in the bathroom"]
+		local skipped
+		for i, r in ipairs(h.readings) do
+			skipped = r[2] == "skip" and i or skipped
+		end
+		local t = start(h)
+		t.play(1, skipped - 1)
+		local before = t.shown[#t.shown]
+		assert.truthy(before:find("Zone 2: lit, 1 person", 1, true))
+		t.play(skipped, skipped)
+		t.clock.to(h.readings[skipped][1] + 5000)
+		assert.equal(before, t.shown[#t.shown])
+		assert.equal(0, t.log("the sensor is offline"), "no dot was there to drop")
+
+		t = start(named["one person: closet and back"])
+		t.play(1, 12) -- somebody is walking across the room
+		assert.equal("Up: yes. Zone 2: off. Zone 3: off", t.shown[#t.shown])
+		assert.is_not_nil(next(t.shadow.engine.live))
+		t.shadow:offline()
+		assert.is_nil(next(t.shadow.engine.live))
+		assert.equal(1, t.log("the sensor is offline; its dots are dropped, what was counted stays"))
+		t.shadow:offline()
+		assert.equal(1, t.log("the sensor is offline"))
+		t.clock.to(t.clock.now + 60000)
+		assert.equal("Up: no. Zone 2: off. Zone 3: off", t.shown[#t.shown], "nobody is seen walking any more")
+		assert.equal(0, t.clock.count())
+	end)
+
+	it("stops for good when a step raises an error, and says so to its owner", function()
+		local t = start(named["one person: closet and back"])
+		t.play(1, 12)
+		assert.equal(1, t.clock.count())
+		t.shadow.engine.advance = function() error("a rule broke") end
+		t.clock.to(t.clock.now + 1000)
+		assert.equal(1, #t.failed)
+		assert.truthy(t.failed[1]:find("a rule broke", 1, true))
+		assert.equal(0, t.clock.count())
+		assert.is_nil(t.shadow.engine)
+		t.play(13, 20) -- readings go nowhere now
+		assert.equal(0, t.clock.count())
+		assert.equal(1, #t.failed)
+	end)
+
+	it("takes a clock that was set as no time at all", function()
+		local h = named["two people to the bathroom at night"]
+		local plain = start(h)
+		plain.play()
+		plain.finish()
+		local t = start(h)
+		t.play(1, 40)
+		t.set = -3600000 -- set back an hour, with people up
+		t.play(41, 70)
+		t.set = 7200000 -- and forward by three
+		t.play(71)
+		t.finish()
+		assert.same(plain.shown, t.shown)
+	end)
+
+	it("takes a controller that stood still as one step, so nobody is forgotten for it", function()
+		local h = named["somebody counted in the closet is never seen coming out"]
+		local inside = "Zone 3: lit, 1 person"
+		local t = start(h)
+		local at = 1
+		repeat
+			t.play(at, at)
+			at = at + 1
+		until t.shown[#t.shown]:find(inside, 1, true)
+		t.clock.to(t.clock.now + 5000)
+		local steps = t.shadow.engine.steps
+		assert.equal(1, t.clock.count())
+		-- Two hours go by in one go: longer than anybody is remembered behind a door.
+		t.set = 7200000
+		t.clock.to(t.clock.now + 1000)
+		assert.truthy(t.shown[#t.shown]:find(inside, 1, true))
+		assert.is_true(t.shadow.engine.steps - steps <= 6, "a second of steps, and one for the two hours")
+		-- The same two hours with the steps taken: the count runs out.
+		t.clock.to(t.clock.now + 7200000)
+		assert.is_nil(t.shown[#t.shown]:find(inside, 1, true))
+	end)
+end)

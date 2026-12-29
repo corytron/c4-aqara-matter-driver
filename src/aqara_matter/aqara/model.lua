@@ -9,11 +9,13 @@
 --   m:sensors()                   the serial numbers, sorted
 --   m:sensor(serial)              { serial, node, available, starts, product, firmware,
 --                                   room = {}, zones = { [n] = {} },
---                                 drawn = {}, endpoints = {} }
+--                                 drawn = {}, endpoints = {},
+--                                   squares = { [n] = { { column, row }, ... } } }   of the zone's map (P9)
 --   model.motion(data)            serial's event: endpoint, name, stamp; nil when it is another
 --   model.uptime(data)            an attribute_updated: the seconds the sensor has been running, else nil
---   model.positions(data)         { { x =, y =, zone =, id =, person =, reason = }, ... }, nearest first;
---                                 reason: the digit that says why it is about to go (F19)
+--   model.positions(data)         { { x =, y =, zone =, id =, person =, reason =, dyn =, mms = }, ... }, nearest
+--                                 first; reason: the digit that says why it is about to go (F19); dyn and
+--                                 mms: its radar points, moving and nearly still (P8)
 --
 -- What the server sends is checked before use: an empty value arrives as an
 -- empty table (C24), a wrong type counts as no value, nothing raises.
@@ -45,6 +47,64 @@ local function text(v)
 	return type(v) == "string" and v ~= "" and v or nil
 end
 
+local SIXTY_FOUR = {}
+for i = 1, 64 do
+	SIXTY_FOUR[("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"):byte(i)] = i - 1
+end
+
+-- The squares of a zone from its map (P9): base64 of 20 rows of 16 bits, the
+-- high byte first; row r is Y from 50 r, bit b is X from -400 + 50 b. Anything
+-- else is no map: nil.
+local function decode(map)
+	local bytes, bits, held = {}, 0, 0
+	for i = 1, #map do
+		local v = SIXTY_FOUR[map:byte(i)]
+		if v then
+			bits, held = bits * 64 + v, held + 6
+			if held >= 8 then
+				held = held - 8
+				local byte = math.floor(bits / 2 ^ held)
+				bytes[#bytes + 1], bits = byte, bits - byte * 2 ^ held
+			end
+		elseif map:sub(i, i) ~= "=" then
+			return nil
+		end
+	end
+	if #bytes ~= 40 then
+		return nil
+	end
+	local out = {}
+	for row = 0, 19 do
+		local word = bytes[2 * row + 1] * 256 + bytes[2 * row + 2]
+		for bit = 0, 15 do
+			if word % 2 == 1 then
+				out[#out + 1] = { bit, row }
+			end
+			word = math.floor(word / 2)
+		end
+	end
+	return out
+end
+
+-- The same map gives the same table every time: a sensor is looked at with
+-- every change, and whoever compares two looks can tell an unchanged zone at
+-- once. Nobody writes to these tables.
+local read, held = {}, 0
+local function squares(map)
+	if type(map) ~= "string" then
+		return nil
+	end
+	local out = read[map]
+	if out == nil then
+		if held >= 64 then
+			read, held = {}, 0
+		end
+		out = decode(map) or false
+		read[map], held = out, held + 1
+	end
+	return out or nil
+end
+
 function model.new()
 	return setmetatable({ nodes = {}, serials = {} }, model)
 end
@@ -71,6 +131,7 @@ function model:_node(n)
 		self:_choose(self.nodes[id].serial)
 		return self.nodes[id].serial
 	end
+	local before = self.nodes[id]
 	self:_forget(id)
 	if type(a) ~= "table" or a["0/40/2"] ~= AQARA then
 		return nil
@@ -85,7 +146,12 @@ function model:_node(n)
 	if not serial or #ends == 0 then
 		return nil
 	end
-	self.nodes[id] = { serial = serial, available = n.available == true, a = a }
+	-- The server's news holds its own copy of the zone list, which can be old:
+	-- the one read from the sensor stays (Z9).
+	self.nodes[id] = {
+		serial = serial, available = n.available == true, a = a,
+		zones = before and before.serial == serial and before.zones or nil,
+	}
 	self:_choose(serial)
 	return serial
 end
@@ -133,6 +199,9 @@ function model:event(name, data)
 			return nil
 		end
 		n.a[path] = data[3]
+		if path:find("^%d+/" .. SETTINGS .. "/16$") then
+			n.zones = nil -- newer than what a read gave (Z9)
+		end
 		return n.serial, path == "0/29/3" or path == "1/" .. SETTINGS .. "/16"
 	elseif name == "node_updated" or name == "node_added" then
 		local before = whole(data.node_id) and self.nodes[data.node_id]
@@ -215,7 +284,7 @@ function model:sensor(serial)
 	local n = self.nodes[id]
 	local a, there = n.a, listed(n.a)
 	local out = {
-		serial = serial, node = id, available = n.available, zones = {}, drawn = {}, endpoints = {},
+		serial = serial, node = id, available = n.available, zones = {}, drawn = {}, endpoints = {}, squares = {},
 		starts = whole(a["0/51/1"]), product = text(a["0/40/3"]) or "?", firmware = text(a["0/40/10"]) or "?",
 	}
 	local room
@@ -251,11 +320,12 @@ function model:sensor(serial)
 		end
 		-- The zones the sensor says were drawn, with their types, whether or
 		-- not they are offered as endpoints (Z3).
-		local list = a[at .. SETTINGS .. "/16"]
+		local list = n.zones or a[at .. SETTINGS .. "/16"]
 		for _, z in pairs(type(list) == "table" and list or {}) do
 			local number_of = type(z) == "table" and whole(z["0"])
 			if number_of then
 				out.drawn[number_of] = whole(z["1"]) or 0
+				out.squares[number_of] = squares(z["2"])
 			end
 		end
 		out.room = room
@@ -263,8 +333,32 @@ function model:sensor(serial)
 	for zone, v in pairs(out.zones) do
 		v.type = out.drawn[zone]
 		out.endpoints[v.endpoint] = zone
+		if v.type == nil then
+			out.unlisted = true -- offered, but not in the zone list (Z9)
+		end
 	end
 	return out
+end
+
+-- Where a sensor's zone list is read from the sensor itself (Z9): the node and
+-- the path of the list, or nil for a sensor without a room.
+function model:zone_list(serial)
+	local s = self:sensor(serial)
+	if not s or not s.room then
+		return nil
+	end
+	return s.node, string.format("%d/%d/16", s.room.endpoint, SETTINGS)
+end
+
+-- The zone list as the sensor gave it to a read. It counts until the server
+-- reports a change of the list. Returns the sensor's serial number.
+function model:zones_read(node_id, list)
+	local n = whole(node_id) and self.nodes[node_id]
+	if not n or type(list) ~= "table" then
+		return nil
+	end
+	n.zones = list
+	return self:serial(node_id)
 end
 
 local function event_data(d, cluster)
@@ -302,6 +396,7 @@ function model.positions(d)
 			out[#out + 1] = {
 				x = x, y = y, zone = whole(p.targetZoneId), id = whole(p.targetID),
 				person = p.targetType == 0 or nil, reason = state and math.floor(state / 100) % 10,
+				dyn = whole(p.dynPnts), mms = whole(p.mmsPnts),
 			}
 		end
 	end

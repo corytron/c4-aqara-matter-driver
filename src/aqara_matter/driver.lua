@@ -86,8 +86,12 @@ local function told(command, fn)
 	end
 end
 told("AQARA_HELLO", function(params)
-	if devices:hello(params) and server.live then
+	local known, positions = devices:hello(params)
+	if known and server.live then
 		devices:look(server.model) -- one that was taken back, or whose Empty Delay is shorter now
+		if positions then
+			server:ask() -- Keep Still People or the presence engine was switched
+		end
 	end
 end)
 told("AQARA_GOODBYE", function(params) devices:goodbye(params.device_id) end)
@@ -119,6 +123,7 @@ local function make_server()
 		model = server.model, registry = devices, log = log, timer = timer,
 		live = function() return server.live end,
 		look = function() devices:look(server.model) end,
+		ask = function() server:ask() end,
 		rooms = function()
 			local out, raw = {}, C4:GetDevicesByC4iName("roomdevice.c4i")
 			for id, name in pairs(type(raw) == "table" and raw or {}) do

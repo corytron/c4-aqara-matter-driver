@@ -12,6 +12,7 @@
 --   b:connect(host, port)              host "" or nil: no address, no connection
 --   b:stop()
 --   b:opened()  b:received(bytes)  b:closed(reason)
+--   b:ask()                            a device wants positions, or wants them no more: asked for at once
 --   b:diagnostics()                    lines without names, serial numbers or addresses
 --   bridge.parse(text)                 what the owner typed -> host, port or nil
 
@@ -28,7 +29,7 @@ bridge.PATIENCE = 60000
 bridge.POSITIONS, bridge.ASK = 120, 60000
 
 function bridge.new(o)
-	return setmetatable({ o = o, model = model.new(), shown = {}, issues = {}, back = {} }, bridge)
+	return setmetatable({ o = o, model = model.new(), shown = {}, issues = {}, back = {}, reading = {} }, bridge)
 end
 
 -- "10.0.2.180", "server.example:5581" and a pasted "ws://10.0.2.180:5580/ws"
@@ -136,7 +137,33 @@ function bridge:_snapshot(nodes, info)
 	self.o.registry:listed(self.model)
 	self.back = {}
 	self:_sensors()
+	for _, serial in ipairs(self.model:sensors()) do
+		self:_zones(serial)
+	end
 	self:_ask()
+end
+
+-- The server's copy of a sensor's zone list can be days old: a zone drawn
+-- later was missing from it (Z9, M24). So the list is read from the sensor
+-- itself, one read at a time for each sensor. Reading only (D3).
+function bridge:_zones(serial)
+	local node, path = self.model:zone_list(serial)
+	if not node or self.reading[serial] or not self.model:sensor(serial).available then
+		return
+	end
+	self.reading[serial] = true
+	self.client:request("read_attribute", { node_id = node, attribute_path = path }, function(result, reason)
+		self.reading[serial] = nil
+		local list = type(result) == "table" and result[path]
+		if type(list) ~= "table" then
+			self.o.log.info("no zone list from the sensor: %s", reason or "the answer has none")
+			return
+		end
+		local now = self.model:zones_read(node, list)
+		if now then
+			self.o.registry:look(self.model, now)
+		end
+	end)
 end
 
 function bridge:_quiet()
@@ -146,8 +173,15 @@ function bridge:_quiet()
 	end
 end
 
--- The sensors with a device that keeps still people send positions while
--- they are asked to. A request that fails is made again with the next round.
+function bridge:ask()
+	if self.live then
+		self:_ask()
+	end
+end
+
+-- The sensors with a device that keeps still people, or whose presence engine
+-- runs, send positions while they are asked to. A request that fails is made
+-- again with the next round.
 function bridge:_ask()
 	self:_quiet()
 	self.asking = self.o.timer(bridge.ASK, function()
@@ -157,7 +191,10 @@ function bridge:_ask()
 	end)
 	for _, serial in ipairs(self.model:sensors()) do
 		local s = self.model:sensor(serial)
-		if s.available and s.room and self.o.registry:keeps(serial) then
+		if s.unlisted then
+			self:_zones(serial) -- a zone that is offered and not in the list: read it again
+		end
+		if s.available and s.room and self.o.registry:wants(serial) then
 			self.asked = (self.asked or 0) + 1
 			self.client:request("device_command", {
 				node_id = s.node, endpoint_id = s.room.endpoint, cluster_id = model.LOCATION_CLUSTER,
@@ -183,6 +220,7 @@ function bridge:_event(name, data)
 	end
 	if serial and all then
 		self:_sensors()
+		self:_zones(serial) -- its endpoints or its zone list changed: the list is read again
 	end
 end
 
@@ -362,6 +400,10 @@ function bridge:diagnostics()
 		if r then
 			local w = self.o.registry.still[serial]
 			add("  lying still and kept in the count: %d", w and w:kept(0) or 0)
+			local engine = self.o.registry:engine(serial)
+			for _, line in ipairs(engine and engine:lines() or {}) do
+				add("  %s", line)
+			end
 			add("  room: occupied %s, people %s, activity %s, light %s lx, absence time %s s, mounting %s, tilt %s",
 				word(r.occupied), word(r.people), word(r.activity), word(r.lux), word(r.waiting), word(r.mounting),
 				word(r.tilt))

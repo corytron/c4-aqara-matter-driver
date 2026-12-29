@@ -16,6 +16,9 @@ What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md).
 - [`design.md`](design.md): the design contract of the first version.
 - [`simulation.md`](simulation.md): what is tested on a GPU before the code is
   written, why, and what the first run changed in the contract.
+- [`presence-engine.md`](presence-engine.md): the presence engine, which works
+  out from the positions who is up in a room and who is behind a door: its
+  edge cases, rules and numbers, and what was measured. In shadow mode for now.
 
 ## Edge cases
 

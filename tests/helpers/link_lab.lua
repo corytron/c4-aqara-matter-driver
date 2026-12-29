@@ -97,6 +97,32 @@ function lab.unmask(bytes)
 	return b1 - 128, table.concat(out)
 end
 
+-- A zone's map as the sensor tells it (edge case P9): base64 of 20 rows of 16
+-- bits, the high byte first; squares are { column, row }.
+function lab.zone_map(squares)
+	local rows = {}
+	for _, q in ipairs(squares) do
+		rows[q[2]] = (rows[q[2]] or 0) + 2 ^ q[1]
+	end
+	local bytes = {}
+	for row = 0, 19 do
+		local word = rows[row] or 0
+		bytes[#bytes + 1], bytes[#bytes + 2] = math.floor(word / 256), word % 256
+	end
+	local abc, out = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", {}
+	for i = 1, #bytes, 3 do
+		local a, b, c = bytes[i], bytes[i + 1], bytes[i + 2]
+		local n = a * 65536 + (b or 0) * 256 + (c or 0)
+		local four = {}
+		for k = 3, 0, -1 do
+			local v = math.floor(n / 64 ^ k) % 64
+			four[#four + 1] = abc:sub(v + 1, v + 1)
+		end
+		out[#out + 1] = four[1] .. four[2] .. (b and four[3] or "=") .. (c and four[4] or "=")
+	end
+	return table.concat(out)
+end
+
 -- An FP400 as the server lists it: a room and one zone.
 function lab.node(o)
 	local a = {
