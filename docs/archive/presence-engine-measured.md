@@ -214,18 +214,81 @@ it where they differ):
 | Path door dark, share of the time somebody is inside | 0.28 % (0.48) | 0.72 % (1.06) | 0.55 % (0.63) |
 | Path door ends within 60 s of back in bed | 97.4 % (97.5) | 94.7 % | 95.0 % (95.1) |
 | Room door lit within 1 s | 96.4 % | 97.9 % | 96.8 % |
-| Room door ends within 10 s of leaving | 72.3 % | 68.8 % | 77.5 % |
+| Room door ends within 10 s of leaving (timed as in #64, below) | 87.5 % | 82.7 % | 92.4 % |
 
 The recording, for one person (30 walks that begin with "up" off): within 0.5
 / 1 / 1.5 / 2 s in 17 / 67 / 90 / 93 % with E24 and 10 / 50 / 83 / 93 % before.
 
-Of the people who go behind the room door in the simulation, the door ends
-within 10 s of their leaving for 67 to 72 %, and is still lit at the end of
-the scene, four to six minutes later, for 19 to 25 %: most of them went in
+Of the people who go behind the room door in the simulation, the door is dark
+within 10 s of their leaving for 80 to 86 %, and stays lit to the end of the
+scene, four to six minutes later, for 13 to 20 %: most of them went in
 counted as a person and came out returning like a pet. Of those who only walk
-by, it ends within 10 s for 76 to 80 % and within a minute for 91 to 96 %.
+by, it is dark within 10 s for 93 to 98 %.
 
 The nights (34 of a normal household, 124 walks of a pet): 8 starts of "up",
 5 of them one recorded pet of 15 and 3 made-up pets leaving the bed; 6 starts
 of the path door, 5 of them that pet; 12 of the room door, for 7 s at the
 median, every one a pet in its strip.
+
+## A room door's light after a visit: how it is timed (§6.2; #64)
+
+Up to #62 the simulation timed "room door ends within 10 s of leaving" to the
+last moment the door's signal was on in the whole scene. A later walk through
+the doorway counted as a light that had stayed on: 72.3 / 68.8 / 77.5 % at the
+sensor's pace. It is now timed to the first dark moment after the visitor left,
+over the visits where the door was lit in the 12 s before: 87.5 / 82.7 / 92.4
+%. The scenes and the engine's signals are the same, scored again, and no other
+figure changed. Every figure for that row from before #64, in the tables of
+this file for the machine and for 0.25 s, is by the old timing and too low.
+
+## A person nobody saw walk to the door (E25; #64)
+
+One recorded evening a dot showed in the closet door's strip: seven samples in
+1.6 s of 47 to 117 points, none more than 40 cm from the first, then about 14 s
+on one spot with fading points, where the engine ended it and counted it in
+(§4.7). The only other dot in the room was on the bed. The door counted a
+person. In the next half hour somebody went into the closet four times, for 3 s
+to 2 min. The first two times they went in and came out returning like a pet:
+an unknown body in, and a walk out that counts nobody out before it looks like
+a person, which the first never did and the second after 101 s. The door's
+signal was on for 37 minutes without a break.
+
+With E25 on the same recording the dot is an unknown body, forgotten after 5
+min, and the four visits light the door for 73, 146, 76 and 24 s: it is dark 1,
+3, 23 and 7 s after the walker is first seen coming out. The third time they
+went in person-sized and came out returning 30 to 89 points. On 58 hours every
+other spell of the door's signal is the same. Of 24 dots that walked out with
+somebody counted behind the door, 22 are counted out within 6 s and two after
+23 and 33 s (before: 20 within 6 s, three after 23 to 101 s, one never).
+
+In the simulation at the sensor's pace E25 changes one scene of 16,384: with
+two people together, a door that stayed lit to the end of the scene is dark 3 s
+after the walk out, and "up" ends two minutes sooner. Every figure of §6.2 is
+the same.
+
+On the 48 hours of §6.1 the room door is lit for 39 min in 33 spells, the
+longest 11 min (before: 66 min in 29 spells, the longest 37 min). "Up" is on
+for 339 min instead of 340: one spell lasts 98 s instead of 184 s, because
+nobody is counted behind the door to hold it, and the walker who then came out
+returning little walked 102 s without "up" instead of 64 s. What §6.1's table
+said before, by the rules of 2026-12-28: "up" 101 spells, 342 min, the longest
+27 min; path door 54, 331, 77 min; room door 29, 61, 37 min.
+
+Not built: counting the person out at once when a dot that walks away from the
+door has not been called small after six judged samples. In the simulation that
+takes "room door ends within 10 s of leaving" from 87.5 / 82.7 / 92.4 % to 92.6
+/ 89.6 / 95.9 % and ends "up" within 60 s of back in bed 2 to 4 points more
+often. But a pet that walks away from the door then counts out the person
+inside: no scene has such a pet, about 24 small or unsized dots were first seen
+at that door in 58 hours, and with two people together the door went dark
+during a stay in 0.2 % more of the stays. The owner decides (#51).
+
+## Detail moved here from the edge cases (#64)
+
+E21: 2 of the machine's 7,832 samples had under 40 points. E22: on one
+controller 11 of 464 readings waited 0.16 to 0.64 s and the next came right
+behind; three times in three days a reading reached the recording computer 3 to
+4 s late, with five or six behind it. E23: in 57 hours the size test called 47
+dots small, and 9 of them returned like a person 2 to 49 s later; of the 14
+judged small between 23:00 and 08:00, when the small dots are pets, one turned:
+the one person who came back from the bathroom that night.

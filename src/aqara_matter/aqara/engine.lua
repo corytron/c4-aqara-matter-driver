@@ -468,7 +468,8 @@ local function end_own(self)
 	end
 end
 
--- 1. Dots that ended at a door: somebody went in.
+-- 1. Dots that ended at a door: somebody went in. A person is somebody the engine saw walk there: a dot that
+-- counts in a room door's strip and is lost there without having come away is an unknown body (E25).
 local function went_in(self)
 	local doors = self.doors
 	for _, g in ipairs(self.gone) do
@@ -476,11 +477,12 @@ local function went_in(self)
 		if i ~= nil then
 			local strip = g.zone % 2 == 0
 			local dr = doors[i]
-			local person = g.counted and g.pending == nil
+			local counts = g.counted and g.pending == nil
+			local person = counts and g.away
 			if person then
 				dr.went_in = dr.went_in + 1
 			end
-			if dr.kind == ROOM and strip and g.had_moved then
+			if dr.kind == ROOM and strip and (g.had_moved or counts) then
 				dr.activity = true
 				if not person and not (g.looked_out == i and dr.people0 + dr.unknown0 > 0) then
 					dr.went_unknown = dr.went_unknown + 1
