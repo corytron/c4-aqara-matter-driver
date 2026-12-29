@@ -123,6 +123,23 @@ def retold(name, engine=None, stamps=True):
     return e.changes
 
 
+# The time each reading counts from (D26), reading by reading: when it arrived, the sensor's stamp (None: it has none),
+# and the time the engine gives it. The same table is in tests/spec/engine_spec.lua, for the Lua engine.
+CLOCK = [
+    (1000, 5000, 1000),  # the first reading counts from its arrival
+    (1300, 5300, 1300),
+    (1900, 5600, 1600),  # held up for 0.3 s: the stamps say 0.3 s, and they are believed
+    (2000, None, 1700),  # no stamp: the engine's clock says the gap, from where the time stood
+    (2300, 6500, 2000),  # the stamp before is not known: not the one of two readings back
+    (2600, 6800, 2300),
+    (2900, 6800, 2300),  # the same stamp again: no time has passed
+    (7900, 3000, 7300),  # the stamp ran backwards (the sensor started again): the engine's clock
+    (8900, 64000, 68300),  # the sensor's clock gained 60 s on the engine's, to the millisecond: believed
+    (9900, 125001, 69300),  # one millisecond more: not believed
+    (70900, 126001, 70300),  # the engine's clock gained 60 s on the sensor's: believed
+    (131901, 127001, 131301),  # one millisecond more: not believed
+]
+
 ON_TIME = "to the bathroom and back, every reading stamped by the sensor"
 HELD_UP = "the controller is held up as somebody gets up, goes into the bathroom and comes out"
 AGAIN = "the sensor starts again before somebody walks to the bathroom"
@@ -332,6 +349,14 @@ class Stories(unittest.TestCase):
         room, scene = next((room, s) for n, room, s in ref.scripted() if n == HELD_UP)
         bunch = sum(1 for a, b in zip(scene.out, scene.out[1:], strict=False) if a[0] == b[0])
         self.assertTrue(bunch >= 20, "the scene is what it says: %d readings arrive with the one before" % bunch)
+
+    def test_each_reading_counts_from_the_sensors_time(self):
+        cfg = ref.ROOMS["bedroom"]
+        e = ref.Engine(cfg["rest"], cfg["doors"], cfg["sensor"], t0=0)
+        for i, (t, stamp, at) in enumerate(CLOCK):
+            e.reading(t, [], stamp)
+            self.assertEqual(e.read[2], at, "reading %d" % (i + 1))
+        self.assertEqual(ref.SLIP, 60000, "the table is written for a minute")
 
     def test_the_late_story_needs_the_look_and_the_stamps(self):
         class NoLook(ref.Engine):

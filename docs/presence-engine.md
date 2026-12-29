@@ -238,8 +238,8 @@ on. A change that look finds is told with the number of the step that is due
 next.
 
 Readings that arrive as the sensor sends them, 0.3 s apart, always have a
-step between them: the look never runs. With stamps that agree with the
-arrival the times are the same.
+step between them: after the first reading the look never runs. With stamps
+that agree with the arrival the times are the same.
 
 ## 5. Two or more people (D20)
 
@@ -479,11 +479,12 @@ the bathroom and comes out, a sensor that starts again), one scene
 for each number that scenes nobody planned do not already pin down, and scenes
 nobody planned, twelve of them with readings that arrive late: 97 in all.
 `src/aqara_matter/aqara/engine.lua` must give the same signals and counts on
-every step of every scene. A mistake put into any of the 45 numbers on
+every step of every scene. A mistake put into any of the 44 numbers on
 purpose changes at least one scene; a test makes sure of it, and of the two
 rules of §4.8: without the stamps, without the look, or with the stamps
-believed across a restart, a scene tells another story. The vectors hold
-made-up rooms, never a recording.
+believed across a restart, a scene tells another story, and a table holds
+both engines to the time of each reading, to the millisecond. The vectors
+hold made-up rooms, never a recording.
 
 The Lua engine also gives the same result as the reference on every step of 81
 recorded hours (1,175,931 steps, every reading with its stamp, three restarts
@@ -563,6 +564,11 @@ changes at the same steps in every scene (`tests/spec/shadow_spec.lua`).
   before is believed, up to a minute's difference between the clocks (§4.8):
   a dot's times can be off by that much, once. The readings of its first
   minute or two arrive in one burst and are taken as they come.
+- **A controller that stands still for over a minute** is timed by arrival
+  like before (§4.8): a dot then looks still for as long. One that was
+  crossing a room door's strip is ended there and counted in, in the
+  reference with a stall of 61 s and not with one of 59 s. Not seen on a
+  running sensor.
 - Whether 2 min and 10 s are the right waits before the engine ends a dot
   itself (§4.7). In the 48 hours it ended 16 dots for showing no life and 13
   for standing still at the closet door, and the closet's minutes did not
