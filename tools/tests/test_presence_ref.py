@@ -284,6 +284,21 @@ class Stories(unittest.TestCase):
         cat = [k for k, _ in changes if 200000 <= k * ref.STEP < 228000]  # it is at the door from 206.8 s to 210.5 s
         self.assertEqual(cat, [], "nothing changes for the cat")
 
+    def test_who_comes_out_of_a_path_door_looking_small_is_counted_out_once_they_look_like_a_person(self):
+        name = "somebody comes out of the bathroom and looks small at first"
+        room, scene = next((room, s) for n, room, s in ref.scripted() if n == name)
+        cfg = ref.ROOMS[room]
+        e = ref.Engine(cfg["rest"], cfg["doors"], cfg["sensor"], t0=0)
+        small = []  # the readings after which the dot stands judged small, and is still waiting to be counted out
+        for r in scene.out:
+            e.reading(r[0], [tuple(v) for v in r[1]])
+            e.advance(r[0])
+            small += [r[0] for d in e.live.values() if d.verdict == 2 and d.pending is not None]
+        self.assertEqual(small, [207631, 207913], "small by its third walking sample of 25 points, and it waits on")
+        later = [(k * ref.STEP, (s[UP], s[PATH_LIT], s[PATH_PEOPLE])) for k, s in e.changes if k * ref.STEP > 200000]
+        self.assertEqual(later[0], (208250, (True, True, 0)), "counted out at the first sample of 150 points")
+        self.assertEqual(later[1:], [(230250, (True, False, 0)), (270250, (False, False, 0))], "and the door is free")
+
     def test_at_the_door_it_came_out_of_one_good_return_is_enough_once_it_has_come_away(self):
         changes = changed("somebody stands in the bathroom's doorway before walking on")
         later = [(k * ref.STEP, s) for k, s in changes if k * ref.STEP > 200000]  # first seen there at 206.84 s
