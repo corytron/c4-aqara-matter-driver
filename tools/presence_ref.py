@@ -472,10 +472,9 @@ class Engine:
                 continue
             dr = doors[d.pending]
             if dr.kind == PATH:
+                # The wait lasts as long as the dot: a person half hidden by the door frame looks small at first (E23).
                 if d.big and d.away:
                     dr.came_out += 1
-                    d.pending = None
-                elif d.small:
                     d.pending = None
             elif d.big and d.away:
                 dr.came_out += 1
@@ -935,6 +934,18 @@ def scripted():
     s.vanish("cat")
     s.wait(20000)
     s.appear("a", bath, "solid")
+    s.walk({"a": ring + (110,)})
+    s.walk({"a": bed + (60,)})
+    s.wait(100000)
+
+    s = scene("somebody comes out of the bathroom and looks small at first")
+    s.appear("a", far, "solid")
+    s.walk({"a": bath_out + (120,)})
+    into(s, "a", bath)
+    s.wait(200000)
+    s.appear("a", bath, "cat")  # 25 points for the first metre, as a cat returns: small after three walking samples
+    s.walk({"a": (-290, 250, 90)})
+    s.actors["a"][3] = "solid"
     s.walk({"a": ring + (110,)})
     s.walk({"a": bed + (60,)})
     s.wait(100000)

@@ -529,10 +529,9 @@ local function came_out(self)
 		if d.pending ~= nil then
 			local dr = doors[d.pending]
 			if dr.kind == PATH then
+				-- The wait lasts as long as the dot: a person half hidden by the door frame looks small at first (E23).
 				if d.big and d.away then
 					dr.came_out = dr.came_out + 1
-					d.pending = nil
-				elseif d.small then
 					d.pending = nil
 				end
 			elseif d.big and d.away then
