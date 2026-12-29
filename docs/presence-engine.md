@@ -51,7 +51,7 @@ those doors, and from simulated scenes built from those recordings (§6).
 | E1 | **A pet is a dot like a person.** With AI person detection off the sensor calls everything a person; with it on it calls a person who leaves the bed an interference dot | Its own size test (§4.2). The sensor's target type is not used |
 | E2 | **Size shows only while a dot walks.** Between 0.5 m and 3 m from the sensor a walking person returns 90 to 120 points and a cat 30 to 40; a dot that stands still returns next to nothing | Only moving samples are scored. A verdict stays until the opposite one is reached |
 | E3 | **Beyond 3.8 m nothing can be told:** a person returns about 35 points there | Far trust (§4.4): cats are hardly ever held as a dot beyond 4.5 m (4 of about 600 samples, against 2,450 of people) |
-| E4 | **A sleeper's legs make a dot of their own** at the foot of the bed, and a cat that jumps off can leave with a sleeper's dot | What a dot showed of its size is forgotten once it has been in a rest zone for 10 s (§4.2); within 60 cm of the zone the first 30 cm do not count |
+| E4 | **A sleeper's legs make a dot of their own** at the foot of the bed, and a cat that jumps off can leave with a sleeper's dot | What a dot showed of its size is forgotten once it has been in a rest zone for 10 s (§4.2); within 60 cm of the zone the first 30 cm do not count, but for what E24 and E27 let through |
 | E5 | **Next to the bed a walking person returns more** than out on the floor (median 162 points against 94) | A second score that also counts beside the rest zone, so the first steps out of bed are enough |
 | E6 | **The far side of a bed is beyond the judged range** in many rooms | Whoever leaves a rest zone there and comes 75 cm within 4 s is taken for a walker; a dot that creeps out is not. Sooner for one that keeps going (E27) |
 | E7 | **A person carrying a pile looks like a cat** | A room door lights for anything that walked in (§4.5), and counts it as unknown |
@@ -126,11 +126,17 @@ again.
 **Two steps settle it before the 30 cm** (E27): of two walking samples
 running, slower ones between them not counted, each returns 85 points or more,
 and the second is further from the rest zone than the first and at least 15 cm
-from where the dot left, no more than 2 s after it left. The dot is big by the
-bed-side score at once. *The price:* a sleeper's dot that strays 15 to 30 cm
-out in two such samples, or a pet that leaves with a sleeper's returns that
-far, is up, where E24 alone held it back. What stays held back is a stray of
-one sample, along the edge or under 15 cm (§6.5).
+from where the dot left, no more than 2 s after it left. Further by any amount
+will do: 1 cm further out, 18 cm on along the edge, settles it. A dot that
+never rested, first seen beside the zone, is measured from where and when it
+was first seen. The dot is big by the bed-side score at once. *The price:* a
+sleeper's dot that strays 15 to 30 cm out in two such samples, or a pet that
+leaves with a sleeper's returns that far, is up, where E24 alone held it back.
+It is person-sized at doors as well, until it is shown small or rests again:
+with 60 points a sample from there on it lights a path door and is counted in,
+where without E27 nothing happens. What stays held back is a stray of one
+sample, one under 15 cm, and one whose second sample is no further from the
+zone (§6.5).
 
 ### 4.3 The map
 
@@ -455,7 +461,8 @@ hold made-up rooms, never a recording.
 
 The Lua engine also gives the reference's result on every step of 92 recorded
 hours (1,330,827 steps, every reading with its stamp) and on 3,000 made-up
-scenes that crowd both sides of a bed. Before E27 it did so too with stalls up
+scenes that crowd a bed and both doors, two in three of them with forget times
+of their own. Before E27 it did so too with stalls up
 to ten times as many and four times as long as measured, and in whatever order
 the dots of a reading are handed to it (archive).
 

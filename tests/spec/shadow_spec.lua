@@ -400,6 +400,8 @@ describe("the presence engine in shadow mode", function()
 			if e:idle() then
 				e:advance(r[1] - 1) -- an idle engine runs no timer: it counts the steps that were due when it is next asked
 			end
+			with_step = with_step + starts(before) -- a start told by that would be a step's, not the reading's
+			before = #t.heard
 			local due = e.next
 			t.shadow:reading(dots_of(r[2]), nil, r[3])
 			if starts(before) > 0 then
