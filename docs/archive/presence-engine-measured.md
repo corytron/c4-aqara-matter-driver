@@ -142,3 +142,90 @@ that evening people stood beside the running machine, and under either set of
 rules one count was left standing: 1 behind the path door for 39 min before,
 1 behind the room door for 7 min with E21, until somebody walked away from
 the machine's side (§8).
+
+## The simulation at 0.25 s and at the sensor's 0.30 s (§6.2, §6.4, §6.5; #62)
+
+Until 2026-12-29 the simulator fed the engine a reading every 0.25 s and laid
+each recorded track on that grid by taking the last reading at every grid
+step. The sensor's stamps on the recording show a reading every 0.30 s (92 %
+of the intervals between readings with dots are 0.28 to 0.32 s) and about one
+reading in twenty left out for the whole room: after a reading the next one
+comes after 1 / 2 / 3 / 4 intervals in about 94.6 / 3.3 / 1.3 / 0.8 %, at
+every walking speed alike. On the grid one sample in six was played twice and
+every track ran 20 % too fast for a speed test that looks 0.6 s back. Since
+then one tick of the simulator is one reading of 0.30 s, the engine steps
+every 0.25 s and acts on a reading at its next step, a reading left out
+inside a recorded track is filled in on the straight line, and readings are
+left out for the whole room as often as the sensor leaves them out. Five
+recorded tracks that had been played as stray dots in the nights are people
+(walking out of a far door, coming in by it, leaving the far side of the bed)
+and are no longer played so.
+
+**What §6.2 said at 0.25 s** (40,960 scenes, the rules before E23 and E24):
+
+| | Wanted | One person | Two, apart | Two, together |
+| --- | --- | --- | --- | --- |
+| "Up" within 1 s of the start of a walk from the bed | 99 % | 63.5 % | 78.2 % | 80.4 % |
+| within 2 s | | 94.1 % | 96.6 % | 97.3 % |
+| "Up" ends on a person in view, per 1,000 walks | under 1 | 25 | 33 | 24 |
+| Path door lit before the person reaches it | 98 % | 99.9 % | 100 % | 100 % |
+| Path door dark, share of the time somebody is inside | | 0.02 % | 0.04 % | 0.00 % |
+| Path door ends within 60 s of back in bed | 95 % | 98.3 % | 96.3 % | 97.2 % |
+| Room door lit within 1 s | 99 % | 98.0 % | 98.2 % | 98.0 % |
+| Room door ends within 10 s of leaving | 95 % | 71.2 % | 74.1 % | 78.9 % |
+| Room door never dark during a stay | 99.5 % | 99.8 % | 99.6 % | 99.6 % |
+| Two behind a path door, one leaves: dark over the other | | | 0 of 544 | 0 of 1,301 |
+| Two behind a room door, one leaves: dark over the other | | | 0 of 49 | 3 of 521 |
+
+With everybody asleep (113 nights): "up" started 4.8 times per 30 nights, the
+path door 0.5 times, the room door 11.7 times. About half of those starts came
+from one recorded pet track that counted as walking person-sized only on the
+grid, the rest from far trust in the stray dots that were people. "Up" ending
+on a person in view was 44 to 75 per 1,000 as first built; of the 24 to 33, 1
+to 4 came from E21.
+
+**What §6.4 said at 0.25 s** (E23; 4,096 scenes of each set, one person / two,
+apart / two, together): the path door ends within 60 s of back in bed in 99.0
+/ 98.3 / 98.5 % instead of 98.3 / 96.2 / 97.4 %, and "up" in 87.8 / 84.0 /
+82.7 % instead of 87.1 / 82.1 / 81.7 %. First light, the path door lit before
+the person reaches it and dark over somebody inside (0.04 / 0.06 / 0.00 % of
+the time), the room door and the nights with everybody asleep are the same to
+the last digit. "Up" ends on a person in view in 26.2 instead of 25.7 of 1,000
+walks of two people together.
+
+**What §6.5 said at 0.25 s** (E24): "up" within 1 s of the start of a walk
+from the bed in 71.7 / 83.2 / 85.4 % instead of 66.0 / 78.3 / 80.8 %; "up"
+ends within 60 s of back in bed in 87.5 / 83.9 / 82.4 % instead of 87.8 / 84.0
+/ 82.7 %; nights asleep 7.3 starts per 30 nights under either set of rules.
+
+**At 0.30 s** (16,384 scenes; the rules with E24, and in brackets those before
+it where they differ):
+
+| | One person | Two, apart | Two, together |
+| --- | --- | --- | --- |
+| "Up" within 0.5 s of the start of a walk from the bed | 27.9 % (25.9) | 55.8 % (54.9) | 58.2 % (56.3) |
+| within 1 s | 62.6 % (49.0) | 78.2 % (68.6) | 79.9 % (71.1) |
+| within 1.5 s | 82.1 % (75.2) | 90.6 % (86.6) | 91.8 % (87.7) |
+| within 2 s | 93.9 % (91.1) | 95.6 % (94.0) | 96.8 % (95.5) |
+| within 3 s | 98.8 % (98.1) | 98.9 % (98.4) | 98.8 % (98.1) |
+| "Up" ends on a person in view | 38 of 1,560 | 80 of 2,122 (82) | 61 of 2,039 (63) |
+| "Up" ends within 60 s of back in bed | 85.5 % (85.8) | 79.2 % (79.6) | 80.7 % (81.5) |
+| Path door lit before the person reaches it | 99.6 % (99.4) | 99.0 % (98.4) | 99.4 % (99.3) |
+| Path door dark, share of the time somebody is inside | 0.28 % (0.48) | 0.72 % (1.06) | 0.55 % (0.63) |
+| Path door ends within 60 s of back in bed | 97.4 % (97.5) | 94.7 % | 95.0 % (95.1) |
+| Room door lit within 1 s | 96.4 % | 97.9 % | 96.8 % |
+| Room door ends within 10 s of leaving | 72.3 % | 68.8 % | 77.5 % |
+
+The recording, for one person (30 walks that begin with "up" off): within 0.5
+/ 1 / 1.5 / 2 s in 17 / 67 / 90 / 93 % with E24 and 10 / 50 / 83 / 93 % before.
+
+Of the people who go behind the room door in the simulation, the door ends
+within 10 s of their leaving for 67 to 72 %, and is still lit at the end of
+the scene, four to six minutes later, for 19 to 25 %: most of them went in
+counted as a person and came out returning like a pet. Of those who only walk
+by, it ends within 10 s for 76 to 80 % and within a minute for 91 to 96 %.
+
+The nights (34 of a normal household, 124 walks of a pet): 8 starts of "up",
+5 of them one recorded pet of 15 and 3 made-up pets leaving the bed; 6 starts
+of the path door, 5 of them that pet; 12 of the room door, for 7 s at the
+median, every one a pet in its strip.
