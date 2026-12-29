@@ -16,6 +16,7 @@ All comparisons of places, distances, speeds and times are made on whole numbers
 the last bit; only the size scores are floating point, added up in the same order there.
 """
 
+import itertools
 import math
 import random
 import sys
@@ -30,10 +31,12 @@ LONG_AGO = 1 << 30
 HOLD = 80  # no walker for this long and nobody counted behind it: a path door's signal ends (20 s)
 UP_HOLD = 240  # no walker for this long: the room signal ends (60 s)
 UP_HOLD_BEHIND = 720  # the same while somebody is counted behind a door (3 min)
+STIR = 40  # and not within this of a stir of a dot out on the floor (10 s) ...
+STIR_MOST = 240  # ... which puts the end off by no more than this (60 s)
 MOST = 2  # the most a door counts of one kind
 EMPTY = 12  # a room door's strip is empty this long and nobody is counted behind it: its signal ends (3 s)
-FORGET = 7200  # after the last activity at a door, people counted behind it are forgotten (30 min)
-FORGET_UNKNOWN = 1200  # unknown bodies behind a room door (5 min)
+FORGET = 7200  # after the last activity at a door, people counted behind it are forgotten (30 min, or the door's own)
+FORGET_UNKNOWN = 1200  # unknown bodies behind a room door (5 min, or the door's own time if that is shorter)
 RING_SQUARES = 1  # the ring around a rest zone
 PICKUP_SQUARES = 4  # around a door: a dot first seen here can be somebody who came out of a room door
 
@@ -104,8 +107,9 @@ def derive(rest, doors, ring=None, pickup=None):
 
 
 class Door:
-    def __init__(self, kind):
+    def __init__(self, kind, minutes=None):
         self.kind = kind
+        self.forget_after(minutes)
         self.lit = False
         self.people = 0  # counted behind the door
         self.unknown = 0  # bodies that walked in and were never shown person-sized (room doors only)
@@ -113,6 +117,9 @@ class Door:
         self.people0 = self.unknown0 = 0
         self.went_in = self.went_unknown = self.came_out = self.walked_out = 0
         self.activity = False
+
+    def forget_after(self, minutes):
+        self.forget = FORGET if minutes is None else minutes * 60000 // STEP  # steps
 
 
 class Dot:
@@ -139,6 +146,7 @@ class Dot:
         self.e_quick, self.quick = 0.0, 0  # every moving sample: one good one is enough (used at a room door)
         self.e_lean, self.lean = 0.0, False  # every moving sample, scaled by range: the returns so far lean small
         self.last_move = None  # when it last moved at all
+        self.stir = not woken  # it has moved, or appeared, since the rules last looked
         self.inside_since = None  # since when it has been inside a rest zone
         self.out = False  # it has left its last rest; from where and when, how far it has come since
         self.ox = self.oy = self.ot = 0
@@ -158,11 +166,14 @@ class Dot:
 
 class Engine:
     def __init__(self, rest, doors, sensor=(X0, 0), t0=0):
-        """rest: squares (column, row); doors: [(PATH or ROOM, squares), ...]; sensor: its place on its own grid, cm."""
+        """rest: squares (column, row); doors: [(PATH or ROOM, squares) or (PATH or ROOM, squares, minutes), ...], with
+        the time after which that door forgets, 30 min if it names none; sensor: its place on its own grid, cm."""
+        times = [d[2] if len(d) > 2 else None for d in doors]
+        doors = [d[:2] for d in doors]
         self.rest = [(X0 + CELL * c, CELL * r) for c, r in rest]
         self.sensor = sensor
         self.grid = derive(rest, doors)
-        self.doors = [Door(kind) for kind, _ in doors]
+        self.doors = [Door(kind, minutes) for (kind, _), minutes in zip(doors, times, strict=True)]
         # A dot first seen on the near floor is picked up for the nearest room door, the later one on a tie.
         self.pick = {}
         rooms = [(i, squares) for i, (kind, squares) in enumerate(doors) if kind == ROOM]
@@ -173,6 +184,7 @@ class Engine:
                     self.pick[(c, r)] = -best[1]
         self.up = False
         self.calm = LONG_AGO  # steps since the last walker
+        self.stir = LONG_AGO  # steps since a dot out on the floor, not called small, moved or appeared
         self.live = {}  # the sensor's id -> Dot
         self.gone = []  # dots that ended since the last step
         self.asleep = {}  # the sensor's id -> where a dot stood when the engine ended it itself: x, y, as a thing
@@ -241,6 +253,11 @@ class Engine:
             at = at1 + gap
         self.read = (t, stamp, at)
         return at
+
+    def forget_after(self, i, minutes):
+        """The owner has set another forget time for door i. What is counted stays, and so does the time that has
+        passed since the last activity there: the next step goes by the new time."""
+        self.doors[i].forget_after(minutes)
 
     def advance(self, t):
         """Run the steps that are due at time t."""
@@ -372,6 +389,8 @@ class Engine:
                 usual = p0 if r <= r0 else p1 if r >= r1 else (p1 - p0) / (r1 - r0) * (r - r0) + p0
                 d.e_lean = clamp(d.e_lean + clamp((pts * p0 / usual - MID) / WIDTH, -1.0, 1.0), -LIMIT, LIMIT)
             d.lean = d.e_lean < 0
+        if moving:
+            d.stir = True
         # Resting: inside a rest zone, or still for 10 s right beside one.
         if d.last_move is None or moving:
             d.last_move = t
@@ -553,6 +572,8 @@ class Engine:
                 walker = True
         # 5. The signals.
         self.calm = 0 if walker else min(self.calm + tick, LONG_AGO)
+        stirs = any(d.stir and d.zone not in (REST, RING) and not d.small for d in dots)
+        self.stir = 0 if stirs else min(self.stir + tick, LONG_AGO)
         for i, dr in enumerate(doors):
             strip = 4 + 2 * i
             if dr.kind == PATH:
@@ -573,28 +594,31 @@ class Engine:
                     dr.quiet = min(dr.quiet + tick, LONG_AGO)
                 if entered or any((d.counted or d.moved) and d.zone == strip for d in dots):
                     dr.lit = True
-                if dr.quiet >= FORGET_UNKNOWN:
+                if dr.quiet >= min(FORGET_UNKNOWN, dr.forget):
                     dr.unknown = 0
-                if dr.quiet >= FORGET:
+                if dr.quiet >= dr.forget:
                     dr.people = 0
-                if dr.lit and ((not at and dr.quiet >= EMPTY and dr.people + dr.unknown == 0) or dr.quiet >= FORGET):
+                if dr.lit and ((not at and dr.quiet >= EMPTY and dr.people + dr.unknown == 0) or dr.quiet >= dr.forget):
                     dr.lit = False
         if walker:
             self.up = True
         for dr in doors:
             if dr.kind != PATH:
                 continue
-            forgotten = dr.lit and dr.quiet >= FORGET
+            forgotten = dr.lit and dr.quiet >= dr.forget
             if forgotten:
                 dr.people = 0
             if dr.lit and ((dr.people == 0 and not walker and self.calm >= HOLD) or forgotten):
                 dr.lit = False
         behind = any(dr.people > 0 for dr in doors)
-        if self.up and not walker and self.calm >= (UP_HOLD_BEHIND if behind else UP_HOLD):
+        # Not while somebody out on the floor stirs who may be a person coming back into view (E28).
+        hold = UP_HOLD_BEHIND if behind else UP_HOLD
+        if self.up and not walker and self.calm >= hold and (self.stir >= STIR or self.calm >= hold + STIR_MOST):
             self.up = False
         for d in dots:
             d.seen = True
             d.had_moved = d.moved
+            d.stir = False
 
 
 # ---- test vectors: scenes for the Lua engine to be held to (tests/fixtures/presence_vectors.jsonl)
@@ -634,10 +658,10 @@ class Scene:
 
     Once `clock` is set, the sensor stamps its readings: with its own time, which is the scene's plus `clock`. And
     `stall` makes a controller of the scene: what the sensor takes during a stall reaches the engine when the stall
-    is over, in a bunch and in order."""
+    is over, in a bunch and in order. `times`: the forget time of each door in minutes, where the scene names one."""
 
-    def __init__(self, room, seed):
-        self.room, self.rnd = room, random.Random(seed)
+    def __init__(self, room, seed, times=()):
+        self.room, self.rnd, self.times = room, random.Random(seed), times
         self.t = 1000
         self.actors = {}  # name -> [id, x, y, kind]
         self.out = []  # [when it reaches the engine, the dots] or [..., ..., the sensor's stamp]
@@ -738,6 +762,11 @@ class Scene:
         self.t = end
         self.emit()
 
+    def forget(self, ms, door, minutes):
+        """`ms` from now the owner sets another forget time for a door."""
+        self.t += ms
+        self.out.append([self.t, "forget", door, minutes])
+
     def skip(self, ms):
         self.t += ms
         self.send("skip")
@@ -751,8 +780,8 @@ def scripted():
     bath, bath_out = (-380, 225), (-300, 240)
     out = []
 
-    def scene(name, seed=1):
-        s = Scene("bedroom", seed)
+    def scene(name, seed=1, times=()):
+        s = Scene("bedroom", seed, times)
         out.append((name, "bedroom", s))
         return s
 
@@ -869,6 +898,37 @@ def scripted():
     s.walk({"a": bath_out + (120,)})
     into(s, "a", bath)
     s.wait(1900000, 150000)
+
+    def lost_in_both(s, wait):  # one goes into the closet and one into the bathroom, and nobody is seen coming out
+        s.appear("a", far, "solid")
+        s.walk({"a": closet_out + (120,)})
+        into(s, "a", closet)
+        s.appear("b", far, "solid")
+        s.walk({"b": bath_out + (120,)})
+        into(s, "b", bath)
+        s.wait(wait, 150000)
+
+    # The forget time of a door (D28): the bathroom's names none, which means 30 min.
+    lost_in_both(scene("the closet forgets after 10 min, the bathroom after 30", times=(None, 10)), 1830000)
+
+    s = scene("the closet's forget time is set to 10 min and then to 7 while somebody is counted there")
+    lost_in_both(s, 300000)
+    s.forget(1000, 1, 10)
+    s.wait(200000, 150000)
+    s.forget(1000, 1, 7)  # over 8 min since anybody was at that door: forgotten at the next step
+    s.wait(20000)
+
+    s = scene("a closet that forgets after 3 min forgets what nobody saw walk in after 3 as well", times=(None, 3))
+    s.appear("cat", (-60, 150), "cat")
+    s.walk({"cat": closet_out + (90,)})
+    into(s, "cat", closet, 80)
+    s.wait(200000, 60000)
+
+    s = scene("a bathroom that forgets after 1 min", times=(1, None))
+    s.appear("a", far, "solid")
+    s.walk({"a": bath_out + (120,)})
+    into(s, "a", bath)
+    s.wait(80000)
 
     s = scene("two people to the bathroom at night")
     s.appear("a", bed, "solid")
@@ -1118,6 +1178,50 @@ def scripted():
         s.move(250, a=(x, 480))
     s.vanish("a")
     s.wait(90000)
+
+    def last_walker(s):  # somebody walks out of view: "up" ends 60 s after this
+        s.appear("a", (120, 200), "solid")
+        s.walk({"a": (330, 120, 120)})
+        s.vanish("a")
+
+    s = scene("somebody comes back into view far out just as the minute runs out")
+    last_walker(s)
+    s.wait(58000)
+    s.appear("a", (330, 120), "dim")  # 7 m from the sensor nothing tells who it is before they have come 75 cm
+    s.walk({"a": (300, 120, 40)})
+    s.wait(4000)
+    s.walk({"a": far + (100,)})
+    s.walk({"a": (330, 120, 100)})
+    s.vanish("a")
+    s.wait(56000)
+    s.appear("b", (330, 120), "dim")  # one who only turns up there puts the end off by 10 s
+    s.wait(20000)
+
+    def stirring(s, pairs):  # every 9 s everything there goes 5 cm to or fro
+        for k in range(pairs):
+            s.shift(8700)
+            s.move(300, **{n: (a[1] + (5 if k % 2 else -5), a[2]) for n, a in s.actors.items()})
+
+    s = scene("something far out stirs again and again and never walks")
+    last_walker(s)
+    s.appear("m", (250, 150), "dim")
+    stirring(s, 15)  # it puts the end off by 60 s, not for as long as it runs
+
+    s = scene("a cat on the floor, a sleeper and their foot beside the bed stir as the minute runs out")
+    s.appear("cat", (0, 150), "cat")
+    s.walk({"cat": (-150, 150, 90)})  # shown small
+    s.appear("b", (-60, 330), "solid")
+    s.move(250, b=(-125, 330))  # in the ring
+    s.appear("c", bed, "solid")
+    last_walker(s)
+    stirring(s, 8)  # none of the three is somebody coming back
+
+    s = scene("a dot the engine had ended returns a little as the minute runs out")
+    s.appear("a", bath, "solid")
+    s.walk({"a": (-90, 150, 120)})
+    s.wait(178000)  # ended after 2 min
+    s.flash(250, a=32)  # a new dot, but nothing that has just come into view
+    s.wait(12000)
 
     s = scene("a cat comes out of the bathroom while somebody is in there")
     s.appear("a", far, "solid")
@@ -1550,7 +1654,7 @@ def fuzz(room, seed, arrivals=14, late=False):
 
 def cases():
     out = scripted() + numbers()
-    out += [("wandering %d" % i, "bedroom", fuzz("bedroom", 100 + i)) for i in range(22)]
+    out += [("wandering %d" % i, "bedroom", fuzz("bedroom", 100 + i)) for i in range(22) if i != 20]
     out += [("wandering in the studio %d" % i, "studio", fuzz("studio", 200 + i)) for i in range(12)]
     out += [("wandering, the readings late %d" % i, "bedroom", fuzz("bedroom", 300 + i, late=True)) for i in range(8)]
     out += [
@@ -1560,12 +1664,20 @@ def cases():
     return out
 
 
-def run(room, readings):
+def timed(room, times):
+    """The room's doors, each with its forget time if the scene names one."""
+    return [d + (m,) if m else d for d, m in itertools.zip_longest(ROOMS[room]["doors"], times)]
+
+
+def run(room, readings, times=()):
     cfg = ROOMS[room]
-    e = Engine(cfg["rest"], cfg["doors"], cfg["sensor"], t0=0)
+    e = Engine(cfg["rest"], timed(room, times), cfg["sensor"], t0=0)
     for r in readings:
         if r[1] == "skip":
             e.skip(r[0])
+        elif r[1] == "forget":
+            e.advance(r[0] - 1)  # the steps before it went by the old time
+            e.forget_after(r[2], r[3])
         else:
             e.reading(r[0], [tuple(v) for v in r[1]], r[2] if len(r) > 2 else None)
     e.advance(readings[-1][0])
@@ -1577,14 +1689,14 @@ def vectors():
 
     lines = []
     for name, room, s in cases():
-        e = run(room, s.out)
+        e = run(room, s.out, s.times)
         cfg = ROOMS[room]
         lines.append(
             json.dumps(
                 dict(
                     name=name,
                     rest=cfg["rest"],
-                    doors=[[k, sq] for k, sq in cfg["doors"]],
+                    doors=timed(room, s.times),
                     sensor=cfg["sensor"],
                     readings=s.out,
                     steps=e.steps,

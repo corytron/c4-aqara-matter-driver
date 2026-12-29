@@ -70,6 +70,13 @@ listed; what a prerelease brought is in the release that follows it.
   away from the bed are enough, and beyond the range where size can be told,
   three steps and 45 cm. A sleeper or a pet that moves like that beside the bed
   is up as well (#70).
+  Somebody Is Up no longer ends on a person who comes back into view far from
+  the sensor just as the minute after the last walker runs out: it waits while
+  something out on the floor stirs that has not shown itself small, for up to a
+  minute more. A pet or a machine far out can hold it that much longer too (#72).
+  **Forget After (minutes)** on the device of a door's zone sets how long the
+  door keeps somebody the engine did not see come out, 1 to 120 minutes. It is 30
+  unless you change it, as before; a closet can do with less (#71).
   A Room Door counts a person behind it only when the engine saw them walk
   there. Something that only shows in the doorway and is gone, such as a pet
   slipping in next to the sensor, keeps the door in use for five minutes at

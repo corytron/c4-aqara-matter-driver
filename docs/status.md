@@ -34,8 +34,11 @@ issues and in [`CHANGELOG.md`](../CHANGELOG.md).
   the sensor's positions the bridge works out whether somebody is up and
   walking about, and who is behind a door. In Shadow it only shows that; set
   to On, programming hears it as two signals with their events
-  ([#55](https://github.com/corytron/c4-aqara-matter-driver/issues/55)). Its
-  code gives
+  ([#55](https://github.com/corytron/c4-aqara-matter-driver/issues/55)). How
+  long a door keeps somebody nobody saw come out is a setting of its zone, 30
+  minutes by default
+  ([#71](https://github.com/corytron/c4-aqara-matter-driver/issues/71), not run
+  on a controller yet). Its code gives
   the same result as its reference on every step of a two-day recording, and
   the first visit it logged on the controller matched the reference change for
   change ([`presence-engine.md`](presence-engine.md)). Not measured yet: whole

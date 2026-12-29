@@ -503,3 +503,78 @@ through a door each way.
 a room door's strip: there the door lights for 93 s (median) each time it
 starts, and somebody who leaves in its dot is often not counted out in time
 (§8, archive).
+
+**From §6.5, E27 in the simulation (before E28).**
+
+**In the simulation,** 4,096 scenes of each set (one person / two, apart /
+two, together): "up" within 1 s in 70.0 / 82.6 / 84.8 % instead of 62.6 / 78.2
+/ 79.9 %. "Up" ends within 60 s of back in bed in 85.1 / 78.4 / 79.6 % instead
+of 85.3 / 79.0 / 80.6 %. No more walkers are lost, and the doors are the same
+or a little better. The nights asleep are the same, 7.0 starts of "up" per 30,
+but simulated sleepers never leave their zone: for what E27 lets through, the
+recording is the evidence.
+
+**From design.md, the reason for D21.**
+
+On two days of recording the rule gave the same signals as margins drawn by hand. The other way is four more zones to draw in every room.
+
+**From design.md, the reason for D24.**
+
+In two recorded days the signal dipped 36 times with a 20 s hold, 7 times with these; the sensor left a dot on an empty floor for two hours (`presence-engine.md` §4.6, §4.7).
+
+**From design.md, the reason for D26.**
+
+One reading in 42 came up to 0.6 s late (P13); what that changed is in `presence-engine.md` E22 and §6.3.
+
+**From §4.7, how long a dot is quiet.**
+
+In the 49 hours no dot
+  of a person on the floor was quiet for 2 min: 91 of 140 quiet spells ended
+  within 20 s, the longest of a person was about 110 s.
+
+**From §4.7, the steady count of a machine.**
+
+A machine never pauses and a body does:
+  alone in the room the humidifier of E21 went 4,663 samples (23 min) without
+  one under 40 points and was a thing 91 s after it started, while the highest
+  count a person or a pet reached in the 48 hours was 152. A thing
+
+**From design.md, the reason for D22.**
+
+The simulator runs that very file on its scenes, and the Lua engine matches it on every step of two recorded days.
+
+**From §8, where the sensor sits.**
+
+- Which attribute tells where the sensor sits on its grid. Attribute 2 of
+  cluster 0x115FFC0A changed from 2 to 3 when the sensor was moved to another
+  corner, and attribute 4 followed the height it was mounted at (1670, 2400).
+  Seen on one sensor; a sensor on a wall has not been looked at.
+
+**From §8, beside a machine.**
+
+Whoever leaves the machine's side is taken for the one counted behind the door it
+stands by. On the evening of E21 that ended a count 7 min after it began; whether
+the right person was counted out is not known.
+
+**From §8, the dots the engine ended itself.**
+
+In the 48 hours it ended 16 dots for showing no life and 13
+  for standing still at the closet door, and the closet's minutes did not
+  change.
+
+**From §8, pets on the far side of a bed.**
+
+No pet was
+  recorded leaving on the far side of a bed; of made-up ones two in three are
+  up, with E27 as before it (68.3 and 67.7 %).
+
+**From §5, what counting costs.**
+
+A rule for one person only would have switched
+  the light off at the next come-out.
+
+**From §8, a body dead still in a room door's strip.**
+
+One who returns like a person is seen coming
+  away: in 300 made-up cases each, nobody stayed counted with a person's
+  returns, 220 did with those of a person carrying a pile.

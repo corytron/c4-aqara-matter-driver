@@ -21,7 +21,9 @@ What each release changed is in [`CHANGELOG.md`](../CHANGELOG.md).
   edge cases, rules and numbers, and what was measured. Off by default; Shadow
   only shows what it would report, On gives it to programming. What earlier
   rules measured is in
-  [`archive/presence-engine-measured.md`](archive/presence-engine-measured.md).
+  [`archive/presence-engine-measured.md`](archive/presence-engine-measured.md);
+  the stages of the first version that are done:
+  [`archive/design-stages.md`](archive/design-stages.md).
 
 ## Edge cases
 

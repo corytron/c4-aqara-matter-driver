@@ -13,7 +13,7 @@ local FILE = os.getenv("PRESENCE_VECTORS") or OWN
 local function setup(h)
 	local doors = {}
 	for i, d in ipairs(h.doors) do
-		doors[i] = { kind = d[1], squares = d[2] }
+		doors[i] = { kind = d[1], squares = d[2], forget = d[3] } -- d[3]: the door's forget time, where it names one
 	end
 	return engine.new({ rest = h.rest, doors = doors, sensor = h.sensor, t0 = 0 })
 end
@@ -47,6 +47,9 @@ local function play(h, e)
 		last = r[1]
 		if r[2] == "skip" then
 			e:skip(last)
+		elseif r[2] == "forget" then
+			e:advance(last - 1) -- the steps before it went by the old time
+			e:forget_after(r[3] + 1, r[4])
 		else
 			e:reading(last, dots_of(r[2]), r[3]) -- r[3]: the sensor's stamp, where the scene's sensor gives one
 		end
@@ -190,5 +193,49 @@ describe("the first light in two steps", function()
 			floor[i + 1] = { 240 + 17 * i, 480, 30 }
 		end
 		assert.is_false(up_after(nil, floor, false), "68 cm on, but it has left no rest zone")
+	end)
+end)
+
+-- E28: the bedroom of above. Somebody walks out of view far from the sensor;
+-- then a dot turns up on the floor, or not, and stands or stirs.
+describe("the end of \"somebody is up\"", function()
+	-- When it ends, in ms after the walker's last reading. later: { ms after that reading, x, points }, ...
+	local function ends_after(later)
+		local e = engine.new({ rest = { { 6, 6 } }, doors = {}, sensor = { -400, 0 }, t0 = 0 })
+		local t, off = 1000, nil
+		for i = 0, 5 do -- 1 m/s, clear of the bed and within the judged range
+			t = 1000 + 250 * i
+			e:reading(t, dots_of({ { 0, -200 + 25 * i, 100, 120, 0 } }))
+		end
+		assert.is_true(e.up)
+		local last = t
+		e.changed = function(_, step)
+			off = off or (not e.up and step * engine.STEP - last)
+		end
+		e:reading(last + 250, {}) -- gone
+		for _, p in ipairs(later) do
+			e:advance(last + p[1] - 1)
+			e:reading(last + p[1], dots_of({ { 1, p[2], 150, p[3], 0 } }))
+		end
+		e:advance(last + 300000)
+		return off
+	end
+
+	it("waits for 10 s after a dot on the floor has stirred", function()
+		local plain = ends_after({})
+		assert.equal(60000, plain)
+		-- 40 steps, the one that is due as the dot stirs among them: 9.75 s later.
+		assert.equal(64750, ends_after({ { 55000, 300, 30 } }), "it has appeared")
+		assert.equal(60000, ends_after({ { 45000, 300, 30 }, { 55000, 300, 30 } }), "it only stands there")
+		assert.equal(68750, ends_after({ { 45000, 300, 30 }, { 58750, 300, 30 }, { 59000, 304, 30 } }), "it has moved")
+	end)
+
+	it("waits for a minute at most", function()
+		local stirs = {}
+		for i = 1, 30 do
+			stirs[2 * i - 1] = { 9000 * i - 250, i % 2 == 0 and 300 or 304, 30 }
+			stirs[2 * i] = { 9000 * i, i % 2 == 0 and 304 or 300, 30 }
+		end
+		assert.equal(120000, ends_after(stirs))
 	end)
 end)

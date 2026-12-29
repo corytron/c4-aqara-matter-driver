@@ -14,8 +14,10 @@
 --   s:setup(nil, "Off")    not running, and why
 --   s:setup({ at = { x, y },
 --             zones = { [zone] = { role = "rest" or "path" or "room", squares = { { column, row }, ... } } },
+--                          a door's zone may name its forget time as well: forget = minutes, 30 if it does not (D28)
 --             unknown = { zone, ... } })     zones with a role whose squares the sensor does not tell
---                          the same setup again changes nothing; another one starts with nobody counted
+--                          the same setup again changes nothing; another one starts with nobody counted. Where only
+--                          a door's forget time is another, the engine goes on with it and keeps what it counted
 --   s:reading(list, n, stamp)   model.positions(): { { id =, x =, y =, dyn =, mms = }, ... }; n: the event's
 --                          number; stamp: the sensor's own time for it (model.stamp), which times the reading (D26)
 --   s:offline()            the sensor counts as offline (D8): its dots are dropped
@@ -189,6 +191,19 @@ local function describe(cfg)
 	return table.concat(out, "|") .. "|" .. table.concat(cfg.unknown or {}, " "), zones
 end
 
+-- Another forget time for a door is no other setup: the engine goes on with
+-- what it has counted (D28).
+function shadow:_times(cfg)
+	for i, d in ipairs(self.doors) do
+		local forget = cfg.zones[d.zone].forget or engine.FORGET
+		if forget ~= d.forget then
+			d.forget = forget
+			self.engine:forget_after(i, forget)
+			self.o.log.always("presence engine: zone %d forgets after %d min from now on", d.zone, forget)
+		end
+	end
+end
+
 -- The quick answer for a setup that is the one before, table for table (the
 -- model hands out the same squares for the same map).
 local function same(a, b)
@@ -202,7 +217,7 @@ local function same(a, b)
 	end
 	for zone, z in pairs(b.zones) do
 		local w = a.zones[zone]
-		if not w or w.role ~= z.role or w.squares ~= z.squares then
+		if not w or w.role ~= z.role or w.squares ~= z.squares or w.forget ~= z.forget then
 			return false
 		end
 	end
@@ -231,6 +246,7 @@ function shadow:setup(cfg, why)
 	local sig, zones = describe(cfg)
 	self.cfg = cfg
 	if sig == self.sig then
+		self:_times(cfg)
 		return self:_show(self:_text())
 	end
 	self:_quiet()
@@ -242,9 +258,10 @@ function shadow:setup(cfg, why)
 				rest[#rest + 1] = q
 			end
 		else
-			doors[#doors + 1] = { kind = z.role, squares = z.squares, zone = zone }
+			doors[#doors + 1] = { kind = z.role, squares = z.squares, zone = zone, forget = z.forget or engine.FORGET }
 		end
-		said[#said + 1] = string.format("zone %d %s (%d squares)", zone, z.role, #z.squares)
+		said[#said + 1] = string.format("zone %d %s (%d squares%s)", zone, z.role, #z.squares,
+			(z.forget or engine.FORGET) ~= engine.FORGET and ", forgets after " .. z.forget .. " min" or "")
 	end
 	self.sig, self.doors, self.unknown = sig, doors, cfg.unknown or {}
 	self.changes, self.readings, self.pointless = 0, 0, 0

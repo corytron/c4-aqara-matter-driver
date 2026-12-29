@@ -651,6 +651,80 @@ describe("the presence devices", function()
 		assert.equal(room + 4, t.hellos(ROOM), "kept again: one hello is enough")
 	end)
 
+	-- The house updates the two drivers at different moments. A bridge from before a setting passes over it in the
+	-- hello, but keeps the text it is in: said back after the bridge's update, that text looks as if all was heard.
+	it("say a setting again that the bridge before its update did not know", function()
+		local t = added()
+		local function zone_kept()
+			for _, d in ipairs(t.c4:PersistGetValue("devices")) do
+				if d.zone == 1 then
+					return d
+				end
+			end
+		end
+		property(t.dev[ZONE], "Forget After (minutes)", "10")
+		t.pump()
+		assert.equal(10, zone_kept().forget)
+		local function bridge_restarts(change)
+			local kept = t.c4:PersistGetValue("devices")
+			for _, d in ipairs(kept) do
+				change(d)
+			end
+			t.env.C4:PersistSetValue("devices", kept)
+			fake.as(t.env, t.env.OnDriverDestroyed)
+			local before = { t.hellos(ROOM), t.hellos(ZONE) }
+			t.boot("DIT_UPDATING", true)
+			return { t.hellos(ROOM) - before[1], t.hellos(ZONE) - before[2] }
+		end
+		assert.same({ 1, 1 }, bridge_restarts(function(d) d.forget, d.takes = nil, nil end), "each is asked once")
+		assert.equal(10, zone_kept().forget)
+		assert.same({ 0, 0 }, bridge_restarts(function() end), "and not at every start")
+		assert.equal(10, zone_kept().forget)
+		assert.same({ 1, 1 }, bridge_restarts(function(d) d.takes = "delay keep" end), "a bridge that took others")
+
+		-- The zone's device is the older one: it names no time, is asked once, and the door has 30 minutes.
+		local env = t.dev[ZONE]
+		local send, configure = env.C4.SendToDevice, env.ExecuteCommand
+		function env.C4:SendToDevice(id, command, p, ...)
+			if command == "AQARA_HELLO" then
+				p.forget, p.settings = nil, p.settings:gsub("|%d+$", "")
+			end
+			return send(self, id, command, p, ...)
+		end
+		function env.ExecuteCommand(command, p)
+			if command == "AQARA_CONFIGURE" and p.settings and p.settings ~= "?" then
+				p.settings = p.settings .. "|10" -- it compares the text without the time
+			end
+			return configure(command, p)
+		end
+		assert.same({ 1, 1 }, bridge_restarts(function(d) d.forget, d.takes = nil, nil end))
+		assert.is_nil(zone_kept().forget)
+		assert.same({ 0, 0 }, bridge_restarts(function() end))
+	end)
+
+	it("have every setting of their hello on the bridge's list of those it takes", function()
+		local t = added()
+		property(t.dev[ZONE], "Zone Role", "Room Door")
+		property(t.dev[ROOM], "Presence Engine", "Shadow")
+		t.pump()
+		local named = {}
+		for _, id in ipairs({ ROOM, ZONE }) do
+			for _, call in ipairs(t.dev[id].C4.calls_to("SendToDevice")) do
+				if call[2] == "AQARA_HELLO" then
+					for name in pairs(call[3]) do
+						named[name] = true
+					end
+				end
+			end
+		end
+		named.device_id, named.key, named.settings = nil, nil, nil
+		local taken = {}
+		for name in require("aqara.registry").TAKES:gmatch("%S+") do
+			taken[name] = true
+		end
+		assert.same(taken, named)
+	end)
+
 	it("keep somebody who only lies still in the people count, and ask for positions for it", function()
 		local t = added()
 		local function requests()
@@ -889,6 +963,63 @@ describe("the presence devices", function()
 			assert.same(said, { t.said(ROOM), t.said(ZONE), #t.dev[ROOM].C4.events_fired, #t.dev[ZONE].C4.events_fired },
 				"no state, no event: the engine only shows")
 			assert.same({}, states(t, ZONE))
+		end)
+
+		-- D28: Forget After (minutes) of a door's zone.
+		it("takes a door's forget time from its zone's device, and changes it with somebody counted", function()
+			local t = added()
+			zone_map(t, CLOSET)
+			local attribs = t.dev[ZONE].C4.property_attribs
+			assert.equal(0, attribs["Forget After (minutes)"], "a zone has the row")
+			assert.equal(1, t.dev[ROOM].C4.property_attribs["Forget After (minutes)"], "the room does not")
+			assert.equal("30", t.row(ZONE, "Forget After (minutes)"))
+			property(t.dev[ZONE], "Zone Role", "Room Door")
+			property(t.dev[ROOM], "Sensor Position (cm)", "-400, 0")
+			property(t.dev[ROOM], "Presence Engine", "Shadow")
+			t.pump()
+			local function kept()
+				for _, d in ipairs(t.c4:PersistGetValue("devices")) do
+					if d.zone == 1 then
+						return d.forget
+					end
+				end
+			end
+			assert.equal(30, kept())
+			local at, inside = 0, "Zone 1: in use, 1 person"
+			for _, r in ipairs(scene.readings) do
+				t.pass(r[1] - at)
+				at = r[1]
+				reading(t, r[2])
+				if t.row(ROOM, "Engine State"):find(inside, 1, true) then
+					break
+				end
+			end
+			t.pass(120000)
+			local started = logged(t, "started in shadow mode")
+			property(t.dev[ZONE], "Forget After (minutes)", "4")
+			t.pump()
+			assert.equal(4, kept())
+			assert.equal(1, logged(t, "presence engine: zone 1 forgets after 4 min from now on"))
+			assert.equal(started, logged(t, "started in shadow mode"), "the engine goes on")
+			assert.truthy(t.row(ROOM, "Engine State"):find(inside, 1, true), "with its count")
+			t.pass(110000)
+			assert.truthy(t.row(ROOM, "Engine State"):find(inside, 1, true), "not before the 4 min")
+			t.pass(15000)
+			assert.equal("Up: no. Zone 1: off", t.row(ROOM, "Engine State"))
+
+			-- What is no whole number from 1 to 120 counts as 30.
+			for text, minutes in pairs({ ["1"] = 1, ["120"] = 120, ["0"] = 30, ["121"] = 30, [""] = 30 }) do
+				property(t.dev[ZONE], "Forget After (minutes)", text)
+				t.pump()
+				assert.equal(minutes, kept(), "'" .. text .. "'")
+			end
+			property(t.dev[ZONE], "Forget After (minutes)", "12")
+			property(t.dev[ZONE], "Zone Role", "Rest")
+			t.pump()
+			assert.equal(0, logged(t, "zone 1 rest (3 squares, forgets"), "a rest zone has nobody to forget")
+			property(t.dev[ZONE], "Zone Role", "Path Door")
+			t.pump()
+			assert.equal(1, logged(t, "zone 1 path (3 squares, forgets after 12 min)"))
 		end)
 
 		it("takes a zone's role from the device that follows the zone, through a re-link too", function()

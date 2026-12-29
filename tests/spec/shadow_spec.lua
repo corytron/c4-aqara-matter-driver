@@ -13,11 +13,11 @@ for line in io.lines("tests/fixtures/presence_vectors.jsonl") do
 end
 
 -- The scene's room as the owner would set it up: the rest zone is zone 1, the
--- doors are zones 2, 3 and so on.
-local function setup_of(h)
+-- doors are zones 2, 3 and so on. forget: forget times set since, by door.
+local function setup_of(h, forget)
 	local zones = { { role = "rest", squares = h.rest } }
 	for i, d in ipairs(h.doors) do
-		zones[i + 1] = { role = d[1], squares = d[2] }
+		zones[i + 1] = { role = d[1], squares = d[2], forget = forget and forget[i] or d[3] }
 	end
 	return { at = h.sensor, zones = zones }
 end
@@ -85,12 +85,16 @@ local function start(h, live)
 		end
 	end
 	-- The readings from one place of the scene to another, at their times (later by: ms).
+	local forget = {}
 	function t.play(from, to, later)
 		for i = from or 1, to or #h.readings do
 			local r = h.readings[i]
 			t.clock.to(r[1] + (later or 0))
 			if r[2] == "skip" then
 				t.shadow:offline()
+			elseif r[2] == "forget" then
+				forget[r[3] + 1] = r[4]
+				t.shadow:setup(setup_of(h, forget))
 			else
 				t.shadow:reading(dots_of(r[2]), nil, r[3]) -- r[3]: the sensor's stamp, where the scene's sensor gives one
 			end
@@ -304,6 +308,39 @@ describe("the presence engine in shadow mode", function()
 		assert.equal(3, t.log("started in shadow mode"))
 	end)
 
+	-- D28: the forget time is the owner's to change while somebody is counted.
+	it("goes on with what it has counted when only a door's forget time is another", function()
+		local h = named["somebody counted in the closet is never seen coming out"]
+		local t = start(h)
+		assert.equal(1, t.log("zone 3 room %(3 squares%)"), "the default is not worth a word")
+		local at = 1
+		repeat
+			t.play(at, at)
+			at = at + 1
+		until t.shown[#t.shown] == "Up: yes. Zone 2: off. Zone 3: in use, 1 person"
+		local counted, running = t.clock.now, t.shadow.engine
+		t.shadow:setup(setup_of(h, { [2] = 30 }))
+		assert.equal(0, t.log("forgets after"), "30 is what it was")
+		t.clock.to(counted + 5 * 60000)
+		t.shadow:setup(setup_of(h, { [2] = 10 }))
+		assert.equal(running, t.shadow.engine, "the same engine")
+		assert.equal(1, t.log("^presence engine: zone 3 forgets after 10 min from now on$"))
+		assert.equal(1, t.log("started in shadow mode"))
+		assert.equal("Up: no. Zone 2: off. Zone 3: in use, 1 person", t.shown[#t.shown])
+		t.clock.to(counted + 10 * 60000 - 1000)
+		assert.equal("Up: no. Zone 2: off. Zone 3: in use, 1 person", t.shown[#t.shown], "not before")
+		t.clock.to(counted + 10 * 60000 + 1000)
+		assert.equal("Up: no. Zone 2: off. Zone 3: off", t.shown[#t.shown], "10 min after they went in")
+
+		-- A setup that starts another engine brings the time along.
+		local other = setup_of(h, { [2] = 10 })
+		other.at = { 400, 0 }
+		t.shadow:setup(other)
+		assert.equal(1, t.log("zone 2 path %(3 squares%), zone 3 room %(3 squares, forgets after 10 min%)"))
+		assert.equal(2400, t.shadow.engine.doors[2].forget)
+		assert.equal(7200, t.shadow.engine.doors[1].forget)
+	end)
+
 	-- In On the owner hears of every change and asks for the signals; in shadow
 	-- there is nothing to hear and nothing to ask for (D27).
 	it("gives its signals in On, change for change, and none in shadow", function()
@@ -363,6 +400,8 @@ describe("the presence engine in shadow mode", function()
 			if e:idle() then
 				e:advance(r[1] - 1) -- an idle engine runs no timer: it counts the steps that were due when it is next asked
 			end
+			with_step = with_step + starts(before) -- a start told by that would be a step's, not the reading's
+			before = #t.heard
 			local due = e.next
 			t.shadow:reading(dots_of(r[2]), nil, r[3])
 			if starts(before) > 0 then

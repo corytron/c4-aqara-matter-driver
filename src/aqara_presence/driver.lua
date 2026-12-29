@@ -23,7 +23,7 @@ local ROOM_ROWS = {
 	"Activity", "Light Level", "Dark", "Dark Below (lux)", "Mounting", "Presence Engine", "Sensor Position (cm)",
 	"Engine State",
 }
-local ZONE_ROWS = { "Zone Role" }
+local ZONE_ROWS = { "Zone Role", "Forget After (minutes)" }
 
 -- Zone Role and Presence Engine, as the bridge is told them (design 5.10).
 local ROLES = { ["Rest"] = "rest", ["Path Door"] = "path", ["Room Door"] = "room" }
@@ -254,6 +254,11 @@ local function keep()
 	return Properties["Keep Still People"] == "On" and "1" or "0"
 end
 
+-- 30 also while the row is not there yet (D28).
+local function forget()
+	return num.int(Properties["Forget After (minutes)"], 1, 120, 30)
+end
+
 -- Every setting the bridge takes from this device, as one text of plain
 -- letters. The bridge keeps it and says it back with AQARA_CONFIGURE: a
 -- setting changed while the bridge was not running shows there.
@@ -262,16 +267,17 @@ local function settings()
 		return string.format("%%%02X", c:byte())
 	end)
 	return table.concat({ delay(), keep(), ENGINE[Properties["Presence Engine"]] or "", at,
-		ROLES[Properties["Zone Role"]] or "" }, "|")
+		ROLES[Properties["Zone Role"]] or "", forget() }, "|")
 end
 
 -- The presence engine's settings (design 5.10): the bridge takes the first two
--- from the room's device and the role from a zone's.
+-- from the room's device, the role and a door's forget time from a zone's.
 local function hello()
 	send("AQARA_HELLO", {
 		key = st.key, delay = tostring(delay()), keep = keep(),
 		engine = ENGINE[Properties["Presence Engine"]],
 		at = Properties["Sensor Position (cm)"], role = ROLES[Properties["Zone Role"]],
+		forget = tostring(forget()),
 		settings = settings(),
 	})
 	flush_log()
@@ -441,6 +447,7 @@ dispatch.properties["Keep_Still_People"] = changed
 dispatch.properties["Presence_Engine"] = changed
 dispatch.properties["Sensor_Position_(cm)"] = changed
 dispatch.properties["Zone_Role"] = changed
+dispatch.properties["Forget_After_(minutes)"] = changed
 dispatch.properties["Dark_Below_(lux)"] = function()
 	if late then
 		darkness()

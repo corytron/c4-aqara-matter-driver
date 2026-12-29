@@ -7,13 +7,15 @@
 -- rule changes in that file first, then here, in the same order of lines.
 --
 --   e = engine.new({ rest = { { column, row }, ... },
---                    doors = { { kind = engine.PATH or engine.ROOM, squares = { { column, row }, ... } }, ... },
+--                    doors = { { kind = engine.PATH or engine.ROOM, squares = { { column, row }, ... },
+--                                forget = minutes or nil }, ... },     nil: 30
 --                    sensor = { x, y }, t0 = ms })
 --   e:reading(t, { { id =, x =, y =, dyn =, mms = }, ... }, stamp)   every dot the sensor has right now;
 --                       t: when it arrived; stamp: the sensor's own time for it (ms), or nil.
 --                       The rules look at it at once: what it changes is told before this returns
 --   e:advance(t)        run the steps that are due at t
 --   e:skip(t)           the sensor was out of reach: its dots are dropped, counted nowhere
+--   e:forget_after(i, minutes)   door i forgets after another time; its counts stay
 --   e:idle()            nothing can change before the next reading
 --   e.up, e.doors[i].lit, .people, .unknown        the signals
 --   e.changed = function(e, step) end              after a look or a step that changed one of them
@@ -36,10 +38,12 @@ local LONG_AGO = 1073741824
 local HOLD = 80 -- a path door's signal ends
 local UP_HOLD = 240 -- "somebody is up" ends
 local UP_HOLD_BEHIND = 720 -- the same while somebody is counted behind a door
+local STIR = 40 -- and not within this of a stir of a dot out on the floor ...
+local STIR_MOST = 240 -- ... which puts the end off by no more than this
 local MOST = 2
 local EMPTY = 12
-local FORGET = 7200
-local FORGET_UNKNOWN = 1200
+local FORGET = 7200 -- a door that names no time of its own
+local FORGET_UNKNOWN = 1200 -- or the door's own time if that is shorter
 local RING_SQUARES = 1
 local PICKUP_SQUARES = 4
 
@@ -69,6 +73,7 @@ local USUAL_R0, USUAL_P0, USUAL_R1, USUAL_P1 = 290, 105, 350, 43
 
 engine.STEP, engine.PATH, engine.ROOM = STEP, PATH, ROOM
 engine.FLOOR, engine.REST, engine.RING, engine.NEAR = FLOOR, REST, RING, NEAR
+engine.FORGET = FORGET * STEP / 60000 -- minutes
 engine.COLS, engine.ROWS, engine.CELL, engine.X0 = COLS, ROWS, CELL, X0
 
 local function clamp(v, lo, hi)
@@ -158,6 +163,10 @@ end
 local E = {}
 E.__index = E
 
+local function forget_steps(minutes)
+	return minutes and floor(minutes * 60000 / STEP) or FORGET
+end
+
 -- o: { rest, doors, sensor, t0 } as in the head of the file.
 function engine.new(o)
 	local self = setmetatable({}, E)
@@ -171,6 +180,7 @@ function engine.new(o)
 	for i, d in ipairs(o.doors) do
 		self.doors[i] = {
 			kind = d.kind, lit = false,
+			forget = forget_steps(d.forget), -- people are forgotten this many steps after the last activity
 			people = 0, -- counted behind the door
 			unknown = 0, -- bodies that walked in and were never shown person-sized (room doors only)
 			quiet = LONG_AGO, -- steps since the last activity at the door
@@ -206,6 +216,7 @@ function engine.new(o)
 	end
 	self.up = false
 	self.calm = LONG_AGO -- steps since the last walker
+	self.stir = LONG_AGO -- steps since a dot out on the floor, not called small, moved or appeared
 	self.live = {} -- the sensor's id -> dot
 	self.gone = {} -- dots that ended since the last step
 	self.asleep = {} -- the sensor's id -> where a dot stood when the engine ended it itself: { x, y, as a thing }
@@ -239,6 +250,7 @@ local function dot(id, x, y, woken, away)
 		e_quick = 0, quick = 0, -- every moving sample: one good one is enough (used at a room door)
 		e_lean = 0, lean = false, -- every moving sample, scaled by range: the returns so far lean small
 		last_move = nil, -- when it last moved at all
+		stir = not woken, -- it has moved, or appeared, since the rules last looked
 		inside_since = nil, -- since when it has been inside a rest zone
 		out = false, ox = 0, oy = 0, ot = 0, come2 = 0, -- it has left its last rest: from where and when, how far since
 		way2 = 0, strides = 0, -- how far off it was at its last sample; walking samples running, each further off
@@ -375,6 +387,9 @@ local function sample(self, d, t, x, y, pts)
 			d.e_lean = clamp(d.e_lean + clamp((pts * USUAL_P0 / usual - MID) / WIDTH, -1, 1), -LIMIT, LIMIT)
 		end
 		d.lean = d.e_lean < 0
+	end
+	if moving then
+		d.stir = true
 	end
 	-- Resting: inside a rest zone, or still for 10 s right beside one.
 	if d.last_move == nil or moving then
@@ -642,6 +657,13 @@ end
 local function signals(self, walker, tick)
 	local doors = self.doors
 	self.calm = walker and 0 or math.min(self.calm + tick, LONG_AGO)
+	local stirs = false
+	for _, d in pairs(self.live) do
+		if d.stir and d.zone ~= REST and d.zone ~= RING and not d.small then
+			stirs = true
+		end
+	end
+	self.stir = stirs and 0 or math.min(self.stir + tick, LONG_AGO)
 	for i, dr in ipairs(doors) do
 		local strip = 2 + 2 * i
 		if dr.kind == PATH then
@@ -682,14 +704,14 @@ local function signals(self, walker, tick)
 			if entered or shown then
 				dr.lit = true
 			end
-			if dr.quiet >= FORGET_UNKNOWN then
+			if dr.quiet >= math.min(FORGET_UNKNOWN, dr.forget) then
 				dr.unknown = 0
 			end
-			if dr.quiet >= FORGET then
+			if dr.quiet >= dr.forget then
 				dr.people = 0
 			end
 			local empty = not at and dr.quiet >= EMPTY and dr.people + dr.unknown == 0
-			if dr.lit and (empty or dr.quiet >= FORGET) then
+			if dr.lit and (empty or dr.quiet >= dr.forget) then
 				dr.lit = false
 			end
 		end
@@ -700,7 +722,7 @@ local function signals(self, walker, tick)
 	local behind = false
 	for _, dr in ipairs(doors) do
 		if dr.kind == PATH then
-			local forgotten = dr.lit and dr.quiet >= FORGET
+			local forgotten = dr.lit and dr.quiet >= dr.forget
 			if forgotten then
 				dr.people = 0
 			end
@@ -714,7 +736,10 @@ local function signals(self, walker, tick)
 			behind = true
 		end
 	end
-	if self.up and not walker and self.calm >= (behind and UP_HOLD_BEHIND or UP_HOLD) then
+	-- Not while somebody out on the floor stirs who may be a person coming back
+	-- into view (E28).
+	local hold = behind and UP_HOLD_BEHIND or UP_HOLD
+	if self.up and not walker and self.calm >= hold and (self.stir >= STIR or self.calm >= hold + STIR_MOST) then
 		self.up = false
 	end
 end
@@ -735,6 +760,7 @@ local function step(self, tick)
 	for _, d in pairs(self.live) do
 		d.seen = true
 		d.had_moved = d.moved
+		d.stir = false
 	end
 end
 
@@ -867,6 +893,13 @@ function E:reading(t, targets, stamp)
 		end
 	end
 	look(self)
+end
+
+-- The owner has set another forget time for door i (nil: 30 min). What is
+-- counted stays, and so does the time that has passed since the last activity
+-- there: the next step goes by the new time.
+function E:forget_after(i, minutes)
+	self.doors[i].forget = forget_steps(minutes)
 end
 
 -- Run the steps that are due at time t.
