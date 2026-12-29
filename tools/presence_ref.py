@@ -46,9 +46,11 @@ BAND0, BAND1, BAND_REST, FAR = 50 * 50, 380 * 380, 450 * 450, 450 * 450  # cm fr
 BESIDE2 = 60 * 60  # closer than this to a rest zone, the returns may be the sleeper's
 GATE2 = 30 * 30  # beside a rest zone a sample counts once the dot has come this far from where it left
 CARRY_MS = 2000  # what it returned on the way there counts too, if it got there within this of leaving its rest
+EDGE2 = 15 * 15  # before that, two samples of a person running are enough, the second further out and this far on
 SPOT2 = 50 * 50  # one spot: closer than this to where a dot was first seen, or to where its steady count began
 MOVED2 = 75 * 75  # "has moved": this far from where it was first seen
 QUICK2, QUICK_MS = 75 * 75, 4000  # left the rest zone far out and came this far within this time
+SHORT2, SHORT_MS, STRIDES = 45 * 45, 2000, 3  # or this far within this, its last so many samples each further on
 STILL_MS = 10000  # still for this long: right beside a rest zone it rests, in a room door's strip it is ended
 KEEP_MS = 10000  # what a dot showed of its size is kept for this long inside a rest zone
 QUIET_MS = 120000  # outside a rest zone, no sign of life for this long: the dot is ended
@@ -133,6 +135,7 @@ class Dot:
         self.e_walk, self.verdict, self.was_big = 0.0, 0, False  # the main score: walking samples clear of a rest zone
         self.e_side, self.side_big = 0.0, False  # the same, counting beside the rest zone too
         self.held = 0.0  # what it returned beside the rest zone before it had come 30 cm
+        self.edge2 = None  # its last walking sample there: how far from the zone, squared, if it was a person's by itself
         self.e_quick, self.quick = 0.0, 0  # every moving sample: one good one is enough (used at a room door)
         self.e_lean, self.lean = 0.0, False  # every moving sample, scaled by range: the returns so far lean small
         self.last_move = None  # when it last moved at all
@@ -140,6 +143,8 @@ class Dot:
         self.out = False  # it has left its last rest; from where and when, how far it has come since
         self.ox = self.oy = self.ot = 0
         self.come2 = 0
+        self.way2, self.strides = 0, 0  # how far off it was at its last sample; walking samples running, each further off
+        self.rested = False  # it has rested at least once: only then is there a rest it left
         self.out_far = self.quick_off = False
         # what the rules keep about it
         self.seen = False  # a step has seen it
@@ -372,22 +377,37 @@ class Engine:
             d.last_move = t
         if inside or (beside and t - d.last_move >= STILL_MS):
             d.out = False
-            d.e_side, d.side_big, d.held = 0.0, False, 0.0
+            d.e_side, d.side_big, d.held, d.edge2 = 0.0, False, 0.0, None
             d.quick_off = False
+            d.rested = True
             return
         if not d.out:
             d.out, d.ox, d.oy, d.ot, d.come2 = True, x, y, t, 0
             d.out_far, d.quick_off = r2 >= FAR, False
         come2 = (x - d.ox) ** 2 + (y - d.oy) ** 2
         d.come2 = max(d.come2, come2)
-        if d.out_far and t - d.ot <= QUICK_MS and come2 >= QUICK2:
-            d.quick_off = True
+        # Off the far side of a rest zone (E6): 75 cm within 4 s, or 45 cm within 2 s for a dot that has rested, if its
+        # last three samples were walking and each went further off (E27).
+        d.strides = d.strides + 1 if walking and come2 > d.way2 else 0
+        d.way2 = come2
+        if d.out_far:
+            gone = t - d.ot
+            if gone <= QUICK_MS and come2 >= QUICK2:
+                d.quick_off = True
+            elif d.rested and gone <= SHORT_MS and come2 >= SHORT2 and d.strides >= STRIDES:
+                d.quick_off = True
         # The bed-side score: also beside the rest zone (out to 4.5 m there), once the dot has come 30 cm. What it
         # returned on the way is held back, and counts with its first sample from there on if that one is a person's
         # by itself and the dot left its rest no more than 2 s ago: somebody stepping off a bed (E24).
+        # Two walking samples running on the way, each a person's by itself, the second further from the zone and 15 cm
+        # from where the dot left, settle it at once: somebody who keeps going (E27).
         if fresh and (band or (beside and BAND0 <= r2 < BAND_REST)) and walking:
             if beside and d.come2 < GATE2:
                 d.held += add
+                further = d.edge2 is not None and rest2 > d.edge2
+                d.edge2 = rest2 if add >= 1.0 else None
+                if add >= 1.0 and further and come2 >= EDGE2 and t - d.ot <= CARRY_MS:
+                    d.side_big, d.e_side, d.held = True, LIMIT, 0.0
             else:
                 if add >= 1.0 and d.held > 0 and t - d.ot <= CARRY_MS:
                     add += d.held
@@ -972,18 +992,40 @@ def scripted():
             s.move(250, a=at)
 
     s = scene("somebody steps off the bed")
-    out_of_bed(s, ((-104, 298), (-116, 287), (-128, 276)))  # 0, 16 and 33 cm out: a person at the third
+    out_of_bed(s, ((-104, 298), (-116, 287), (-128, 276)))  # 0, 16 and 33 cm out: a person at the second
     s.walk({"a": far + (120,)})
     s.walk({"a": (330, 120, 120)})
     s.vanish("a")
     s.wait(90000)
 
-    s = scene("a sleeper turns over and their dot strays 25 cm out of bed")
-    out_of_bed(s, ((-104, 298), (-114, 289), (-123, 281), (-110, 293), (-95, 306)))
+    # 150 points four times, up to 27 cm from where it left the bed, and never further out than the time before.
+    along_the_edge = ((-112, 291), (-112, 314), (-111, 317), (-104, 292))
+
+    s = scene("a sleeper turns over and their dot strays 25 cm along the edge of the bed")
+    out_of_bed(s, along_the_edge + ((-112, 291), (-95, 306)))  # and back at the first of these
+    s.wait(90000)
+
+    s = scene("a sleeper's dot beside the bed returns much and little by turns")
+    s.appear("a", (-80, 320), "solid")
+    s.wait(30000)
+    s.move(250, a=(-92, 309))
+    for kind, at in (
+        ("solid", (-104, 298)),
+        ("dim", (-111, 292)),  # 38 points between two of 150, each further out: not two running
+        ("solid", (-120, 283)),
+        ("solid", (-103, 312)),
+        ("solid", (-98, 304)),  # back in bed: what comes next begins anew
+    ):
+        s.actors["a"][3] = kind
+        s.move(250, a=at)
+    s.wait(5000)
+    s.move(250, a=(-104, 298))  # too slow for a walking sample
+    s.move(250, a=(-116, 287))  # and this one is alone
+    s.move(250, a=(-95, 306))
     s.wait(90000)
 
     s = scene("a sleeper turns over, and later steps off the bed returning little at first")
-    out_of_bed(s, ((-104, 298), (-114, 289), (-123, 281), (-110, 293), (-95, 306)))
+    out_of_bed(s, along_the_edge + ((-95, 306),))
     s.wait(30000)
     s.actors["a"][3] = "dim"  # 38 points at 0 and 16 cm out: they count for nothing, not against
     s.move(250, a=(-104, 298))
@@ -1011,31 +1053,69 @@ def scripted():
     s.wait(90000)
 
     s = scene("somebody paces at the bedside, returning much at first and then little")
-    out_of_bed(s, ((-104, 298), (-124, 298), (-124, 278), (-104, 278)))  # 150 points four times, within 30 cm
+    out_of_bed(s, along_the_edge)
     s.actors["a"][3] = "dim"
-    for at in ((-104, 298), (-124, 298), (-124, 278)):  # 38 points three times: of 4 held, 1.36 is left
+    for at in ((-112, 291), (-112, 314), (-111, 317)):  # 38 points three times: of 4 held, 1.36 is left
         s.move(250, a=at)
     s.actors["a"][3] = "solid"
-    s.move(250, a=(-135, 265))  # 45 cm out, 1.75 s after leaving the bed
+    s.move(250, a=(-135, 265))  # 35 cm out, 1.75 s after leaving the bed
     s.walk({"a": far + (120,)})
     s.walk({"a": (330, 120, 120)})
     s.vanish("a")
     s.wait(90000)
 
     s = scene("a cat jumps off the bed, and its first samples are the sleeper's")
-    out_of_bed(s, ((-104, 298), (-112, 291), (-121, 283)))  # 0, 11 and 23 cm out, 150 points each
+    out_of_bed(s, ((-104, 298), (-112, 291)))  # 0 and 11 cm out, 150 points each
     s.actors["a"][3] = "cat"
     s.walk({"a": (-300, 150, 90)})  # 25 points from 30 cm on: what the dot returned before is dropped there
     s.vanish("a")
     s.wait(90000)
 
     s = scene("a dot hangs about at the bedside for 2 s before it walks on")
-    out_of_bed(s, ((-104, 298), (-116, 287)))
+    out_of_bed(s, ((-104, 298),))
+    s.actors["a"][3] = "fair"  # 83 points at 16 cm: held back, but no person's by themselves
+    s.move(250, a=(-116, 287))
+    s.actors["a"][3] = "solid"
     s.wait(1750)
     for at in ((-128, 276), (-140, 265), (-152, 254)):  # 33 cm out 2.25 s after it left: a person a sample later
         s.move(250, a=at)
     s.walk({"a": far + (120,)})
     s.walk({"a": (330, 120, 120)})
+    s.vanish("a")
+    s.wait(90000)
+
+    s = scene("somebody gets up on the far side of the bed and keeps going")  # nothing they return tells their size there
+    s.appear("a", (140, 480), "dim")
+    s.wait(30000)
+    for x in (160, 176, 192, 208, 224, 240, 256):  # 48 cm from where they left at the fourth, 0.75 s after it
+        s.move(250, a=(x, 480))
+    s.vanish("a")
+    s.wait(90000)
+
+    s = scene("a sleeper's dot strays 48 cm out on the far side of the bed and back")
+    s.appear("a", (140, 480), "dim")
+    s.wait(30000)
+    for x in (160, 184, 208, 190, 170, 140):  # two samples further out, and no third
+        s.move(250, a=(x, 480))
+    s.wait(5000)
+    s.move(250, a=(160, 480))
+    s.wait(1500)
+    for x in (176, 192, 208, 180, 140):  # three, but 2.25 s after it left
+        s.move(250, a=(x, 480))
+    s.wait(90000)
+
+    s = scene("somebody on the far side of the bed turns back once and then keeps going")
+    s.appear("a", (140, 480), "dim")
+    s.wait(30000)
+    for x in (160, 200, 165, 178, 192, 208):  # each of the last three further than the one before it
+        s.move(250, a=(x, 480))
+    s.vanish("a")
+    s.wait(90000)
+
+    s = scene("a dot first seen far out on the floor has left no bed")
+    s.appear("a", (240, 480), "dim")
+    for x in (256, 272, 288, 304, 320):  # 64 cm at the fourth: it takes 75
+        s.move(250, a=(x, 480))
     s.vanish("a")
     s.wait(90000)
 
@@ -1273,12 +1353,39 @@ def numbers():
     s = scene("2 s after leaving the bed, the first steps still count")  # CARRY_MS
     s.appear("a", (-80, 320), "solid")
     s.wait(30000)
-    for at in ((-92, 309), (-104, 298), (-116, 287)):  # out of bed at its near corner: 0 and 16 cm
-        s.move(250, a=at)
+    s.move(250, a=(-92, 309))
+    s.move(250, a=(-104, 298))  # out of bed at its near corner: 150 points at 0 cm, 83 at 16 cm
+    s.actors["a"][3] = "fair"
+    s.move(250, a=(-116, 287))
+    s.actors["a"][3] = "solid"
     s.wait(1500)
     s.move(250, a=(-128, 276))  # 33 cm out
     s.walk({"a": (250, 150, 120)}, jitter=False)
     s.walk({"a": (330, 120, 120)}, jitter=False)
+    leave(s)
+
+    def edge(name, ms):  # 38 points at 0 cm, a pause, and 150 at 11 and 22 cm `ms` after leaving the bed
+        s = scene(name)
+        s.appear("a", (-80, 320), "dim")
+        s.wait(30000)
+        s.move(250, a=(-92, 309))
+        s.move(250, a=(-104, 298))
+        s.wait(ms - 500)
+        s.actors["a"][3] = "solid"
+        s.move(250, a=(-112, 291))
+        s.move(250, a=(-120, 283))
+        leave(s)
+
+    edge("2 s after leaving the bed, two samples further out are still enough", 2000)  # CARRY_MS
+    edge("2.25 s after leaving the bed, two samples further out are not enough", 2250)
+
+    s = scene("45 cm off the far side within 2 s, further at each of three samples")  # SHORT, SHORT_MS, STRIDES
+    s.appear("a", (140, 480), "dim")
+    s.wait(5000)
+    s.move(250, a=(160, 480))
+    s.wait(1250)
+    for x in (176, 192, 208, 224, 240, 256):  # 48 cm at the third, after 2 s
+        s.move(250, a=(x, 480))
     leave(s)
 
     s = scene("9.5 s still beside the bed is not resting")  # STILL_MS

@@ -52,9 +52,11 @@ local BAND0, BAND1, BAND_REST, FAR = 50 * 50, 380 * 380, 450 * 450, 450 * 450
 local BESIDE2 = 60 * 60
 local GATE2 = 30 * 30
 local CARRY_MS = 2000 -- what a dot returned on its way there counts if it got there within this of leaving its rest
+local EDGE2 = 15 * 15 -- before that, two samples of a person running, the second further out and this far on
 local SPOT2 = 50 * 50 -- one spot: closer than this to where a dot was first seen, or to where its steady count began
 local MOVED2 = 75 * 75
 local QUICK2, QUICK_MS = 75 * 75, 4000
+local SHORT2, SHORT_MS, STRIDES = 45 * 45, 2000, 3 -- the same for a dot whose last so many samples each went further
 local STILL_MS = 10000 -- still for this long: beside a rest zone it rests, in a room door's strip it is ended
 local KEEP_MS = 10000 -- what a dot showed of its size is kept for this long inside a rest zone
 local QUIET_MS = 120000 -- outside a rest zone, no sign of life for this long: the dot is ended
@@ -233,11 +235,14 @@ local function dot(id, x, y, woken, away)
 		e_walk = 0, verdict = 0, was_big = false, -- the main score: walking samples clear of a rest zone
 		e_side = 0, side_big = false, -- the same, counting beside the rest zone too
 		held = 0, -- what it returned beside the rest zone before it had come 30 cm
+		edge2 = nil, -- its last walking sample there: how far from the zone, squared, if a person's by itself
 		e_quick = 0, quick = 0, -- every moving sample: one good one is enough (used at a room door)
 		e_lean = 0, lean = false, -- every moving sample, scaled by range: the returns so far lean small
 		last_move = nil, -- when it last moved at all
 		inside_since = nil, -- since when it has been inside a rest zone
 		out = false, ox = 0, oy = 0, ot = 0, come2 = 0, -- it has left its last rest: from where and when, how far since
+		way2 = 0, strides = 0, -- how far off it was at its last sample; walking samples running, each further off
+		rested = false, -- it has rested at least once: only then is there a rest it left
 		out_far = false, quick_off = false,
 		-- what the rules keep about it
 		seen = false, -- a step has seen it
@@ -377,8 +382,9 @@ local function sample(self, d, t, x, y, pts)
 	end
 	if inside or (beside and t - d.last_move >= STILL_MS) then
 		d.out = false
-		d.e_side, d.side_big, d.held = 0, false, 0
+		d.e_side, d.side_big, d.held, d.edge2 = 0, false, 0, nil
 		d.quick_off = false
+		d.rested = true
 		return
 	end
 	if not d.out then
@@ -389,17 +395,34 @@ local function sample(self, d, t, x, y, pts)
 	if come2 > d.come2 then
 		d.come2 = come2
 	end
-	if d.out_far and t - d.ot <= QUICK_MS and come2 >= QUICK2 then
-		d.quick_off = true
+	-- Off the far side of a rest zone (E6): 75 cm within 4 s, or 45 cm within
+	-- 2 s for a dot that has rested, if its last three samples were walking and
+	-- each went further off (E27).
+	d.strides = (walking and come2 > d.way2) and d.strides + 1 or 0
+	d.way2 = come2
+	if d.out_far then
+		local gone = t - d.ot
+		if gone <= QUICK_MS and come2 >= QUICK2 then
+			d.quick_off = true
+		elseif d.rested and gone <= SHORT_MS and come2 >= SHORT2 and d.strides >= STRIDES then
+			d.quick_off = true
+		end
 	end
 	-- The bed-side score: also beside the rest zone (out to 4.5 m there), once
 	-- the dot has come 30 cm. What it returned on the way is held back, and
 	-- counts with its first sample from there on if that one is a person's by
 	-- itself and the dot left its rest no more than 2 s ago: somebody stepping
-	-- off a bed (E24).
+	-- off a bed (E24). Two walking samples running on the way, each a person's
+	-- by itself, the second further from the zone and 15 cm from where the dot
+	-- left, settle it at once: somebody who keeps going (E27).
 	if fresh and (band or (beside and BAND0 <= r2 and r2 < BAND_REST)) and walking then
 		if beside and d.come2 < GATE2 then
 			d.held = d.held + add
+			local further = d.edge2 and near > d.edge2
+			d.edge2 = add >= 1.0 and near or nil
+			if add >= 1.0 and further and come2 >= EDGE2 and t - d.ot <= CARRY_MS then
+				d.side_big, d.e_side, d.held = true, LIMIT, 0
+			end
 		else
 			if add >= 1.0 and d.held > 0 and t - d.ot <= CARRY_MS then
 				add = add + d.held
