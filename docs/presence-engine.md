@@ -1,9 +1,8 @@
 # The presence engine: who is up, who is behind a door
 
-Status: **approved by the maintainer**, 2026-12-28 (#47, design contract
-§5.10, D19 to D25; D26, the sensor's time, with #52). The engine runs in
-**shadow mode** only: it writes to the
-log what it would report and changes nothing in Control4.
+Status: **approved by the maintainer**, 2026-12-28 (#47; design contract
+§5.10, D19 to D27). In **Shadow** the engine only writes to the log what it
+would report; in **On** programming hears it too (#55).
 
 ## 1. What it answers
 
@@ -14,8 +13,8 @@ them. The engine answers three questions instead:
 
 | Signal | True while |
 | --- | --- |
-| **Somebody is up** (room) | a person walks about the room: not a sleeper turning over, not a pet |
-| **Lit** (each door zone) | somebody is at that door or counted behind it |
+| **Somebody is up** (room; Somebody Up in programming) | a person walks about the room: not a sleeper turning over, not a pet |
+| **Lit** (each door zone; Door In Use in programming) | somebody is at that door or counted behind it |
 | **People** and **unknown** behind a door | how many went in and have not come out: people, and bodies that never looked person-sized (a pet, a person carrying a pile) |
 
 A **door zone** is the strip of floor in front of a door to a room the sensor
@@ -30,7 +29,7 @@ plays which role.
 | Every positions reading: for each dot its number, x and y in cm, `dynPnts` and `mmsPnts` | the positions event of cluster 0x115FFC0C, as the Matter server reports it [sensor]. The driver already asks for it (design §5.6). While nobody moves the sensor sends nothing (978 gaps of more than 30 s in two days), but every request brings one reading, so with the engine on there is one at least every 60 s |
 | The sensor's own time for each reading | the time stamp of that event: milliseconds since the sensor started. Every one of 54,720 recorded readings had one, 301 ms after the one before at the median. It starts again with the sensor [sensor]. A stamp of another kind counts as none (§4.8) |
 | The squares of each zone | attribute 16 of cluster 0x115FFC0A on the room's endpoint: one entry per zone with its number and a bitmap of 20 rows of 16 squares of 50 cm, as base64 [sensor]. Row r is y from 50 r; bit b is x from −400 + 50 b. Of 3,641 positions recorded after the last change of the zones, 3,633 lay in the zone the bitmap gives; the other 8 lay exactly on a border between two squares |
-| Which zones are rest zones and doors | properties of the room's device (design §5.10) |
+| Which zones are rest zones and doors | the Zone Role of each zone's device (design §5.10) |
 | Where the sensor sits on its own grid | a property of the room's device, x and y in cm. A sensor mounted in a corner sits at a corner of its grid: at −400, 0 in the recorded room, where the points of 12,867 walking samples fall with the distance from that corner and would rise with the distance from 0, 0 [sensor]. Which attribute reports it is not verified (§8) |
 
 `dynPnts` and `mmsPnts` are the numbers of radar points a dot returned, moving
@@ -471,9 +470,9 @@ that very file. It writes `tests/fixtures/presence_vectors.jsonl`: scenes with
 a known story (two people in a closet, a person and a cat, a pile carried in, a
 dot left behind on the floor and at a door, a dot a cat walks off with, a cat
 that comes out of the bathroom while somebody is in there, a sensor out of
-reach, a machine beside a door, one that starts while somebody is behind that
-door, one in a closet's doorway, somebody who comes out of a door in a
-machine's dot, somebody whose dot stays on a machine in a doorway, a
+reach, a machine beside a door, in a doorway, and one that starts while somebody
+is behind the door, somebody who comes out of a door in a machine's dot or
+whose dot stays on the machine, a
 controller that holds the readings for 2.6 s as somebody gets up, goes into
 the bathroom and comes out, a sensor that starts again), one scene
 for each number that scenes nobody planned do not already pin down, and scenes
@@ -495,7 +494,9 @@ by distance); and on 1,200 simulated scenes with one and two people, pets and
 sleepers, their readings stamped and delivered with three times the measured
 stalls. `aqara/shadow.lua`, which runs the
 engine on the controller's clock with a timer for each step, shows the same
-changes at the same steps in every scene (`tests/spec/shadow_spec.lua`).
+changes at the same steps in every scene (`tests/spec/shadow_spec.lua`); in
+On the devices' variables and events follow them
+(`presence_device_spec.lua`).
 
 ## 8. Open
 
@@ -539,22 +540,19 @@ changes at the same steps in every scene (`tests/spec/shadow_spec.lua`).
   gone in like anything the sensor drops there, and one that returns under 40
   points now and then is never a thing: the door stays lit. **A machine whose
   dot the sensor moves 50 cm** by itself has come away like a person, and if
-  that happens more often than every 300 samples it is never a thing. The
-  recorded machine's dot stayed within 31 cm for 40 minutes. A machine at the
+  that happens more often than every 300 samples it is never a thing. A machine at the
   edge of a rest zone, or inside one, has not been tried: inside, the count
   does not run, and a dot first seen there has come away from the start.
-- **Late readings** (§6.3). Why a controller holds 1 reading in 42 for up to
-  0.6 s is not known: the network lost nothing, and the driver's log shows
-  nothing else at those moments. What a late reading shows is told late by as
-  much, and a hold that runs out within that time ends early or goes on (5 of
-  the 12,288 simulated scenes with people up): the holds count steps from the
-  moment the engine saw a walker, not from the sensor's time for them.
+- **Late readings** (§6.3). Why a controller holds readings is not known: the
+  network lost nothing, and the driver's log shows nothing else then. What a
+  late reading shows is told as late, and a hold that runs out meanwhile ends
+  early or goes on (5 of the 12,288 simulated scenes with people up): holds
+  count steps from when the engine saw a walker, not from the sensor's time.
 - **The speed window sits on the sensor's pace.** A dot's speed is measured
   against its oldest sample of the last 0.6 s (§4.1), and the sensor takes a
-  reading every 0.301 s: the window holds one earlier sample or two, depending
-  on a few milliseconds. The simulator's sensor reads every 0.25 s, where the
-  window always holds two, so the simulation does not show it. Not changed
-  with D26.
+  reading every 0.301 s: the window holds one earlier sample or two, by a few
+  milliseconds. The simulator's sensor reads every 0.25 s, where it always
+  holds two: the simulation does not show it.
 - **A come-out that looks small at first is not counted out later.** Somebody
   who steps out of a door with weak returns in the first samples is scored
   small, the come-out that was waiting is dropped, and the count stays until
@@ -577,4 +575,4 @@ changes at the same steps in every scene (`tests/spec/shadow_spec.lua`).
   cluster 0x115FFC0A changed from 2 to 3 when the sensor was moved to another
   corner, and attribute 4 followed the height it was mounted at (1670, 2400).
   Seen on one sensor; a sensor on a wall has not been looked at.
-- Names and form of the signals in Control4, once the shadow run is good.
+- The signals with lights on them (D27): not measured yet.

@@ -1,12 +1,8 @@
 # Design contract: the first version
 
-Status: **approved by the maintainer**, 2026-12-25
-([#5](https://github.com/corytron/c4-aqara-matter-driver/issues/5)); D19 to
-D25, the presence engine, on 2026-12-28
-([#47](https://github.com/corytron/c4-aqara-matter-driver/issues/47)), D26
-with [#52](https://github.com/corytron/c4-aqara-matter-driver/issues/52). A change
-to a rule changes this page in the same pull request. The reasons are in the
-edge cases:
+Status: **approved by the maintainer**, 2026-12-25 (#5); D19 to D27, the
+presence engine, from 2026-12-28 (#47, #52, #55). A change to a rule changes
+this page in the same pull request. The reasons are in the edge cases:
 [server](edge-cases-matter-server.md) (M), [sensor](edge-cases-fp400.md) (F, Z,
 P, T) and [Control4](edge-cases-control4.md) (C). Where they disagree with this
 page, this page wins.
@@ -49,16 +45,17 @@ Q1 to Q3 of the draft became D12 to D14.
 | D14 | **Speed first.** The driver adds no delay to anything the sensor reports while it is connected: no smoothing, no holding back, no polling. "Occupied" is never delayed by any setting. The only waiting time is Empty Delay, for "empty" alone, and it is 0 until the owner sets it (§5.7). | Maintainer: automations as close to real time as the technology allows (settles Q3). |
 | D15 | The bridge's icon is a low-poly square Aqara hub like the figures of the author's other drivers, with the real Matter mark on its top. The sensor's is the FP400, softly shaded, with its light lit blue (§5.8, #35). | Maintainer. He knows that the mark is a trademark of the Connectivity Standards Alliance and takes that risk. The manuals name the owner of the mark and say that the project is not affiliated with it. |
 | D16 | **No borders of its own.** The driver is for anybody's home: it knows no lines, areas or rules that belong to one house. It hands on the zones, the other signals and the positions; the rest is programming (#31). | Maintainer. Zones are drawn in the Aqara app (D3); whoever needs a finer border compares the position variables (§5.6). |
-| D17 | **Keep Still People: off by default.** After 300 s in an interference area the sensor drops a position from the count. That is right for a fan and wrong for a person, and the driver cannot tell which it was (F19, #38). Set to On, the driver keeps it in the people count until the sensor finds it again or the place is empty (§5.9, #34). Nothing is delayed, and the contact is not touched. | Maintainer. First built as the normal case, because people asleep seemed to vanish from the count; switching the fan off showed that it had been the fan. |
+| D17 | **Keep Still People: off by default.** After 300 s in an interference area the sensor drops a position from the count. That is right for a fan and wrong for a person, and the driver cannot tell which it was (F19, #38). Set to On, the driver keeps it in the people count until the sensor finds it again or the place is empty (§5.9, #34). Nothing is delayed, and the contact is not touched. | Maintainer: with the fan off, nobody asleep vanished from the count (#38). |
 | D18 | **How long something has lasted is a condition with the time in the line,** answered at the moment a script asks (#40). It starts nothing and waits for nothing, so D14 holds. First: Dark For. | Maintainer (#33). In Composer the same takes two variables, a repeating timer and two event blocks. |
 | D19 | **A presence engine in the bridge, in shadow first.** From the positions it works out who is up in the room and who is behind a door (§5.10). Off by default. In Shadow it writes what it would report to the log and to one property, and changes no variable, event or contact. | Maintainer (#47). Zones and the people count cannot say who got out of bed, and they lose a person behind a door (#33). |
 | D20 | **The engine's rules hold with two or more people in the room.** Every dot is judged on its own, doors count bodies in and out, and no rule reads the people count of a bed. | Maintainer (#47). Two people in a bed are often one dot to the sensor. |
 | D21 | **The engine's margins are worked out by rule** from the zones the owner gave a role: the ring around a bed, the floor in front of a door. The same rule serves every room, so this is no border of one house (D16), and the owner draws nothing but zones (D3). | On two days of recording the rule gave the same signals as margins drawn by hand. The other way is four more zones to draw in every room. |
 | D22 | **`tools/presence_ref.py` is the engine's contract in code.** The Lua engine gives the same signals and counts on every step of the test vectors that file writes. A rule changes there first. | D11. The simulator runs that very file on its scenes, and the Lua engine matches it on every step of two recorded days. |
-| D23 | **The engine tells a person from a pet by the radar points of a walking dot.** It uses neither the sensor's target type nor AI person detection, so it works with that switched on or off. Nothing is a person at first sight, not even at a door somebody is counted behind. | With it on, the sensor called a person who left the bed interference; with it off, a pet is a person. And a pet turns up at a door while a person is behind it (`presence-engine.md` E18). |
-| D24 | **The engine's signals hold rather than dip, and a dot nobody stands behind lets go.** "Somebody is up" ends 60 s after the last walker, 3 min while somebody is counted behind a door. A dot that a reading shows outside a rest zone 2 min after its last sign of life, or in a room door's zone 10 s after it last moved, is ended as if the sensor had dropped it. | On two recorded days the signal ended and came back within 30 s 36 times with a 20 s hold, 7 times with these. The sensor left one dot on an empty floor for over two hours, and one in a closet's doorway that a cat walked off with while its person was inside. |
-| D25 | **Nobody before it has come away, and a dot that runs on one spot is a thing.** A dot first seen outside a rest zone counts for nothing until it is 50 cm from there; a room door's own zone still lights for it. A dot that stays on one spot without a pause, 300 new samples of 40 points or more, is ended and counted nowhere; who leaves its spot is a new dot. | A humidifier on wheels beside two doors held "somebody is up" for 35 minutes (`presence-engine.md` E21, #47). The sensor's own interference zone is drawn for one place and hides whoever stands in it. |
-| D26 | **A reading is timed by the sensor, and every reading is looked at.** What a dot is timed by is the difference of the sensor's own stamps; the moment a reading arrives decides only which step sees it. Of readings that arrive together, the rules look at each before the next counts. | Maintainer (#52): a busy controller must not change a verdict. One reading in 42 reached a controller up to 0.6 s late, the next right behind (P13). With such delays added to 55 recorded hours a result changed in 21 of 24 runs timed by arrival, in 7 by the stamp alone, in none with both rules (`presence-engine.md` E22). |
+| D23 | **The engine tells a person from a pet by the radar points of a walking dot.** It uses neither the sensor's target type nor AI person detection, so it works with that switched on or off. Nothing is a person at first sight, not even at a door somebody is counted behind. | With it on, the sensor called a person who left the bed interference; with it off, a pet is a person (`presence-engine.md` E1, E18). |
+| D24 | **The engine's signals hold rather than dip, and a dot nobody stands behind lets go.** "Somebody is up" ends 60 s after the last walker, 3 min while somebody is counted behind a door. A dot that a reading shows outside a rest zone 2 min after its last sign of life, or in a room door's zone 10 s after it last moved, is ended as if the sensor had dropped it. | In two recorded days the signal dipped 36 times with a 20 s hold, 7 times with these; the sensor left a dot on an empty floor for two hours (`presence-engine.md` §4.6, §4.7). |
+| D25 | **Nobody before it has come away, and a dot that runs on one spot is a thing.** A dot first seen outside a rest zone counts for nothing until it is 50 cm from there; a room door's own zone still lights for it. A dot that stays on one spot without a pause, 300 new samples of 40 points or more, is ended and counted nowhere; who leaves its spot is a new dot. | A humidifier on wheels held "somebody is up" for 35 minutes (`presence-engine.md` E21); the sensor's own interference zone hides whoever stands in it. |
+| D26 | **A reading is timed by the sensor, and every reading is looked at.** A dot is timed by the difference of the sensor's own stamps; a reading's arrival decides only which step sees it. Of readings that arrive together, the rules look at each before the next counts. | Maintainer (#52): a busy controller must not change a verdict. One reading in 42 came up to 0.6 s late (P13); what that changed is in `presence-engine.md` E22 and §6.3. |
+| D27 | **In On the engine's signals go to programming.** The room's device says whether somebody is up; the device of a door's zone, whether the door is in use and how many people are behind it (§5.3, §5.4). The engine, its log and Engine State are as in Shadow. A signal is off whenever no engine speaks for its device, and one that was on ends with its event. | Maintainer (#55), while the engine is still being measured (`presence-engine.md` §6). No signal is named for one house (D16). |
 
 ## 4. The bridge: Aqara Matter
 
@@ -177,9 +174,9 @@ is not.
 | Empty Delay (s) | yes | yes | 0 (default) to 3600, §5.7 |
 | Track Positions | yes | – | Off (default), On: all the time (§5.6) |
 | Positions | yes | – | "2 people: 332, 97; 221, 280", or "Not tracking" |
-| Presence Engine | yes | – | Off (default), Shadow: §5.10 |
+| Presence Engine | yes | – | Off (default), Shadow, On: §5.10 |
 | Sensor Position (cm) | yes | – | where the sensor sits on its grid: "0, 0" (default), in a corner "-400, 0" or "400, 0" |
-| Engine State | yes | – | "Up: yes. Zone 4: lit, 1 person. Zone 5: off", or why it does not run |
+| Engine State | yes | – | "Up: yes. Zone 4: in use, 1 person. Zone 5: off", or why it does not run |
 | Zone Role | – | yes | None (default), Rest, Path Door, Room Door: §5.10 |
 | Model, Firmware | yes | yes | |
 | Last Action, Debug Mode | yes | yes | |
@@ -196,10 +193,13 @@ Created in this order. The numbers stay for ever (C3).
 | 2 | People Count | INT | as the sensor gives it, or with those who are kept (§5.9); −1 while the sensor gives none (F10) |
 | 3 | Light Level | INT | lux; room only |
 | 4 | Moving | BOOL | room only |
-| 5 | Tracking Positions | BOOL | room only; positions are being asked for |
-| 6 | People Tracked | INT | room only; −1 without a current reading |
-| 7 | Positions | STRING | room only; "332,97;221,280", nearest first |
-| 8 to 15 | Person 1 X, Person 1 Y, … Person 4 Y | INT | room only; centimetres, Person 1 is the nearest to the sensor; −9999 when there is none |
+| 5 | Somebody Up | BOOL | room only; the engine in On (§5.10) |
+| 6 | Door In Use | BOOL | a zone with a door's role; the engine in On |
+| 7 | People Behind Door | INT | that zone; 0 when no engine says |
+| 8 | Tracking Positions | BOOL | room only; positions are being asked for |
+| 9 | People Tracked | INT | room only; −1 without a current reading |
+| 10 | Positions | STRING | room only; "332,97;221,280", nearest first |
+| 11 to 18 | Person 1 X, Person 1 Y, … Person 4 Y | INT | room only; centimetres, Person 1 is the nearest to the sensor; −9999 when there is none |
 
 While a device is offline its variables keep their last value.
 
@@ -225,6 +225,10 @@ The proxy brings "senses motion" (occupied) and "stops sensing motion"
 | 13 | Offline | both | |
 | 14 | Online | both | |
 | 15 | Positions Updated | room | a new reading, about three a second while people move (§5.6) |
+| 16 | Somebody Is Up | room | the engine in On (§5.10) |
+| 17 | Nobody Is Up | room | that signal ends |
+| 18 | Door In Use | zone | the engine in On; a door's zone |
+| 19 | Door Free | zone | that signal ends |
 
 Conditionals: Online (0), Moving (1), People Count (2), Light Level (3), Dark For
 (4), later Tracking Positions and People Tracked. The numbers stay for ever.
@@ -267,10 +271,8 @@ A->Presence Dark For >= 60 s", 0 to 86400.
   or a value is missing, its variable is -1 (Moving: 0) and no comparison of it
   is true. "Unknown" between two activities is no news. A zone's device has the
   room's variables and events too, since both are one driver; they stay unused.
-- **Light while a film runs.** A picture really changes the light in the room: with
-  a projector on, 7 and 14 lux took turns every few seconds. [sensor] Without one,
-  2 lux are enough, the sensor's own step: nearly every change counts. So Light
-  Level Changed takes a larger step while the room has a video source on. That is
+- **Light while a film runs.** A picture changes the light in the room
+  [sensor], so Light Level Changed takes a larger step while the room has a video source on. That is
   so when the room's variables CURRENT_SELECTED_DEVICE (1000) and
   CURRENT_VIDEO_DEVICE (1002) name the same device, not 0. [controller] The room is
   the one the device is in. Not known counts as off. The Light Level variable
@@ -323,8 +325,7 @@ server has told its clients (F18):
 | Somebody leaves | Left, People Count | 0.1 s | closes after the sensor's own waiting time: 7 to 12 s with 10 s set |
 
 - The driver's own share, from the message to Director's event, should stay
-  under 50 ms on the controller. Log Diagnostics shows it. Measured in stage 3:
-  6 ms for the last and 11 ms for the longest of 32 changes.
+  under 50 ms on the controller. Log Diagnostics shows it.
 - The manual tells the owner which signal is the fastest, and which settings of
   the Aqara app cost time (F18).
 - **Empty Delay** is for rooms where lights should stay on longer. It holds back
@@ -349,17 +350,15 @@ list. Both drivers bring a pair of their own under `www/images/`, drawn by
 - **The hub's look** is that of the author's projector and receiver drivers: few
   flat facets in one colour each, mirrored left and right, a soft light from the
   upper left; no gradient, grain, gloss or shadow.
-- **The sensor's look** is smooth, not faceted: a faceted one was drawn and
-  turned down (#35). Its light shines by itself: a nearly white core, cyan to
+- **The sensor's look** is smooth, not faceted (#35). Its light shines by itself: a nearly white core, cyan to
   violet towards its edge, and a blue glow on the white around it. It is always
   lit; it does not show whether somebody is there (see below).
-- Each size is drawn on its own on the GPU, never scaled, at 16 px with fewer
-  facets and larger marks. The models are numbers in the tool; no picture is
-  traced.
+- Each size is drawn on its own, never scaled. The models are numbers in the
+  tool; no picture is traced.
 - The sensor's pair is on the driver and on its proxy, so the device in the tree
   has it too. In Control4's apps the proxy decides: the stock motion sensor.
 - **A device made before its driver had an icon of its own keeps the stock one**
-  (the Hue project, seen in Composer). An update does not change that; only a
+  (seen in Composer). An update does not change that; only a
   device added again gets the new icon.
 - **Occupied and empty have no picture of ours.** Composer's List View draws a
   sensor's state from the stock file of the proxy (D2), a person or an empty
@@ -398,7 +397,7 @@ is Off by default, because what the area drops is more often a fan (D17). `aqara
 - **Better than any rule:** no interference area where somebody lies or sits. The
   manual says so.
 
-### 5.10 The presence engine (experimental, shadow only)
+### 5.10 The presence engine (experimental)
 
 What it answers, its rules and their numbers, and what was measured:
 [`presence-engine.md`](presence-engine.md). `aqara/engine.lua` is the rules,
@@ -407,9 +406,10 @@ What it answers, its rules and their numbers, and what was measured:
 - **Setup.** Each zone's device gets a Zone Role: Rest for a bed or a sofa,
   drawn over all of it; Path Door for the floor in front of a door people walk
   to at night; Room Door for the door of a small room such as a closet. The
-  room's device gets Presence Engine: Shadow and the sensor's place on its grid.
+  room's device gets Presence Engine: Shadow or On, and the sensor's place on
+  its grid.
   Nothing is written to the sensor (D3).
-- **It runs** while Presence Engine is Shadow and Sensor Position is a place on
+- **It runs** while Presence Engine is Shadow or On and Sensor Position is a place on
   the grid (X -400 to 400, Y 0 to 1000; Engine State says so otherwise), with
   whatever roles there are. The bridge then asks for positions as in §5.6 and
   takes each zone's squares from the sensor's zone list (P9, read as in
@@ -418,39 +418,44 @@ What it answers, its rules and their numbers, and what was measured:
   the squares of a zone with a role or the sensor's place change, it starts
   again with nobody counted. A role belongs to the device: it follows a
   re-link, and the role of a device whose zone was deleted counts for nothing.
-- **Signals:** somebody is up, for the room; for each door, lit, and how many
-  people and unknown bodies are counted behind it.
-- **Time.** A reading is timed by the sensor (D26): a dot's speed and how long
-  it has been still are measured between the sensor's stamps, and the moment a
-  reading arrives decides only which step sees it. The engine's own clock says
-  the time between two readings where a stamp is missing or ran backwards (the
-  sensor started again) and where the two clocks differ about it by more than
-  a minute. Where no step ran between two readings, the rules look at the
-  first before the second counts, as a step in which no time passes. The rules
-  run in steps
+- **Signals:** somebody is up, for the room; for each door, in use (lit, in
+  `presence-engine.md`), and how many people and unknown bodies are counted
+  behind it.
+- **Time.** A reading is timed by the sensor, and every reading is looked at
+  (D26, `presence-engine.md` §4.8). The rules run in steps
   of 0.25 s, driven by a timer that runs only while a signal is on, somebody is
   counted or a reading has not been looked at; an idle engine costs nothing.
   The engine adds up to 0.25 s to what it reports and nothing to the sensor's
   own signals (D14). A step runs a millisecond after it is due, so that a
   reading of that millisecond counts first, as in the reference. The engine's
-  time never runs backwards, and a step that comes over a minute late (the
-  clock was set, the controller stood still) counts as one step: nobody is
+  time never runs backwards, and a step that comes over a minute late
+  counts as one step: nobody is
   forgotten for it.
 - **Shadow.** Every change of a signal or a count goes to the log with what
   caused it, and so does every dot the engine ends itself; Engine
-  State shows where things stand. No variable, event,
+  State shows where things stand. In Shadow no variable, event,
   condition or contact knows about it (D19). With Debug Mode on, the log
-  also names each reading the engine is given, by the event's number, with
-  the engine's time for it and the sensor's stamp: the reference can then be
-  run on exactly what this controller saw (#52).
+  also names each reading the engine is given: the event's number, the
+  engine's time and the sensor's stamp, so that the reference can be run on
+  what this controller saw (#52).
+- **On** (D27). The same, and programming hears the signals: Somebody Up on
+  the room's device, Door In Use and People Behind Door on a door zone's, each
+  signal with two events. The variable first, then the event, in
+  the step of the change and before the log (D14); a count has no event.
+  Changing between Shadow and On restarts nothing. A
+  signal is off whenever no engine in On speaks for its device (Off, Shadow,
+  no door's role, an engine that started again or stopped on an error, a
+  device that has ended), and one that was on ends with its event, once: what
+  it started can end. A device stores what it told Control4: its own restart
+  fires nothing, and the first word it hears of a signal is no news.
 - **Failure.** Silence means nothing: a sensor with nobody moving sends nothing.
   While a sensor is out of reach the signals and counts stay (D12); once it
   counts as offline (D8) its dots are dropped without being counted anywhere.
-  After a restart of the driver the engine starts with nobody counted. An
+  After a restart of the bridge the engine starts with nobody counted, and
+  Engine State says "Waiting for the sensor" until it has one. An
   error inside the engine stops that sensor's engine, Engine State and the log
-  say so once, and the sensor's own signals go on: they are told first, and
-  the engine is looked after behind a barrier. A changed setting starts it
-  again.
+  say so once, and the sensor's own signals go on: they are told first, behind a
+  barrier. A changed setting starts it again.
 - **Limits:** [`presence-engine.md`](presence-engine.md) §3 and §8. Two people
   the sensor shows as one dot are one person to the engine.
 
@@ -460,13 +465,13 @@ Through `C4:SendToDevice` with text values. Every message carries `key`.
 
 | Message | Direction | Content |
 | --- | --- | --- |
-| `AQARA_HELLO` | device → bridge | device id, Empty Delay, Keep Still People, Presence Engine, Sensor Position, Zone Role, key if known. At each start, when bound, and when one of them is changed |
-| `AQARA_CONFIGURE` | bridge → device | after a re-link the key it had before; zone number and type, model, firmware, the Empty Delay the bridge knows |
+| `AQARA_HELLO` | device → bridge | device id, key if known, its settings (Empty Delay, Keep Still People, Presence Engine, Sensor Position, Zone Role). At each start, when bound, when one is changed, and when the bridge names others (twice at most) |
+| `AQARA_CONFIGURE` | bridge → device | after a re-link the key it had before; zone number and type, model, firmware, the settings the bridge has kept |
 | `AQARA_STATE` | bridge → device | the whole state: occupied, online; offline since when and why (server, sensor, or not on the server); or the deliberate end and why; people, lux, activity, absence time, mounting |
 | `AQARA_EVENT` | bridge → device | the number of one of the sensor's events (§5.4) |
 | `AQARA_TRACK` | device → bridge | once, for a time, always, or stop |
 | `AQARA_POSITIONS` | bridge → device | a reading |
-| `AQARA_ENGINE` | bridge → device | to the room's device: the text of Engine State (§5.10) |
+| `AQARA_ENGINE` | bridge → device | the room's device: the text of Engine State, whether somebody is up; a zone's: whether its door is in use, the people behind it; off unless the engine runs in On (§5.10). At each change, after a hello and at the bridge's start |
 | `AQARA_FORGOTTEN` | bridge → device | the device has no room or zone |
 | `AQARA_GOODBYE` | device → bridge | removed from the project |
 | `AQARA_TOLD` | device → bridge | milliseconds from the server's message to Director's event (§5.7) |
@@ -526,6 +531,7 @@ Each is one issue and one pull request, tested before the next starts.
 | 6 | re-link, forget, deleted zones, Attention, diagnostics, Test Programming | zonesim (G3) in full; the checks of [`edge-cases-fp400.md`](edge-cases-fp400.md) §8 |
 | 7 | the manual in Composer, then the first beta | installed in the house |
 | 8 | the presence engine in shadow (§5.10, #47) | the test vectors; two days of recording through the Lua engine; days in the house beside the reference |
+| 9 | the engine's signals in programming (D27, #55) | the reference's scenes through both drivers; nights in the house |
 
 The maintainer had the first beta cut on 2026-12-26, before stages 5 and 6 (#15).
 They come in later betas; until then the notes name what is missing.
@@ -537,8 +543,7 @@ of simulation per stage; then the driver goes on.
 
 Posture and falls (the sensor does not offer them), drawing zones from
 Control4, areas drawn anywhere but in the Aqara app (D16, for good; the
-engine's margins follow from the zones by rule, D21), the engine's signals in
-programming (after the shadow run, #47),
+engine's margins follow from the zones by rule, D21),
 visitor statistics, smoothing of the people count beyond D17, history entries of our own, warnings when the sensor is moved, and Aqara devices other than the
 FP400. Another Aqara presence sensor over Matter may work for its room; that is
 not promised.
@@ -550,7 +555,6 @@ not promised.
   ever does not, D6 needs another answer.
 - Whether the sensor stands being asked for positions all day (P6), and what
   that does to the Thread network.
-- Whether the controller reaches the server (C27).
 - Whether a short restart of the only border router is noticed (T2).
 - Which attribute tells where the sensor sits on its grid, how the sensor shows
   two people side by side, and how often it misses somebody walking out of a

@@ -48,8 +48,14 @@ listed; what a prerelease brought is in the release that follows it.
   positions who is up and walking about a room and who is behind a door, for two
   or more people, and tells a person from a pet. Give each zone a **Zone Role**
   (Rest, Path Door, Room Door) and set **Presence Engine** to Shadow on the
-  room's device. For now it only shows what it would report, in **Engine
-  State** and in the log, and changes nothing that programming can see. Its
+  room's device. In Shadow it only shows what it would report, in **Engine
+  State** and in the log, and changes nothing that programming can see. Set to
+  **On**, programming hears it too: the room's device gets the variable
+  Somebody Up with the events Somebody Is Up and Nobody Is Up, and the device
+  of each door's zone gets Door In Use and People Behind Door with the events
+  Door In Use and Door Free. When the engine stops speaking for a device, a
+  signal that was on ends with its event, so a light raised on it comes down
+  again (#55). Its
   signals hold for a minute after the last walker instead of dipping, a dot the
   sensor leaves where nobody is stops counting after two minutes, and a pet at
   a door is not taken for the person behind it. A machine that runs on one
@@ -63,6 +69,11 @@ listed; what a prerelease brought is in the release that follows it.
   engine was given, when, and the sensor's time for it (#52).
 
 ### Fixed
+- A setting of a presence device that was changed while the Aqara Matter
+  driver was not running (during its update, for one) was not heard until the
+  device started again: Keep Still People, Zone Role and the Presence Engine's
+  two settings. The driver now tells each device the settings it has kept, and
+  a device with others says them again (#55).
 - A zone drawn in the Aqara app later could be left out by the Presence Engine
   ("its squares are not known") and had no type, because the Matter server went
   on holding an old list of zones. The driver now reads the list from the sensor

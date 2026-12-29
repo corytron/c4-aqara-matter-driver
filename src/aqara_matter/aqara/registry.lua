@@ -40,6 +40,7 @@ registry.__index = registry
 
 registry.ROOM = 0
 registry.LONGEST_DELAY = 3600
+registry.SETTINGS = 200 -- the longest text of a device's settings that is kept
 
 -- What the zone types of the Aqara app are called, as far as seen.
 registry.TYPES = { [54] = "Bed" }
@@ -87,9 +88,12 @@ local function key(d)
 	return d.serial .. "/" .. d.zone
 end
 
--- d: { id, serial, zone, delay (s), keep, engine, at, role, type, model, firmware, stored = {} }, all of it kept.
--- keep: Keep Still People is on. For the presence engine: engine (the room's device says Shadow), at (where the
--- sensor sits on its grid, "x,y"), role (what the zone is).
+-- d: { id, serial, zone, delay (s), keep, engine, at, role, settings, type, model, firmware, stored = {} }, all of
+-- it kept. settings: the device's settings as one text, as its last hello gave them: it is told them back, and
+-- says hello again when they are no longer its own.
+-- keep: Keep Still People is on. For the presence engine: engine (what the room's device says: "on", or
+-- "shadow"; true is the shadow of a build before D27), at (where the sensor sits on its grid, "x,y"), role (what
+-- the zone is). Not kept: signal, what the device was told of the engine's signals last.
 function registry:_follow(id, d)
 	d.id, d.stored = id, type(d.stored) == "table" and d.stored or {}
 	self.devices[id] = d
@@ -130,7 +134,7 @@ function registry:_save()
 		out[#out + 1] = {
 			id = d.id, serial = d.serial, zone = d.zone, delay = d.delay, keep = d.keep, type = d.type, model = d.model,
 			firmware = d.firmware, since = d.since, why = d.why, stored = d.stored,
-			engine = d.engine, at = d.at, role = d.role,
+			engine = d.engine, at = d.at, role = d.role, settings = d.settings,
 		}
 	end
 	table.sort(out, function(a, b) return a.id < b.id end)
@@ -193,7 +197,7 @@ function registry:_configure(d, was)
 	self.o.send(d.id, "AQARA_CONFIGURE", {
 		key = key(d), was = was ~= key(d) and was or nil,
 		zone = tostring(d.zone), type = registry.TYPES[d.type], model = d.model, firmware = d.firmware,
-		delay = tostring(d.delay or 0),
+		delay = tostring(d.delay or 0), settings = d.settings or "?",
 	})
 end
 
@@ -329,6 +333,50 @@ function registry:_failed(serial, err)
 		self.o.send(id, "AQARA_ENGINE",
 			{ key = serial .. "/" .. registry.ROOM, text = "Stopped by an error: see the Lua output" })
 	end
+	pcall(self._signals, self, serial) -- off, for every device of the sensor
+end
+
+-- What programming hears of the engine (D27): its signals while it runs in On,
+-- and off in every other case, so that whatever a signal started can end. Each
+-- device is told when its own changes, the room's first, and again after its
+-- hello. Hearing it twice changes nothing.
+function registry:_signals(serial)
+	local sh = self.shadows[serial]
+	local now = sh and sh:signals()
+	local mine = {}
+	for _, d in pairs(self.devices) do
+		if d.serial == serial then
+			mine[#mine + 1] = d
+		end
+	end
+	table.sort(mine, function(a, b) return a.zone < b.zone end)
+	for _, d in ipairs(mine) do
+		local p = { key = key(d) }
+		if d.zone == registry.ROOM then
+			p.up = now and now.up and "1" or "0"
+		else
+			local door = now and now.doors[d.zone]
+			p.use, p.people = door and door.use and "1" or "0", tostring(door and door.people or 0)
+		end
+		local signal = (p.up or p.use) .. "/" .. (p.people or "")
+		if d.signal ~= signal then
+			d.signal = signal
+			self.o.send(d.id, "AQARA_ENGINE", p)
+		end
+	end
+end
+
+-- The bridge has started (D27). No engine runs yet, so every signal is off,
+-- and the devices hear it now: while the server is away no look would tell
+-- them. A device that starts later hears it after its hello.
+function registry:start()
+	local serials = {}
+	for _, d in pairs(self.devices) do
+		serials[d.serial] = true
+	end
+	for serial in pairs(serials) do
+		self:_guard(serial, self._engine, self, serial, nil)
+	end
 end
 
 function registry:_guard(serial, fn, ...)
@@ -339,11 +387,18 @@ function registry:_guard(serial, fn, ...)
 end
 
 -- The presence engine of a sensor (section 5.10): it runs while the room's
--- device says Shadow, with the roles of the zones' devices and the squares the
--- sensor reports for those zones. A sensor that is out of reach keeps what it
--- had: its attributes are the last ones known. s: the sensor as the model has
--- it, or nil when the server has nothing to say: then an engine can only stop.
+-- device says Shadow or On, with the roles of the zones' devices and the
+-- squares the sensor reports for those zones. A sensor that is out of reach
+-- keeps what it had: its attributes are the last ones known. s: the sensor as
+-- the model has it, or nil when the server has nothing to say: then an engine
+-- can only stop, or change between Shadow and On. Whatever came of it, the
+-- devices hear where the signals stand.
 function registry:_engine(serial, s)
+	self:_setup(serial, s)
+	self:_signals(serial)
+end
+
+function registry:_setup(serial, s)
 	if self.failed[serial] then
 		return
 	end
@@ -369,6 +424,7 @@ function registry:_engine(serial, s)
 		sh = shadow.new({
 			timer = self.o.timer, now = self.o.now, log = self.o.log,
 			failed = function(err) self:_failed(serial, err) end,
+			signals = function() self:_signals(serial) end,
 			show = function(text)
 				local id = self:follower(serial, registry.ROOM)
 				if id then
@@ -381,11 +437,15 @@ function registry:_engine(serial, s)
 	if not room.engine then
 		return sh:setup(nil, "Off")
 	end
+	sh:live(room.engine == "on")
 	local at = place_of(room.at)
 	if not at then
 		return sh:setup(nil, "Sensor Position (cm) needs two numbers on the sensor's grid, such as -400, 0")
 	end
 	if not s then
+		if not sh:running() then
+			sh:setup(nil, "Waiting for the sensor")
+		end
 		return
 	end
 	local zones, unknown = {}, {}
@@ -555,6 +615,7 @@ function registry:relink(id, serial, zone)
 	old.rules:stop()
 	local d = self:_follow(id, {
 		serial = serial, zone = zone, delay = old.delay, keep = old.keep, engine = old.engine, at = old.at, role = old.role,
+		settings = old.settings,
 	})
 	d.configured = true
 	self:_configure(d, key(old))
@@ -603,7 +664,7 @@ function registry:hello(params)
 		d.delay, self.dirty = delay, true
 	end
 	local keep = params.keep == "1" or nil
-	local engine = params.engine == "shadow" or nil
+	local engine = (params.engine == "shadow" or params.engine == "on") and params.engine or nil
 	local at = tostring(params.at or ""):gsub("%s", "")
 	at = at ~= "" and at or nil
 	local role = registry.ROLES[params.role] and params.role or nil
@@ -614,9 +675,14 @@ function registry:hello(params)
 	if keep ~= d.keep or engine ~= d.engine or at ~= d.at or role ~= d.role then
 		d.keep, d.engine, d.at, d.role, self.dirty = keep, engine, at, role, true
 	end
+	local settings = type(params.settings) == "string" and #params.settings <= registry.SETTINGS and params.settings or nil
+	if settings ~= d.settings then
+		d.settings, self.dirty = settings, true
+	end
 	if d.zone == registry.ROOM and self.shadows[d.serial] then
 		self.shadows[d.serial]:again() -- it may have started anew: Engine State is said again
 	end
+	d.signal = nil -- and so are the engine's signals
 	d.configured = true
 	self:_configure(d, params.key)
 	d.owed = true

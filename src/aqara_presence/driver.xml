@@ -126,10 +126,11 @@
 				<items>
 					<item>Off</item>
 					<item>Shadow</item>
+					<item>On</item>
 				</items>
 				<default>Off</default>
 				<readonly>false</readonly>
-				<tooltip>Experimental. Shadow: works out who is up and walking about the room and who is behind a door, and only shows it in Engine State and in the log. Give the zones a Zone Role first</tooltip>
+				<tooltip>Experimental. Works out who is up and walking about the room and who is behind a door. Shadow: only shows it in Engine State and in the log. On: programming hears it too, Somebody Up on this device and Door In Use on the devices of the door zones. Give the zones a Zone Role first</tooltip>
 			</property>
 			<property>
 				<name>Sensor Position (cm)</name>
@@ -270,6 +271,26 @@
 			<id>14</id>
 			<name>Online</name>
 			<description>When NAME comes online</description>
+		</event>
+		<event>
+			<id>16</id>
+			<name>Somebody Is Up</name>
+			<description>When somebody is up and walks about NAME (room only, Presence Engine On)</description>
+		</event>
+		<event>
+			<id>17</id>
+			<name>Nobody Is Up</name>
+			<description>When nobody walks about NAME any more (room only, Presence Engine On)</description>
+		</event>
+		<event>
+			<id>18</id>
+			<name>Door In Use</name>
+			<description>When somebody is at the door of NAME or behind it (a zone with a door's role, Presence Engine On)</description>
+		</event>
+		<event>
+			<id>19</id>
+			<name>Door Free</name>
+			<description>When nobody is at the door of NAME or behind it any more (a zone with a door's role, Presence Engine On)</description>
 		</event>
 	</events>
 	<!-- TestCondition in driver.lua answers by the name, which stays for ever. -->

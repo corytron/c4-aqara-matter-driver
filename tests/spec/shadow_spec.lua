@@ -26,7 +26,7 @@ end
 local function text_of(state)
 	local out = { "Up: " .. (state[1] == 1 and "yes" or "no") }
 	for i = 2, #state, 3 do
-		local s = "Zone " .. (i + 4) / 3 .. ": " .. (state[i] == 1 and "lit" or "off")
+		local s = "Zone " .. (i + 4) / 3 .. ": " .. (state[i] == 1 and "in use" or "off")
 		if state[i + 1] > 0 then
 			s = s .. ", " .. state[i + 1] .. (state[i + 1] == 1 and " person" or " people")
 		end
@@ -58,18 +58,23 @@ local function dots_of(reading)
 	return dots
 end
 
-local function start(h)
-	local t = { clock = lab.clock(), shown = {}, steps = {}, logged = {}, failed = {}, set = 0 }
+-- live: in On from the start. heard: the signals at each change the owner was told of.
+local function start(h, live)
+	local t = { clock = lab.clock(), shown = {}, steps = {}, logged = {}, failed = {}, heard = {}, set = 0 }
 	t.shadow = shadow.new({
 		timer = t.clock.timer,
 		now = function() return t.clock.now + t.set end, -- set: what somebody set the controller's clock by
 		log = { always = function(...) t.logged[#t.logged + 1] = string.format(...) end },
 		failed = function(err) t.failed[#t.failed + 1] = tostring(err) end,
+		signals = function() t.heard[#t.heard + 1] = t.shadow:signals() or false end,
 		show = function(text)
 			t.shown[#t.shown + 1] = text
 			t.steps[#t.steps + 1] = t.step or -1 -- the step the engine names for the change
 		end,
 	})
+	if live then
+		t.shadow:live(true)
+	end
 	if h then
 		t.shadow:setup(setup_of(h))
 		-- The step the engine names: the one that ran, or after a look the one that is due next.
@@ -183,8 +188,8 @@ describe("the presence engine in shadow mode", function()
 			.. "zone 1 rest (20 squares), zone 2 path (3 squares), zone 3 room (3 squares)", t.logged[1])
 		assert.equal(1, t.log("^presence engine: Up: yes%. Zone 2: off%. Zone 3: off "
 			.. "%[walking: dot 0 at %-?%d+, %-?%d+ %(floor%), person%-sized%]$"))
-		assert.equal(1, t.log("^presence engine: Up: yes%. Zone 2: off%. Zone 3: lit, 1 person %[zone 3: 1 person in"))
-		assert.equal(1, t.log("^presence engine: Up: yes%. Zone 2: off%. Zone 3: lit %[zone 3: 1 person out"))
+		assert.equal(1, t.log("^presence engine: Up: yes%. Zone 2: off%. Zone 3: in use, 1 person %[zone 3: 1 person in"))
+		assert.equal(1, t.log("^presence engine: Up: yes%. Zone 2: off%. Zone 3: in use %[zone 3: 1 person out"))
 		assert.equal(1 + #named["one person: closet and back"].changes, #t.logged)
 
 		t = start(named["a pile is carried into the closet, and its carrier comes out empty-handed"])
@@ -236,28 +241,28 @@ describe("the presence engine in shadow mode", function()
 		t.play()
 		t.finish()
 		assert.equal(1, t.log("^presence engine: dot 0 at %-380, 225 %(door of zone 2%) showed no life for 2 min: ended$"))
-		assert.equal(1, t.log("^presence engine: Up: yes%. Zone 2: lit, 1 person%. Zone 3: off %[zone 2: 1 person in"))
+		assert.equal(1, t.log("^presence engine: Up: yes%. Zone 2: in use, 1 person%. Zone 3: off %[zone 2: 1 person in"))
 
 		h = named["somebody goes into the closet, and a cat walks off with their dot"]
 		t = start(h)
 		t.play()
 		t.finish()
 		assert.equal(1, t.log("^presence engine: dot 0 at %-275, 25 %(door of zone 3%) stood still for 10 s: ended$"))
-		assert.equal(1, t.log("^presence engine: Up: yes%. Zone 2: off%. Zone 3: lit, 1 person %[zone 3: 1 person in"))
+		assert.equal(1, t.log("^presence engine: Up: yes%. Zone 2: off%. Zone 3: in use, 1 person %[zone 3: 1 person in"))
 		assert.equal(2 + #h.changes, #t.logged)
 
 		h = named["somebody never shown to be a person goes into the closet, and a cat walks off with their dot"]
 		t = start(h)
 		t.play()
 		t.finish()
-		assert.equal(1, t.log("^presence engine: Up: no%. Zone 2: off%. Zone 3: lit, 1 unknown %[zone 3: 1 unknown in"))
+		assert.equal(1, t.log("^presence engine: Up: no%. Zone 2: off%. Zone 3: in use, 1 unknown %[zone 3: 1 unknown in"))
 		assert.equal(0, t.log("unknown out"), "the dot that walks off is not what went in")
 	end)
 
 	it("goes on with nobody counted after another setup, and keeps everything through the same one", function()
 		local h = named["one person: closet and back"]
 		local t = start(h)
-		local inside = "Up: yes. Zone 2: off. Zone 3: lit, 1 person"
+		local inside = "Up: yes. Zone 2: off. Zone 3: in use, 1 person"
 		local at = 1
 		repeat -- up to the reading after which somebody is counted in the closet
 			t.play(at, at)
@@ -283,6 +288,66 @@ describe("the presence engine in shadow mode", function()
 		other.at = { 400, 0 }
 		t.shadow:setup(other)
 		assert.equal(3, t.log("started in shadow mode"))
+	end)
+
+	-- In On the owner hears of every change and asks for the signals; in shadow
+	-- there is nothing to hear and nothing to ask for (D27).
+	it("gives its signals in On, change for change, and none in shadow", function()
+		local h = named["one person: closet and back"]
+		local quiet = start(h)
+		quiet.play()
+		quiet.finish()
+		assert.is_nil(quiet.shadow:signals())
+		assert.same({}, quiet.heard)
+		assert.truthy(quiet.shadow:lines()[1]:find("^presence engine %(shadow%): "))
+
+		local t = start(h, true)
+		assert.equal(1, t.log("^presence engine: started with its signals in programming, sensor at "))
+		assert.equal(0, t.log("started in shadow mode"))
+		assert.same({ up = false, doors = { [2] = { use = false, people = 0 }, [3] = { use = false, people = 0 } } },
+			t.shadow:signals())
+		t.play()
+		t.finish()
+		assert.same(quiet.shown, t.shown, "the same engine in both")
+		local want = {}
+		for i, c in ipairs(h.changes) do
+			local s = c[2] -- { up, lit, people, unknown, lit, people, unknown }
+			want[i] = { up = s[1] == 1, doors = {
+				[2] = { use = s[2] == 1, people = s[3] }, [3] = { use = s[5] == 1, people = s[6] },
+			} }
+		end
+		assert.is_true(#want > 4)
+		assert.same(want, t.heard)
+		assert.truthy(t.shadow:lines()[1]:find("^presence engine %(on%): "))
+		t.shadow:stop()
+		assert.is_nil(t.shadow:signals(), "a stopped engine has none")
+	end)
+
+	it("goes on as it is between shadow and On", function()
+		local h = named["one person: closet and back"]
+		local t = start(h)
+		local inside = "Up: yes. Zone 2: off. Zone 3: in use, 1 person"
+		local at = 1
+		repeat -- up to the reading after which somebody is counted in the closet
+			t.play(at, at)
+			at = at + 1
+		until t.shown[#t.shown] == inside
+		local steps = t.shadow.engine.steps
+		t.shadow:live(true)
+		t.shadow:live(true)
+		assert.equal(1, t.log("^presence engine: its signals go to programming from now on$"), "said once")
+		assert.same({ up = true, doors = { [2] = { use = false, people = 0 }, [3] = { use = true, people = 1 } } },
+			t.shadow:signals())
+		assert.equal(steps, t.shadow.engine.steps, "nothing starts again")
+		t.shadow:setup(setup_of(h))
+		assert.equal(1, t.log("started "), "the same setup in another mode is the same engine")
+		t.shadow:live(false)
+		assert.is_nil(t.shadow:signals())
+		assert.equal(1, t.log("^presence engine: back in shadow mode, its signals are off in programming$"))
+		t.play(at)
+		t.finish()
+		assert.same(wanted(h), t.shown, "and the scene ends as the reference says")
+		assert.same({}, t.heard, "nothing changed while it was On")
 	end)
 
 	it("stops, and says why it does not run", function()
@@ -413,7 +478,7 @@ describe("the presence engine in shadow mode", function()
 		local t = start(h)
 		t.play(1, skipped - 1)
 		local before = t.shown[#t.shown]
-		assert.truthy(before:find("Zone 2: lit, 1 person", 1, true))
+		assert.truthy(before:find("Zone 2: in use, 1 person", 1, true))
 		t.play(skipped, skipped)
 		t.clock.to(h.readings[skipped][1] + 5000)
 		assert.equal(before, t.shown[#t.shown])
@@ -465,7 +530,7 @@ describe("the presence engine in shadow mode", function()
 
 	it("takes a controller that stood still as one step, so nobody is forgotten for it", function()
 		local h = named["somebody counted in the closet is never seen coming out"]
-		local inside = "Zone 3: lit, 1 person"
+		local inside = "Zone 3: in use, 1 person"
 		local t = start(h)
 		local at = 1
 		repeat
