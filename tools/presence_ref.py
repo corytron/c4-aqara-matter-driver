@@ -29,7 +29,7 @@ LONG_AGO = 1 << 30
 
 # The rules' numbers, in steps where they are times.
 HOLD = 80  # no walker for this long and nobody counted behind it: a path door's signal ends (20 s)
-UP_HOLD = 240  # no walker for this long: the room signal ends (60 s)
+UP_HOLD = 180  # no walker for this long: the room signal ends (45 s)
 UP_HOLD_BEHIND = 720  # the same while somebody is counted behind a door (3 min)
 STIR = 40  # and not within this of a stir of a dot out on the floor (10 s) ...
 STIR_MOST = 240  # ... which puts the end off by no more than this (60 s)
@@ -1179,21 +1179,21 @@ def scripted():
     s.vanish("a")
     s.wait(90000)
 
-    def last_walker(s):  # somebody walks out of view: "up" ends 60 s after this
+    def last_walker(s):  # somebody walks out of view: "up" ends 45 s after this
         s.appear("a", (120, 200), "solid")
         s.walk({"a": (330, 120, 120)})
         s.vanish("a")
 
-    s = scene("somebody comes back into view far out just as the minute runs out")
+    s = scene("somebody comes back into view far out just as the wait runs out")
     last_walker(s)
-    s.wait(58000)
+    s.wait(43000)
     s.appear("a", (330, 120), "dim")  # 7 m from the sensor nothing tells who it is before they have come 75 cm
     s.walk({"a": (300, 120, 40)})
     s.wait(4000)
     s.walk({"a": far + (100,)})
     s.walk({"a": (330, 120, 100)})
     s.vanish("a")
-    s.wait(56000)
+    s.wait(41000)
     s.appear("b", (330, 120), "dim")  # one who only turns up there puts the end off by 10 s
     s.wait(20000)
 
@@ -1207,7 +1207,7 @@ def scripted():
     s.appear("m", (250, 150), "dim")
     stirring(s, 15)  # it puts the end off by 60 s, not for as long as it runs
 
-    s = scene("a cat on the floor, a sleeper and their foot beside the bed stir as the minute runs out")
+    s = scene("a cat on the floor, a sleeper and their foot beside the bed stir as the wait runs out")
     s.appear("cat", (0, 150), "cat")
     s.walk({"cat": (-150, 150, 90)})  # shown small
     s.appear("b", (-60, 330), "solid")
@@ -1216,10 +1216,10 @@ def scripted():
     last_walker(s)
     stirring(s, 8)  # none of the three is somebody coming back
 
-    s = scene("a dot the engine had ended returns a little as the minute runs out")
+    s = scene("a dot the engine had ended returns a little as the wait runs out")
     s.appear("a", bath, "solid")
     s.walk({"a": (-90, 150, 120)})
-    s.wait(178000)  # ended after 2 min
+    s.wait(163000)  # ended after 2 min
     s.flash(250, a=32)  # a new dot, but nothing that has just come into view
     s.wait(12000)
 

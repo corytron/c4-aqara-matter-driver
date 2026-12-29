@@ -27,7 +27,7 @@ NOTHING = (False, False, 0, 0, False, 0, 0)
 MISTAKES = dict(
     STEP=260,
     HOLD=81,
-    UP_HOLD=241,
+    UP_HOLD=181,
     UP_HOLD_BEHIND=721,
     STIR=41,
     STIR_MOST=241,
@@ -244,14 +244,14 @@ class Stories(unittest.TestCase):
         self.assertTrue(changes[2][0] > changes[1][0] + 800, "and it counts again when it walks")
 
     def test_up_waits_for_somebody_who_comes_back_into_view_far_out(self):
-        # E28: without it "up" ends on them at the minute and is back 3.5 s later, once they have come 75 cm.
-        changes = changed("somebody comes back into view far out just as the minute runs out")
+        # E28: without it "up" ends on them at 45 s and is back 3.5 s later, once they have come 75 cm.
+        changes = changed("somebody comes back into view far out just as the wait runs out")
         self.assertEqual([state[UP] for _, state in changes], [True, False])
-        # The end: 60 s after the walker went out of view, or 10 s after somebody has turned up there, 56 s on.
+        # The end: 45 s after the walker went out of view, or 10 s after somebody has turned up there, 41 s on.
         readings = next(
             s.out
             for n, _, s in ref.scripted()
-            if n == "somebody comes back into view far out just as the minute runs out"
+            if n == "somebody comes back into view far out just as the wait runs out"
         )
         turned_up = readings[-3][0]
         self.assertTrue(0 <= changes[-1][0] - turned_up // ref.STEP - ref.STIR <= 1)
@@ -265,8 +265,8 @@ class Stories(unittest.TestCase):
 
     def test_who_is_no_walker_coming_back_puts_nothing_off(self):
         for name in (
-            "a cat on the floor, a sleeper and their foot beside the bed stir as the minute runs out",
-            "a dot the engine had ended returns a little as the minute runs out",
+            "a cat on the floor, a sleeper and their foot beside the bed stir as the wait runs out",
+            "a dot the engine had ended returns a little as the wait runs out",
         ):
             changes = changed(name)
             self.assertEqual([state[UP] for _, state in changes], [True, False], name)
@@ -351,7 +351,7 @@ class Stories(unittest.TestCase):
         self.assertEqual(small, [207631, 207913], "small by its third walking sample of 25 points, and it waits on")
         later = [(k * ref.STEP, (s[UP], s[PATH_LIT], s[PATH_PEOPLE])) for k, s in e.changes if k * ref.STEP > 200000]
         self.assertEqual(later[0], (208250, (True, True, 0)), "counted out at the first sample of 150 points")
-        self.assertEqual(later[1:], [(230250, (True, False, 0)), (270250, (False, False, 0))], "and the door is free")
+        self.assertEqual(later[1:], [(230250, (True, False, 0)), (255250, (False, False, 0))], "and the door is free")
 
     def test_who_steps_off_a_bed_and_keeps_going_is_up_at_their_second_sample(self):
         # Out of the rest zone at 31.5 s; samples of 150 points at 0, 16 and 33 cm, 0.25 s apart.
@@ -504,7 +504,7 @@ class Stories(unittest.TestCase):
         changes = changed("number: 300 samples of 42 points on one spot make a thing, and a weaker one takes 30 off")
         self.assertEqual([s[UP] for _, s in changes], [True, False])
         thing = 87250  # the 300th steady sample
-        self.assertEqual(changes[1][0] * ref.STEP, thing + ref.UP_HOLD * ref.STEP, "up ends a minute later")
+        self.assertEqual(changes[1][0] * ref.STEP, thing + ref.UP_HOLD * ref.STEP, "up ends 45 s later")
 
     def test_readings_that_come_late_tell_the_same_story(self):
         on_time, late = changed(ON_TIME), changed(HELD_UP)

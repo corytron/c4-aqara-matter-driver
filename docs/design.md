@@ -1,7 +1,7 @@
 # Design contract: the first version
 
-Status: **approved by the maintainer**, 2026-12-25 (#5); D19 to D28, the
-presence engine, from 2026-12-28 (#47, #52, #55, #71). A change to a rule changes
+Status: **approved by the maintainer**, 2026-12-25 (#5); D19 to D29, the
+presence engine, from 2026-12-28 (#47, #52, #55, #71, #76). A change to a rule changes
 this page in the same pull request. The reasons are in the edge cases:
 [server](edge-cases-matter-server.md) (M), [sensor](edge-cases-fp400.md) (F, Z,
 P, T) and [Control4](edge-cases-control4.md) (C). Where they disagree with this
@@ -52,11 +52,12 @@ Q1 to Q3 of the draft became D12 to D14.
 | D21 | **The engine's margins are worked out by rule** from the zones the owner gave a role: the ring around a bed, the floor in front of a door. The same rule serves every room, so this is no border of one house (D16), and the owner draws nothing but zones (D3). | The other way is four more zones to draw in every room. |
 | D22 | **`tools/presence_ref.py` is the engine's contract in code.** The Lua engine gives the same signals and counts on every step of the test vectors that file writes. A rule changes there first. | D11. The simulator runs that very file. |
 | D23 | **The engine tells a person from a pet by the radar points of a walking dot.** It uses neither the sensor's target type nor AI person detection, so it works with that switched on or off. Nothing is a person at first sight, not even at a door somebody is counted behind. | With it on, the sensor called a person who left the bed interference; with it off, a pet is a person (`presence-engine.md` E1, E18). |
-| D24 | **The engine's signals hold rather than dip, and a dot nobody stands behind lets go.** "Somebody is up" ends 60 s after the last walker, 3 min while somebody is counted behind a door, or up to a minute later (E28). A dot that a reading shows outside a rest zone 2 min after its last sign of life, or in a room door's zone 10 s after it last moved, is ended as if the sensor had dropped it. | `presence-engine.md` §4.6, §4.7, §6.1. |
+| D24 | **The engine's signals hold rather than dip, and a dot nobody stands behind lets go.** "Somebody is up" ends 45 s after the last walker (D29), 3 min while somebody is counted behind a door, or up to a minute later (E28). A dot that a reading shows outside a rest zone 2 min after its last sign of life, or in a room door's zone 10 s after it last moved, is ended as if the sensor had dropped it. | `presence-engine.md` §4.6, §4.7, §6.1. |
 | D25 | **Nobody before it has come away, and a dot that runs on one spot is a thing.** A dot first seen outside a rest zone counts for nothing until it is 50 cm from there; a room door's own zone still lights for it. A dot that stays on one spot without a pause, 300 new samples of 40 points or more, is ended and counted nowhere; who leaves its spot is a new dot. | A humidifier on wheels held "somebody is up" for 35 minutes (`presence-engine.md` E21); the sensor's own interference zone hides whoever stands in it. |
 | D26 | **A reading is timed by the sensor, and every reading is looked at.** A dot is timed by the difference of the sensor's own stamps; a reading's arrival decides only which step it counts for. The rules look at each reading when it arrives (#68). | Maintainer (#52): a busy controller must not change a verdict. P13; `presence-engine.md` E22, §6.3. |
 | D27 | **In On the engine's signals go to programming.** The room's device says whether somebody is up; the device of a door's zone, whether the door is in use and how many people are behind it (§5.3, §5.4). The engine, its log and Engine State are as in Shadow. A signal is off whenever no engine speaks for its device, and one that was on ends with its event. | Maintainer (#55), while the engine is still being measured (`presence-engine.md` §6). No signal is named for one house (D16). |
 | D28 | **How long a door keeps somebody nobody saw come out is the owner's setting,** for each door's zone: Forget After (minutes), 1 to 120, 30 by default. A change keeps what is counted. | Maintainer (#71). A walk-in closet is left within minutes, a bathroom is not, and no rule tried catches a missed walk out without a worse price. |
+| D29 | **"Somebody is up" ends 45 s after the last walker.** It was 60 s. The 3 min while somebody is counted behind a door and the minute that E28 can add stay. | Maintainer (#76): a light on this signal stayed on too long after its person lay down. The price: `presence-engine.md` §6.7. |
 
 ## 4. The bridge: Aqara Matter
 

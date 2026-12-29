@@ -520,7 +520,7 @@ On two days of recording the rule gave the same signals as margins drawn by hand
 
 **From design.md, the reason for D24.**
 
-In two recorded days the signal dipped 36 times with a 20 s hold, 7 times with these; the sensor left a dot on an empty floor for two hours (`presence-engine.md` §4.6, §4.7).
+In two recorded days the signal dipped 36 times with a 20 s hold, 7 times with 60 s; the sensor left a dot on an empty floor for two hours (`presence-engine.md` §4.6, §4.7).
 
 **From design.md, the reason for D26.**
 
@@ -578,3 +578,27 @@ A rule for one person only would have switched
 One who returns like a person is seen coming
   away: in 300 made-up cases each, nobody stayed counted with a person's
   returns, 220 did with those of a person carrying a pile.
+
+**From §6.5, what the two steps beside the bed let through (E27).**
+
+64 times in 92 recorded hours
+a dot met their condition. 58 went on to walk, 60 cm clear of the zone or 75
+cm from where they left it; 6 went back to rest, each with "up" already on. 17
+of the 64 started "up", and all 17 walked on. So the price named in §4.2 was
+not paid there once; three nights cannot show how rare it is.
+
+**From §6.7, 45 s instead of 60 s (D29).**
+
+The same scenes and recording for both, one person / two, apart / two, together:
+
+| | 60 s | 45 s |
+| --- | --- | --- |
+| "Up" ends on a person in view, walking or not, per 1,000 walks | 18.6 / 25.4 / 26.0 | 17.9 / 27.8 / 31.9 |
+| Somebody walks and "up" has just ended, seconds per 1,000 walks | 121 / 232 / 128 | 184 / 329 / 175 |
+| "Up" ends within 100 s of back in bed | 94.8 / 88.6 / 91.2 % | 94.8 / 88.6 / 91.2 % |
+| "Up" within 1 s | 70.0 / 82.6 / 84.8 % | 70.0 / 81.9 / 84.8 % |
+| 48 recorded hours: spells of "up", minutes | 101, 339 | 108, 317 |
+| ended and came back within 30 s | 7 times | 11 times |
+
+On 92 recorded hours 12 of the 199 spells became two or more, 14 starts in all;
+no start was lost, and 166 spells end exactly 15 s sooner.

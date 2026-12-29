@@ -1,7 +1,7 @@
 # The presence engine: who is up, who is behind a door
 
 Status: **approved by the maintainer**, 2026-12-28 (#47; design contract
-§5.10, D19 to D27). In **Shadow** the engine only writes to the log what it
+§5.10, D19 to D29). In **Shadow** the engine only writes to the log what it
 would report; in **On** programming hears it too (#55).
 
 ## 1. What it answers
@@ -215,16 +215,16 @@ under 30 min forgets somebody has not been measured.
 
 ### 4.6 The room
 
-"Somebody is up" ends when no walker has been seen for 60 s, or for 3 min while
-a person is counted behind any door: somebody in the bathroom will come back.
-With 20 s the signal ended and came back within 30 s 36 times in the recording;
-with these holds, 7 times (§6.1).
+"Somebody is up" ends when no walker has been seen for 45 s (design D29), or
+for 3 min while a person is counted behind any door: somebody in the bathroom
+will come back. In 48 recorded hours the signal ended and came back within 30 s
+36 times with 20 s, 11 times with 45 s and 7 times with 60 s (§6.7).
 
 **It does not end while somebody out on the floor stirs** (E28): while a dot
 outside every rest zone and its ring, not shown small, has moved (over 8 cm/s)
 or appeared within the last 10 s. That puts the end off by 60 s at most, or a
 machine that is never taken for a thing (§8) would hold it for as long as it
-runs. Such a dot never starts "up", nor does it start the 60 s again. A dot
+runs. Such a dot never starts "up", nor does it start the 45 s again. A dot
 the engine had ended itself (§4.7) has not appeared when it wakes.
 
 ### 4.7 Dots the engine ends itself
@@ -326,9 +326,10 @@ simulation at 0.25 s (#62).
 | Room door lit: spells, minutes, the longest | 30, 61, 37 min | 33, 39, 11 min |
 
 "Rules now" are those before E27, which moves starts by a sample or two and
-adds none (§6.5), and before E28 (§6.6). Of the 83 spells of a door's signal under the first rules,
-82 start at the same step; six are new, four of them the visits of E25. Each
-difference was looked up in the raw readings:
+adds none (§6.5), before E28 (§6.6) and with a wait of 60 s (§6.7). Of the 83
+spells of a door's signal under the first rules, 82 start at the same step; six
+are new, four of them the visits of E25. Each difference was looked up in the
+raw readings:
 [`archive/presence-engine-measured.md`](archive/presence-engine-measured.md).
 
 In the 31 hours that the sensor's own AI detection had labelled, the path door
@@ -343,10 +344,10 @@ alone, its dot is a thing after 91 s, and nothing starts (archive).
 
 | | Wanted | One person | Two, apart | Two, together |
 | --- | --- | --- | --- | --- |
-| "Up" within 1 s of the start of a walk from the bed | 99 % | 70.0 % | 82.6 % | 84.8 % |
+| "Up" within 1 s of the start of a walk from the bed | 99 % | 70.0 % | 81.9 % | 84.8 % |
 | within 2 s | | 95.2 % | 96.8 % | 97.3 % |
-| "Up" ends on somebody who walks, per 1,000 walks | under 1 | 0 | 0 | 1.5 |
-| "Up" ends on a person in view, walking or not, per 1,000 walks | | 19 | 25 | 26 |
+| "Up" ends on somebody who walks, per 1,000 walks | under 1 | 0 | 0.9 | 1.0 |
+| "Up" ends on a person in view, walking or not, per 1,000 walks | | 18 | 28 | 32 |
 | Path door lit before the person reaches it | 98 % | 99.6 % | 99.0 % | 99.5 % |
 | Path door dark, share of the time somebody is inside | | 0.28 % | 0.72 % | 0.50 % |
 | Path door ends within 60 s of back in bed | 95 % | 97.4 % | 94.7 % | 95.0 % |
@@ -410,25 +411,20 @@ to when "up" is told:
 No walk is later. On 92 hours "up" has the same 199 spells, none new and none
 later. The numbers of E27 were chosen on these walks.
 
-**What the two steps beside the bed let through:** 64 times in those 92 hours
-a dot met their condition. 58 went on to walk, 60 cm clear of the zone or 75
-cm from where they left it; 6 went back to rest, each with "up" already on. 17
-of the 64 started "up", and all 17 walked on. So the price named in §4.2 was
-not paid there once; three nights cannot show how rare it is.
+**The two steps beside the bed** started "up" 17 times in those 92 hours, and
+all 17 walked on (archive).
 
-**In the simulation** "up" within 1 s went from 62.6 / 78.2 / 79.9 % to 70.0 /
-82.6 / 84.8 % (one person / two, apart / two, together), its end within 60 s
-of back in bed from 85.3 / 79.0 / 80.6 % to 85.1 / 78.4 / 79.6 %. The nights
-are the same, but simulated sleepers never leave their zone: for what E27 lets
-through, the recording is the evidence.
+**In the simulation** "up" came within 1 s 4 to 7 points more often (archive).
+Simulated sleepers never leave their zone: for what E27 lets through, the
+recording is the evidence.
 
 **A rest zone drawn too small** makes starts of its own: with E27, 0 / 1 / 1 /
 3 new ones on the recording with 12 / 10 / 8 / 6 squares instead of 16.
 
 ### 6.6 Back into view (E28)
 
-Without the rule and with it, on the same 4,096 scenes of each set (one person
-/ two, apart / two, together):
+Without the rule and with it, at a wait of 60 s, on the same 4,096 scenes of
+each set (one person / two, apart / two, together):
 
 | | Without E28 | With it |
 | --- | --- | --- |
@@ -440,6 +436,19 @@ Both doors and the nights asleep are the same at every tick. On 92 hours of
 recording the doors are the same and "up" has the same 199 spells, four of
 them 0.25 to 13 s longer, 22 s in all. What counts as walking was chosen on
 these scenes. Whether a dot that stands far out is a person is not known.
+
+### 6.7 45 s instead of 60 s (D29)
+
+| | 60 s | 45 s |
+| --- | --- | --- |
+| 92 recorded hours: spells of "up", minutes | 199, 1,207 | 213, 1,163 |
+| ended and came back within 30 s | 20 times | 25 times |
+| "Up" ends on somebody who walks, per 1,000 walks | 0 / 0 / 1.5 | 0 / 0.9 / 1.0 |
+| "Up" ends within 60 s of back in bed | 84.8 / 77.8 / 79.2 % | 92.9 / 86.1 / 89.0 % |
+
+The walker rates rest on 3 walks at 60 s and 4 at 45 s, of 5,721: too few
+to rank the waits. The doors are the same at every tick, and so are the starts
+with everybody asleep (archive).
 
 ## 7. Reference and vectors
 
