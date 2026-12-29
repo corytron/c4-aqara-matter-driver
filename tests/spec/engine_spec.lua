@@ -44,7 +44,7 @@ local function play(h, e)
 			for i, p in ipairs(r[2]) do
 				dots[i] = { id = p[1], x = p[2], y = p[3], dyn = p[4], mms = p[5] }
 			end
-			e:reading(last, dots)
+			e:reading(last, dots, r[3]) -- r[3]: the sensor's stamp, where the scene's sensor gives one
 		end
 	end
 	e:advance(last)

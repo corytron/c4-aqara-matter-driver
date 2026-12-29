@@ -3,7 +3,8 @@
 Status: **approved by the maintainer**, 2026-12-25
 ([#5](https://github.com/corytron/c4-aqara-matter-driver/issues/5)); D19 to
 D25, the presence engine, on 2026-12-28
-([#47](https://github.com/corytron/c4-aqara-matter-driver/issues/47)). A change
+([#47](https://github.com/corytron/c4-aqara-matter-driver/issues/47)), D26
+with [#52](https://github.com/corytron/c4-aqara-matter-driver/issues/52). A change
 to a rule changes this page in the same pull request. The reasons are in the
 edge cases:
 [server](edge-cases-matter-server.md) (M), [sensor](edge-cases-fp400.md) (F, Z,
@@ -57,6 +58,7 @@ Q1 to Q3 of the draft became D12 to D14.
 | D23 | **The engine tells a person from a pet by the radar points of a walking dot.** It uses neither the sensor's target type nor AI person detection, so it works with that switched on or off. Nothing is a person at first sight, not even at a door somebody is counted behind. | With it on, the sensor called a person who left the bed interference; with it off, a pet is a person. And a pet turns up at a door while a person is behind it (`presence-engine.md` E18). |
 | D24 | **The engine's signals hold rather than dip, and a dot nobody stands behind lets go.** "Somebody is up" ends 60 s after the last walker, 3 min while somebody is counted behind a door. A dot that a reading shows outside a rest zone 2 min after its last sign of life, or in a room door's zone 10 s after it last moved, is ended as if the sensor had dropped it. | On two recorded days the signal ended and came back within 30 s 36 times with a 20 s hold, 7 times with these. The sensor left one dot on an empty floor for over two hours, and one in a closet's doorway that a cat walked off with while its person was inside. |
 | D25 | **Nobody before it has come away, and a dot that runs on one spot is a thing.** A dot first seen outside a rest zone counts for nothing until it is 50 cm from there; a room door's own zone still lights for it. A dot that stays on one spot without a pause, 300 new samples of 40 points or more, is ended and counted nowhere; who leaves its spot is a new dot. | A humidifier on wheels beside two doors held "somebody is up" for 35 minutes (`presence-engine.md` E21, #47). The sensor's own interference zone is drawn for one place and hides whoever stands in it. |
+| D26 | **A reading is timed by the sensor, and every reading is looked at.** What a dot is timed by is the difference of the sensor's own stamps; the moment a reading arrives decides only which step sees it. Of readings that arrive together, the rules look at each before the next counts. | Maintainer (#52): a busy controller must not change a verdict. One reading in 50 reached a controller up to 0.6 s late, the next right behind (P13). With such delays added to 55 recorded hours a result changed in 21 of 24 runs timed by arrival, in 7 by the stamp alone, in none with both rules (`presence-engine.md` E22). |
 
 ## 4. The bridge: Aqara Matter
 
@@ -418,7 +420,14 @@ What it answers, its rules and their numbers, and what was measured:
   re-link, and the role of a device whose zone was deleted counts for nothing.
 - **Signals:** somebody is up, for the room; for each door, lit, and how many
   people and unknown bodies are counted behind it.
-- **Time.** A reading counts from the moment it arrives. The rules run in steps
+- **Time.** A reading is timed by the sensor (D26): a dot's speed and how long
+  it has been still are measured between the sensor's stamps, and the moment a
+  reading arrives decides only which step sees it. The engine's own clock says
+  the time between two readings where a stamp is missing or ran backwards (the
+  sensor started again) and where the two clocks differ about it by more than
+  a minute. Where no step ran between two readings, the rules look at the
+  first before the second counts, as a step in which no time passes. The rules
+  run in steps
   of 0.25 s, driven by a timer that runs only while a signal is on, somebody is
   counted or a reading has not been looked at; an idle engine costs nothing.
   The engine adds up to 0.25 s to what it reports and nothing to the sensor's
@@ -432,8 +441,8 @@ What it answers, its rules and their numbers, and what was measured:
   State shows where things stand. No variable, event,
   condition or contact knows about it (D19). With Debug Mode on, the log
   also names each reading the engine is given, by the event's number, with
-  the engine's time for it: the reference can then be run on exactly what
-  this controller saw (#52).
+  the engine's time for it and the sensor's stamp: the reference can then be
+  run on exactly what this controller saw (#52).
 - **Failure.** Silence means nothing: a sensor with nobody moving sends nothing.
   While a sensor is out of reach the signals and counts stay (D12); once it
   counts as offline (D8) its dots are dropped without being counted anywhere.

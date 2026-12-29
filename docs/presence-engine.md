@@ -1,7 +1,8 @@
 # The presence engine: who is up, who is behind a door
 
 Status: **approved by the maintainer**, 2026-12-28 (#47, design contract
-§5.10, D19 to D25). The engine runs in **shadow mode** only: it writes to the
+§5.10, D19 to D25; D26, the sensor's time, with #52). The engine runs in
+**shadow mode** only: it writes to the
 log what it would report and changes nothing in Control4.
 
 ## 1. What it answers
@@ -27,6 +28,7 @@ plays which role.
 | Input | Where it comes from |
 | --- | --- |
 | Every positions reading: for each dot its number, x and y in cm, `dynPnts` and `mmsPnts` | the positions event of cluster 0x115FFC0C, as the Matter server reports it [sensor]. The driver already asks for it (design §5.6). While nobody moves the sensor sends nothing (978 gaps of more than 30 s in two days), but every request brings one reading, so with the engine on there is one at least every 60 s |
+| The sensor's own time for each reading | the time stamp of that event: milliseconds since the sensor started. Every one of 54,720 recorded readings had one, 301 ms after the one before at the median. It starts again with the sensor [sensor]. A stamp of another kind counts as none (§4.8) |
 | The squares of each zone | attribute 16 of cluster 0x115FFC0A on the room's endpoint: one entry per zone with its number and a bitmap of 20 rows of 16 squares of 50 cm, as base64 [sensor]. Row r is y from 50 r; bit b is x from −400 + 50 b. Of 3,641 positions recorded after the last change of the zones, 3,633 lay in the zone the bitmap gives; the other 8 lay exactly on a border between two squares |
 | Which zones are rest zones and doors | properties of the room's device (design §5.10) |
 | Where the sensor sits on its own grid | a property of the room's device, x and y in cm. A sensor mounted in a corner sits at a corner of its grid: at −400, 0 in the recorded room, where the points of 12,867 walking samples fall with the distance from that corner and would rise with the distance from 0, 0 [sensor]. Which attribute reports it is not verified (§8) |
@@ -68,11 +70,13 @@ those doors, and from simulated scenes built from those recordings (§6).
 | E19 | **A walker cuts the corner of a rest zone** | Size is forgotten after 10 s in the zone, not on entering it (§4.2) |
 | E20 | **A reading can repeat a dot's last sample** exactly (place and points): 0.1 % of the strong samples | It is no new measurement: no score counts it (§4.1) |
 | E21 | **A machine is a dot like a person.** A humidifier on wheels beside two doors returned about 90 points, sample after sample, for the 40 minutes it ran alone in the room (2 of its 7,832 samples had under 40), and its dot went to and fro inside 16 × 31 cm. That passed for a person: the room was "up" for 35 of those minutes. The sensor shows whoever stands beside the machine in the machine's dot, and whoever walks away from there can take its number along | Nobody before it has come away from where it was first seen (§4.4). A dot that stays on one spot and never pauses is a thing: the engine ends it and counts it nowhere, and somebody can step into its dot and out of it (§4.7) |
+| E22 | **Readings reach the engine late and in bunches.** On one controller 11 of 464 readings waited 0.16 to 0.64 s and the next came right behind; three times in three days a reading reached the recording computer 3 to 4 s late, with five or six behind it. None was lost. Timed by its arrival, a reading that waited makes a dot slow and the next one fast, and of readings that arrive together a step saw only the last: the door a dot was first seen at, or a dot's last reading at a door, was passed over | A reading is timed by the sensor's stamp, and every reading is looked at before the next one counts (§4.8, D26) |
 
 ## 4. The rules
 
 The numbers are in `tools/presence_ref.py`, which is the contract in code
-(D22). Times are counted in steps of 0.25 s.
+(D22). Times are counted in steps of 0.25 s, a dot's own times by the
+sensor's clock (§4.8).
 
 ### 4.1 Dots
 
@@ -212,6 +216,30 @@ one whose ground the new dot is first seen on, or else the one whose ground
 the spot is on. Back within 50 cm of the spot before it has come away from
 where it started anew, it is the thing again: the sensor moves a machine's dot
 about too.
+
+### 4.8 The sensor's time (D26)
+
+Two clocks meet in the engine. The **steps** run on the engine's own: every
+hold, every wait at a door and the forgetting of a count is a number of steps.
+A **dot's times** are times between readings: its speed (§4.1), how long it
+has been still, quiet or inside a rest zone (§4.2, §4.7). Those are the
+sensor's. Each reading is timed by the difference between its stamp and the
+stamp of the reading before; the moment it arrives decides only which step
+sees it.
+
+The engine's own clock says the time between two readings where one of them
+has no stamp, where the stamp ran backwards (the sensor started again), and
+where the two clocks differ about that time by more than 60 s.
+
+**Every reading is looked at.** When a reading arrives and no step has run
+since the one before, the two came in a bunch. The rules then look at the one
+before first, as a step would, but no time passes: no hold and no wait moves
+on. A change that look finds is told with the number of the step that is due
+next.
+
+Readings that arrive as the sensor sends them, 0.3 s apart, always have a
+step between them: the look never runs. With stamps that agree with the
+arrival the times are the same.
 
 ## 5. Two or more people (D20)
 
@@ -373,6 +401,69 @@ sooner because the machine by it passed for a person. It gains least:
 somebody who leaves it in the machine's dot is often not counted out in time
 (§8).
 
+### 6.3 Late readings (D26)
+
+**On a controller.** With the trace of #52, the readings one controller's
+engine was given on one evening, 464 in 19 minutes, were set against the same
+readings as a computer on the same network recorded them. The controller lost
+none. Against the sensor's stamps it got them 6 ms late at the median and
+22 ms at the 90th percentile, much as the computer did (6 and 15 ms), but
+0.5 s at the 99th (the computer: 0.03 s): 11 readings, 1 in 42, waited 0.16 to
+0.64 s, and what the sensor sent meanwhile came right behind. Given those
+readings at the controller's moments, the reference told the same 4 changes
+at the same steps as the controller.
+
+**On the recording.** 55 hours with 665 changes of a signal or a count were
+played through the reference 24 times with such stalls added by chance: a
+reading is the first of a stall as often as on the controller and waits as
+long as one of the 11 did, and the readings behind it arrive right after it.
+Each way of timing is compared with itself on the readings as recorded:
+
+| Stalls | In 24 runs | Timed by arrival | By the stamp | By the stamp, every reading looked at |
+| --- | --- | --- | --- | --- |
+| as measured | runs with a change gained or lost | 21 | 7 | 0 |
+| | changes gained or lost, per run | 31.0 | 3.8 | 0 |
+| | time a signal or a count was another, per run | 36 min | 5 min | 8 s |
+| three times as many | runs with a change gained or lost | 24 | 12 | 2 |
+| | changes gained or lost, per run | 89.8 | 11.0 | 0.2 |
+| | time a signal or a count was another, per run | 128 min | 11 min | 25 s |
+
+Timed by arrival, three quarters of that time is a count behind the path
+door: somebody who came out and was not counted out, until the count is
+forgotten. The stamp alone left the cases in which two readings arrive
+together and the step saw only the second. With stalls three times as many
+and twice as long, the two rules gain or lose 0.6 changes a run (72 s), and
+timing by arrival 207 (4.6 h).
+
+With no stall added the look changes nothing on the recording, and timing by
+the stamp instead of the recorder's arrival changes one of the 665 changes:
+somebody who steps out of the bathroom with weak returns is counted out by
+arrival and not by the stamp (§8, the speed window).
+
+**In the simulation.** 4,096 scenes of each set, the sensor stamping a reading
+every 0.25 s and a controller delivering them with the same stalls: 4.7 % of
+the readings arrive late, 13.6 % with three times as many. One person / two,
+apart / two, together:
+
+| | On time | Stalls as measured, by arrival | with D26 | Three times as many, by arrival | with D26 |
+| --- | --- | --- | --- | --- | --- |
+| "Up" within 1 s of the start of a walk from the bed | 66.0 / 78.3 / 80.8 % | 64.0 / 76.8 / 79.8 % | 65.0 / 77.4 / 80.2 % | 59.6 / 73.8 / 76.7 % | 62.2 / 75.5 / 78.4 % |
+| Path door lit before the person reaches it | 99.9 / 99.9 / 100 % | 99.3 / 99.7 / 100 % | 99.9 / 99.9 / 100 % | 98.7 / 98.3 / 98.9 % | 99.9 / 99.9 / 100 % |
+| Path door dark, share of the time somebody is inside | 0.04 / 0.06 / 0.00 % | 0.40 / 0.27 / 0.04 % | 0.04 / 0.06 / 0.00 % | 1.14 / 1.35 / 0.65 % | 0.04 / 0.06 / 0.00 % |
+| Path door ends within 60 s of back in bed | 98.3 / 96.2 / 97.4 % | 98.0 / 96.2 / 97.3 % | 98.3 / 96.2 / 97.4 % | 97.0 / 95.0 / 96.3 % | 98.3 / 96.2 / 97.4 % |
+| Room door lit within 1 s | 98.9 / 98.6 / 98.4 % | 98.9 / 98.0 / 98.4 % | 98.9 / 98.6 / 98.4 % | 98.0 / 98.0 / 98.1 % | 98.9 / 98.6 / 98.4 % |
+| Room door ends within 10 s of leaving | 69.3 / 72.3 / 79.5 % | 68.7 / 72.0 / 78.9 % | 69.3 / 72.3 / 79.5 % | 68.7 / 70.3 / 78.4 % | 69.3 / 72.3 / 79.5 % |
+| Scenes of 16,384 in which a signal gained or lost a spell | | 199 | 4 | 608 | 18 |
+
+With no stall the two rules give the signals of the rules before them on
+every step of every scene. With the measured stalls and D26, what a late
+reading shows is still told late by as much: that is the first light's loss.
+A hold that runs out within that fraction of a second ends a step early or
+goes on: the 4 scenes, and one more whose path door stayed lit 30 s longer.
+In every other scene no edge of a signal moved by more than 0.75 s. With
+everybody asleep "up" starts as often as on time (7.3 times per 30 nights in
+these 29 nights; timed by arrival 6.3 and 5.3).
+
 ## 7. Reference and vectors
 
 `tools/presence_ref.py` is the rules as a program; the simulator of §6 runs
@@ -382,19 +473,26 @@ dot left behind on the floor and at a door, a dot a cat walks off with, a cat
 that comes out of the bathroom while somebody is in there, a sensor out of
 reach, a machine beside a door, one that starts while somebody is behind that
 door, one in a closet's doorway, somebody who comes out of a door in a
-machine's dot, somebody whose dot stays on a machine in a doorway), one scene
+machine's dot, somebody whose dot stays on a machine in a doorway, a
+controller that holds the readings for 2.6 s as somebody gets up, goes into
+the bathroom and comes out, a sensor that starts again), one scene
 for each number that scenes nobody planned do not already pin down, and scenes
-nobody planned: 81 in all.
+nobody planned, twelve of them with readings that arrive late: 97 in all.
 `src/aqara_matter/aqara/engine.lua` must give the same signals and counts on
-every step of every scene. A mistake put into any of the 44 numbers on
-purpose changes at least one scene; a test makes sure of it. The vectors hold
+every step of every scene. A mistake put into any of the 45 numbers on
+purpose changes at least one scene; a test makes sure of it, and of the two
+rules of §4.8: without the stamps, without the look, or with the stamps
+believed across a restart, a scene tells another story. The vectors hold
 made-up rooms, never a recording.
 
-The Lua engine also gives the same result as the reference on every step of 52
-recorded hours (754,124 steps, the evening with the machine among them), in
-whatever order the dots of a reading are handed to it (the driver sorts them
-by distance), and on 1,200 simulated scenes with one and two people, pets and
-sleepers. `aqara/shadow.lua`, which runs the
+The Lua engine also gives the same result as the reference on every step of 81
+recorded hours (1,175,931 steps, every reading with its stamp, three restarts
+of the sensor and the evening with the machine among them), as recorded and
+with stalls added, up to ten times as many and four times as long as measured;
+in whatever order the dots of a reading are handed to it (the driver sorts them
+by distance); and on 1,200 simulated scenes with one and two people, pets and
+sleepers, their readings stamped and delivered with three times the measured
+stalls. `aqara/shadow.lua`, which runs the
 engine on the controller's clock with a timer for each step, shows the same
 changes at the same steps in every scene (`tests/spec/shadow_spec.lua`).
 
@@ -444,14 +542,27 @@ changes at the same steps in every scene (`tests/spec/shadow_spec.lua`).
   recorded machine's dot stayed within 31 cm for 40 minutes. A machine at the
   edge of a rest zone, or inside one, has not been tried: inside, the count
   does not run, and a dot first seen there has come away from the start.
-- **The same readings at other moments.** A verdict on a dot's size uses how
-  far it moved in how much time, and the time is the moment a reading arrives
-  (§5.10 of the contract). In the first half hour of the shadow run with E21
-  the engine on the controller and the reference over the recorded readings
-  agreed on 24 changes and differed on one count. The recorder gets a reading
-  6 ms late at the median and 47 ms at the 99th percentile; how the
-  controller gets them is being measured with the trace of #52. The sensor
-  stamps every reading with its own time, which the engine does not use.
+- **Late readings** (§6.3). Why a controller holds 1 reading in 42 for up to
+  0.6 s is not known: the network lost nothing, and the driver's log shows
+  nothing else at those moments. What a late reading shows is told late by as
+  much, and a hold that runs out within that time ends early or goes on (5 of
+  the 12,288 simulated scenes with people up): the holds count steps from the
+  moment the engine saw a walker, not from the sensor's time for them.
+- **The speed window sits on the sensor's pace.** A dot's speed is measured
+  against its oldest sample of the last 0.6 s (§4.1), and the sensor takes a
+  reading every 0.301 s: the window holds one earlier sample or two, depending
+  on a few milliseconds. The simulator's sensor reads every 0.25 s, where the
+  window always holds two, so the simulation does not show it. Not changed
+  with D26.
+- **A come-out that looks small at first is not counted out later.** Somebody
+  who steps out of a door with weak returns in the first samples is scored
+  small, the come-out that was waiting is dropped, and the count stays until
+  it is forgotten. Seen twice in three days: once under either way of timing,
+  and once only when timed by the stamp (§6.3).
+- **A sensor that starts again** and has by its next reading run longer than
+  before is believed, up to a minute's difference between the clocks (§4.8):
+  a dot's times can be off by that much, once. The readings of its first
+  minute or two arrive in one burst and are taken as they come.
 - Whether 2 min and 10 s are the right waits before the engine ends a dot
   itself (§4.7). In the 48 hours it ended 16 dots for showing no life and 13
   for standing still at the closet door, and the closet's minutes did not

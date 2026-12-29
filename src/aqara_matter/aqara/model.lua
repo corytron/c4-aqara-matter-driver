@@ -16,6 +16,7 @@
 --   model.positions(data)         { { x =, y =, zone =, id =, person =, reason =, dyn =, mms = }, ... }, nearest
 --                                 first; reason: the digit that says why it is about to go (F19); dyn and
 --                                 mms: its radar points, moving and nearly still (P8)
+--   model.stamp(data)             the sensor's own time for an event, ms since it started; nil when it gives none
 --
 -- What the server sends is checked before use: an empty value arrives as an
 -- empty table (C24), a wrong type counts as no value, nothing raises.
@@ -380,6 +381,12 @@ end
 
 function model.uptime(d)
 	return type(d) == "table" and d[2] == "0/51/2" and whole(d[3]) or nil
+end
+
+-- The sensor's own time for an event, in ms since it started (type 0); a
+-- stamp of any other kind is none to us.
+function model.stamp(d)
+	return type(d) == "table" and d.timestamp_type == 0 and whole(d.timestamp) or nil
 end
 
 function model.positions(d)

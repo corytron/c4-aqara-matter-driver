@@ -9,7 +9,8 @@
 --   e = engine.new({ rest = { { column, row }, ... },
 --                    doors = { { kind = engine.PATH or engine.ROOM, squares = { { column, row }, ... } }, ... },
 --                    sensor = { x, y }, t0 = ms })
---   e:reading(t, { { id =, x =, y =, dyn =, mms = }, ... })   every dot the sensor has right now
+--   e:reading(t, { { id =, x =, y =, dyn =, mms = }, ... }, stamp)   every dot the sensor has right now;
+--                       t: when it arrived; stamp: the sensor's own time for it (ms), or nil
 --   e:advance(t)        run the steps that are due at t
 --   e:skip(t)           the sensor was out of reach: its dots are dropped, counted nowhere
 --   e:idle()            nothing can change before the next reading
@@ -42,6 +43,7 @@ local RING_SQUARES = 1
 local PICKUP_SQUARES = 4
 
 -- The tracker's and the size test's numbers (cm, ms, radar points).
+local SLIP = 60000 -- about one gap, the sensor's clock is believed while the two clocks differ by no more than this
 local JUMP2 = 200 * 200
 local BACK, BACK_MIN = 600, 150
 local WALK2, ANY2 = 40 * 40, 8 * 8
@@ -204,6 +206,7 @@ function engine.new(o)
 	self.gone = {} -- dots that ended since the last step
 	self.asleep = {} -- the sensor's id -> where a dot stood when the engine ended it itself: { x, y, as a thing }
 	self.settled = false -- a step has run since the last reading
+	self.read_t, self.read_stamp, self.read_at = nil, nil, nil -- the reading before: arrival, stamp, its time
 	self.next = o.t0 or 0 -- when the next step is due
 	self.steps = 0
 	return self
@@ -599,9 +602,9 @@ local function walkers(self)
 end
 
 -- 5. The signals.
-local function signals(self, walker)
+local function signals(self, walker, tick)
 	local doors = self.doors
-	self.calm = walker and 0 or math.min(self.calm + 1, LONG_AGO)
+	self.calm = walker and 0 or math.min(self.calm + tick, LONG_AGO)
 	for i, dr in ipairs(doors) do
 		local strip = 2 + 2 * i
 		if dr.kind == PATH then
@@ -614,7 +617,7 @@ local function signals(self, walker)
 					person = true
 				end
 			end
-			dr.quiet = at and 0 or math.min(dr.quiet + 1, LONG_AGO)
+			dr.quiet = at and 0 or math.min(dr.quiet + tick, LONG_AGO)
 			if person then
 				dr.lit = true
 				self.up = true
@@ -630,7 +633,7 @@ local function signals(self, walker)
 				end
 			end
 			local entered = dr.went_in > 0 or dr.activity
-			dr.quiet = (at or entered) and 0 or math.min(dr.quiet + 1, LONG_AGO)
+			dr.quiet = (at or entered) and 0 or math.min(dr.quiet + tick, LONG_AGO)
 			if entered or shown then
 				dr.lit = true
 			end
@@ -671,7 +674,8 @@ local function signals(self, walker)
 	end
 end
 
-local function step(self)
+-- tick: 1, or 0 for a look, in which no time passes.
+local function step(self, tick)
 	for _, dr in ipairs(self.doors) do
 		dr.people0, dr.unknown0 = dr.people, dr.unknown
 		dr.went_in, dr.went_unknown, dr.came_out, dr.walked_out = 0, 0, 0, 0
@@ -682,7 +686,7 @@ local function step(self)
 	came_out(self)
 	count(self)
 	self.walker = walkers(self) -- for whoever writes the log: the rules do not read it
-	signals(self, self.walker)
+	signals(self, self.walker, tick)
 	for _, d in pairs(self.live) do
 		d.seen = true
 		d.had_moved = d.moved
@@ -711,7 +715,7 @@ local function run(self, t, included)
 			return
 		end
 		local before = self:signature()
-		step(self)
+		step(self, 1)
 		self.settled = true
 		self.steps = self.steps + 1
 		self.next = self.next + STEP
@@ -720,6 +724,41 @@ local function run(self, t, included)
 			self.changed(self, self.steps - 1)
 		end
 	end
+end
+
+-- No step has looked at the reading before, and here is the next: the
+-- readings came in a bunch. The rules look at the one before now, as a step
+-- would, but no time passes: nothing that only a late reading shows is passed
+-- over. What changes counts for the step that is due next.
+local function look(self)
+	local before = self:signature()
+	step(self, 0)
+	self.settled = true
+	if self.changed and self:signature() ~= before then
+		self.changed(self, self.steps)
+	end
+end
+
+-- The time a reading counts from: the sensor's. Everything a dot is timed by
+-- (its speed, how long it has been still, quiet or inside a rest zone) is the
+-- time between two readings, and that is the difference of the sensor's
+-- stamps: a reading that reaches the engine late has still measured what it
+-- measured. The engine's own clock says the time between two readings where
+-- one of them has no stamp, where the stamp ran backwards, and where the two
+-- clocks differ about it by more than a minute: the sensor started again, or
+-- a clock was set.
+local function time_of(self, t, stamp)
+	local at = t
+	if self.read_t ~= nil then
+		local gap = math.max(t - self.read_t, 0)
+		local before = self.read_stamp
+		if stamp ~= nil and before ~= nil and stamp >= before and abs(stamp - before - gap) <= SLIP then
+			gap = stamp - before
+		end
+		at = self.read_at + gap
+	end
+	self.read_t, self.read_stamp, self.read_at = t, stamp, at
+	return at
 end
 
 -- One dot of a reading.
@@ -760,9 +799,15 @@ local function target(self, t, id, x, y, pts)
 	sample(self, d, t, x, y, pts)
 end
 
--- One positions reading: every dot the sensor has right now.
-function E:reading(t, targets)
+-- One positions reading: every dot the sensor has right now. t: when it
+-- arrived, on the engine's clock: that decides which step sees it. stamp: the
+-- sensor's own time for it, in ms on the sensor's clock, where it gives one.
+function E:reading(t, targets, stamp)
 	run(self, t, false)
+	if not self.settled then
+		look(self)
+	end
+	t = time_of(self, t, stamp)
 	local ids = {}
 	for _, p in ipairs(targets) do
 		ids[p.id] = true
