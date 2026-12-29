@@ -63,8 +63,10 @@ listed; what a prerelease brought is in the release that follows it.
   has moved 50 cm from where it was first seen, and one that never pauses is
   named in the log as a thing and ignored (#47). Somebody who comes out of a
   Path Door and looks small for the first steps is counted out once they look
-  like a person, so the door does not stay in use for half an hour (#58). The
-  engine times each
+  like a person, so the door does not stay in use for half an hour (#58).
+  Somebody who steps off a bed is up about a quarter of a second sooner: their
+  first steps beside the bed now count once they are 30 cm away from it (#60).
+  The engine times each
   reading by the sensor's own clock and looks at every reading, so who it
   takes for a person and whom it counts no longer depends on how promptly a
   busy controller hands the readings over; what a late reading shows is still

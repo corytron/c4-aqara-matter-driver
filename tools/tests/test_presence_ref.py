@@ -47,6 +47,7 @@ MISTAKES = dict(
     FAR=440 * 440,
     BESIDE2=50 * 50,
     GATE2=40 * 40,
+    CARRY_MS=1500,
     SPOT2=55 * 55,
     MOVED2=85 * 85,
     QUICK2=85 * 85,
@@ -298,6 +299,51 @@ class Stories(unittest.TestCase):
         later = [(k * ref.STEP, (s[UP], s[PATH_LIT], s[PATH_PEOPLE])) for k, s in e.changes if k * ref.STEP > 200000]
         self.assertEqual(later[0], (208250, (True, True, 0)), "counted out at the first sample of 150 points")
         self.assertEqual(later[1:], [(230250, (True, False, 0)), (270250, (False, False, 0))], "and the door is free")
+
+    def test_who_steps_off_a_bed_is_up_at_their_first_sample_30_cm_out(self):
+        # Out of the rest zone at 31.5 s; samples of 150 points at 0, 16 and 33 cm, 0.25 s apart.
+        changes = changed("somebody steps off the bed")
+        self.assertEqual(changes[0], (32000 // ref.STEP, (True, False, 0, 0, False, 0, 0)), "at the third of them")
+        with mock.patch.object(ref, "CARRY_MS", -1):  # the first two dropped: it takes a second one past the gate
+            self.assertEqual(changed("somebody steps off the bed")[0][0], 32500 // ref.STEP)
+
+    def test_a_sleeper_whose_dot_strays_25_cm_out_of_the_rest_zone_raises_nothing(self):
+        name = "a sleeper turns over and their dot strays 25 cm out of bed"
+        self.assertEqual(told(name), [], "three walking samples of 150 points, none of them 30 cm out")
+        with mock.patch.object(ref, "GATE2", 20 * 20):
+            self.assertNotEqual(told(name), [], "the gate is what keeps it so")
+
+    def test_a_pet_that_leaves_a_bed_with_the_sleepers_returns_raises_nothing(self):
+        # 150 points at 0, 11 and 23 cm out, 25 points from 30 cm on: what was held back is dropped, not added.
+        name = "a cat jumps off the bed, and its first samples are the sleeper's"
+        self.assertEqual(told(name), [])
+        room, scene = next((room, s) for n, room, s in ref.scripted() if n == name)
+        cfg = ref.ROOMS[room]
+        e = ref.Engine(cfg["rest"], cfg["doors"], cfg["sensor"], t0=0)
+        held = []
+        for r in scene.out:
+            e.reading(r[0], [tuple(v) for v in r[1]])
+            e.advance(r[0])
+            held += [(r[0], d.held, d.e_side) for d in e.live.values() if 31500 <= r[0] <= 32300]
+        self.assertEqual(held, [(31500, 1.0, 0.0), (31750, 2.0, 0.0), (32000, 3.0, 0.0), (32283, 0.0, -1.0)])
+
+    def test_weak_first_returns_off_a_bed_count_for_nothing_and_what_was_held_ends_with_the_rest(self):
+        # The turn of the scene above leaves 3 points held; back in the rest zone they are gone. Out again at 62.75 s
+        # with 38 points at 0 and 16 cm, then 150 points at 33 and 49 cm (63.25 and 63.5 s).
+        changes = changed("a sleeper turns over, and later steps off the bed returning little at first")
+        self.assertEqual(changes[0], (63500 // ref.STEP, (True, False, 0, 0, False, 0, 0)), "the second of a person")
+
+    def test_what_was_held_back_is_the_sum_of_strong_and_weak(self):
+        # 150 points at 0 cm, 38 at 16 cm, then 150 at 33 cm (32 s) and 49 cm (32.25 s): 1.12 points, then 2.12.
+        changes = changed("on the way to the gate a strong and a weak sample weigh against each other")
+        self.assertEqual(changes[0][0], 32250 // ref.STEP)
+
+    def test_what_a_dot_returned_at_the_bedside_counts_for_2_s(self):
+        in_time = changed("number: 1.75 s after leaving the bed, the first steps still count")
+        self.assertEqual(in_time[0][0], 33250 // ref.STEP)
+        # Out of the rest zone at 31.5 s, 33 cm out at 34.75 s: that sample counts alone, and the next one settles it.
+        too_late = changed("a dot hangs about at the bedside for 3 s before it walks on")
+        self.assertEqual(too_late[0][0], 35000 // ref.STEP)
 
     def test_at_the_door_it_came_out_of_one_good_return_is_enough_once_it_has_come_away(self):
         changes = changed("somebody stands in the bathroom's doorway before walking on")

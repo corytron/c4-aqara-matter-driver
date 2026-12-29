@@ -50,6 +50,7 @@ local WALK2, ANY2 = 40 * 40, 8 * 8
 local BAND0, BAND1, BAND_REST, FAR = 50 * 50, 380 * 380, 450 * 450, 450 * 450
 local BESIDE2 = 60 * 60
 local GATE2 = 30 * 30
+local CARRY_MS = 2000 -- what a dot returned on its way there counts if it got there within this of leaving its rest
 local SPOT2 = 50 * 50 -- one spot: closer than this to where a dot was first seen, or to where its steady count began
 local MOVED2 = 75 * 75
 local QUICK2, QUICK_MS = 75 * 75, 4000
@@ -230,6 +231,7 @@ local function dot(id, x, y, woken, away)
 		far = false, -- beyond 4.5 m from the sensor
 		e_walk = 0, verdict = 0, was_big = false, -- the main score: walking samples clear of a rest zone
 		e_side = 0, side_big = false, -- the same, counting beside the rest zone too
+		held = 0, -- what it returned beside the rest zone before it had come 30 cm
 		e_quick = 0, quick = 0, -- every moving sample: one good one is enough (used at a room door)
 		e_lean = 0, lean = false, -- every moving sample, scaled by range: the returns so far lean small
 		last_move = nil, -- when it last moved at all
@@ -374,7 +376,7 @@ local function sample(self, d, t, x, y, pts)
 	end
 	if inside or (beside and t - d.last_move >= STILL_MS) then
 		d.out = false
-		d.e_side, d.side_big = 0, false
+		d.e_side, d.side_big, d.held = 0, false, 0
 		d.quick_off = false
 		return
 	end
@@ -390,12 +392,22 @@ local function sample(self, d, t, x, y, pts)
 		d.quick_off = true
 	end
 	-- The bed-side score: also beside the rest zone (out to 4.5 m there), once
-	-- the dot has come 30 cm.
-	local scored = (band or (beside and BAND0 <= r2 and r2 < BAND_REST)) and walking
-	if fresh and scored and (not beside or d.come2 >= GATE2) then
-		d.e_side = clamp(d.e_side + (strong and BIG + LIMIT or add), -LIMIT, LIMIT)
-		if d.e_side >= BIG then
-			d.side_big = true
+	-- the dot has come 30 cm. What it returned on the way is held back, and
+	-- counts with its first sample from there on if that one is a person's by
+	-- itself and the dot left its rest no more than 2 s ago: somebody stepping
+	-- off a bed (E24).
+	if fresh and (band or (beside and BAND0 <= r2 and r2 < BAND_REST)) and walking then
+		if beside and d.come2 < GATE2 then
+			d.held = d.held + add
+		else
+			if add >= 1.0 and d.held > 0 and t - d.ot <= CARRY_MS then
+				add = add + d.held
+			end
+			d.held = 0
+			d.e_side = clamp(d.e_side + (strong and BIG + LIMIT or add), -LIMIT, LIMIT)
+			if d.e_side >= BIG then
+				d.side_big = true
+			end
 		end
 	end
 end
