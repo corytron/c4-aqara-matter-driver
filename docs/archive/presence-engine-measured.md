@@ -342,3 +342,164 @@ driver's log showed nothing else. From §6.3: with three times as many stalls
 a signal gained or lost a spell in 608 scenes timed by arrival and in 18 with
 D26, and "up" within 1 s of the start of a walk falls by 0.6 to 1 point with
 the stalls as measured.
+
+## Moved here with the first light in two steps (E27; #70)
+
+Section numbers and "now" are those of the rules before E27.
+
+**From §6.3, late readings (D26).**
+
+**On a controller.** With the trace of #52, the 464 readings one controller's
+engine was given in 19 minutes of one evening were set against the same
+readings as a computer on the same network recorded them. The controller lost
+none. Against the sensor's stamps it got them 6 ms late at the median but
+0.5 s at the 99th percentile (the computer: 0.03 s): 11
+readings, 1 in 42, waited 0.16 to 0.64 s, and what the sensor sent meanwhile
+came right behind. Given those readings at the controller's moments, the
+reference told the same 4 changes at the same steps as the controller.
+
+**On the recording,** 55 hours with 665 changes of a signal or a count,
+played 24 times with such stalls added by chance: timed by arrival a run
+gained or lost 31 changes, and a signal or a count was another for 36 min; by
+the stamp alone 3.8 changes and 5 min; with every reading looked at as well
+none, and 8 s. With three times as many stalls: 90, 11 and 0.2 changes a run.
+
+**In the earlier simulation** with those stalls (4.7 % of the readings late)
+a signal gained or lost a spell in 199 of 16,384 scenes timed by arrival and
+in 4 with D26. Both tables are in the archive.
+
+**From §6.4, coming out small (E23).**
+
+**On the recording,** 57 hours with the zones as they are now: the path door's
+signal is on for 422 min instead of 508. Three spells of 31, 77 and 56 min,
+each a count left standing until it was forgotten, become 1.4, 23 and 48, and
+4 min. The room door's spells are the same, and "up" is on for 444 min instead
+of 458: it is no longer held for those counts.
+
+**In the earlier simulation** (archive) the path door ended within 60 s of
+back in bed in 0.7 to 2.1 % more of the walks, "up" in 0.7 to 1.9 % more, and
+0.5 more of 1,000 walks of two people together lost their "up": weak walkers
+whom a standing count no longer covers. Nothing else changed, and in the
+2,181 visits with a cat at the path door the door's signal was the same on
+every step while the person was inside.
+
+**From §6.5, first light with E24 and E26.**
+
+**On the recording,** 58 hours at the sensor's own pace, the 30 walks from the
+bed that begin with "up" off and leave the bedside, timed to the millisecond
+from when the dot last stood still to when "up" is told: within 0.5 / 1 /
+1.5 / 2 s in 20 / 67 / 90 / 93 %, at the median after 0.89 s. Told at the
+next step, as before E26, it was 10 / 50 / 83 / 93 % and 1.08 s, and before
+E24 7 / 37 / 77 / 93 % and 1.18 s. E26 changes no spell: 534 of the
+recording's 842 changes are told at their reading, and §6.2 stands (archive).
+With E24 13 walks are up sooner, by 0.38 s on average, and none later; those
+that take longest return little all the way, on the far side of the bed (E6).
+"Up" has the same 136 spells: no start is new. With the
+rest zone as it was drawn for the first two days, 10 squares that leave the
+bed's edges out, one start is new: somebody standing at the bedside in the
+evening. With zones drawn too small on purpose one start is new in three
+replays: somebody who moved 34 cm out of a head-half zone and back.
+
+A gate of 15 cm gives the same first light with less protection, and with no
+gate a sleeper's turn at the edge of the 10-square zone is a start (#60).
+
+**In the simulation,** 4,096 scenes of each set (one person / two, apart /
+two, together): "up" within 1 s of the start of a walk from the bed in 62.6 /
+78.2 / 79.9 % instead of 49.0 / 68.6 / 71.1 %, for one person much as on the
+recording; the earlier simulation gave 66 % for the rules that have 50 %
+there. "Up" ends within 60 s of back in bed in 85.5 / 79.2 / 80.7 % instead
+of 85.8 / 79.6 / 81.5 %: somebody who settles into bed with a turn 30 cm out
+of the zone is up once more. On no step of 16,384 scenes is "up" off where it
+was on. No more walkers are lost, the path door is lit
+in time in 0.1 to 0.6 % more of the visits, the room door and the nights
+asleep are the same, but simulated sleepers never leave their zone: for what
+the gate protects, the recording is the evidence.
+
+**From §6.1, what changed between the first rules and those before E27.**
+
+Of the 83 spells of a door's signal under the first rules, 82 start at the same
+step now; six are new, four of them the visits of E25. What changed, each
+difference looked up in the raw readings: a dot frozen on an empty floor (E16),
+a pet that walked off with a person's dot (E17), something at the bathroom door
+that never returned like a person (E18), a person counted behind the closet
+door whom nobody saw walk there (E25), and seven starts for people walking out
+of a door that come about a second later. Each of them:
+first part of this page.
+
+**From §6.1, the labelled walks (told at the step, before E26).**
+
+The walks of the 31 hours that the sensor's own AI detection had labelled
+were cut out of the recording. A walk from the bed starts when its dot last
+stood still at the bed. "Up" came within 1 / 2 / 3 s of that in 84 / 98 /
+100 % of 91 walks; of the 36 that began with the signal off, in 58 / 94 /
+100 %. The path door was lit when a walker was lost at it, 66 times of 66. The
+room door lit within 1 s of a dot reaching its strip 34 times of 35; the one
+was a weak dot first seen at the door.
+
+**From §6.2, "up" with everybody asleep.**
+
+- **"Up" with everybody asleep:** 5 of the 8 starts are one recorded pet of
+  15 that returns 64 to 101 points for five samples from the bedside to the
+  path door, which it lights too; 3 are made-up pets leaving the bed with a
+  real pet's strongest returns. On the recording that pet started nothing: the
+  sensor left out a reading among those samples. One of three recorded nights
+  had a start that nothing proves (§8). A room door lights for a pet on
+  purpose (§4.5).
+
+**From §7, the Lua engine against the reference before E27.**
+
+The Lua engine also gives the same result as the reference on every step of 85
+recorded hours (1,218,869 steps, every reading with its stamp, three restarts
+of the sensor and the evening with the machine among them), as recorded and
+with stalls added, up to ten times as many and four times as long as measured;
+in whatever order the dots of a reading are handed to it (the driver sorts them
+by distance); and on 1,200 simulated scenes with one and two people, pets and
+sleepers, their readings stamped and delivered with three times the measured
+stalls. 
+
+**From §8, the speed window.**
+
+- **First light** (§6.5). The speed window of 0.6 s, twice the sensor's pace
+  of 0.30 s, is not what holds it back: 0.45 and 0.7 s give the same starts
+  on the recording.
+
+**From §6.1, the evening with the machine.**
+
+**The evening with the machine** came after those 48 hours: with E21 its dot
+is a thing 91 s after its first sample and nothing starts while it is alone;
+on the 48 hours E21 moves 7 of the 101 starts of "up", six by 0.25 to 1 s and
+one by 9.25 s (archive).
+
+**From §6.2, the room door ending in time.**
+
+- **The room door ending in time:** somebody who went in person-sized and
+  walks out returning like a pet leaves the count standing until it is
+  forgotten (E10): one simulated visit in five to eight. On the recording, of
+  24 dots that walked out with somebody counted behind the door, 22 were
+  counted out within 6 s and two after 23 and 33 s. The time runs to the
+  first dark moment after the visitor left, where the door was lit before
+  (#64).
+
+**From §6.2, pets at the doors in the scenes.**
+
+In two simulated visits in five a cat is at the path door while the person is
+inside (11 recorded tracks). No scene has a pet at a room door while somebody
+is behind it.
+
+**From §6, the recording.**
+
+**The recording:** 48 hours of one bedroom between two changes of its zones
+(two people, cats, a bathroom door and a closet door near the sensor), played
+through the reference reading by reading. The rest zone is the bed as its
+owner drew it at the end of those hours, 16 squares; while they ran, the zone
+had 10 of them. Nobody wrote down what happened in those hours. What a dot was
+is read from the dots themselves, and from how many person-sized dots went
+through a door each way.
+
+**From §6.2, with a machine in the room.**
+
+**With a machine in the room,** at six places and once switching on and off,
+"up" never starts for it, and every walk and door is as without it, except in
+a room door's strip: there the door lights for 93 s (median) each time it
+starts, and somebody who leaves in its dot is often not counted out in time
+(§8, archive).
