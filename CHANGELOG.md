@@ -48,8 +48,14 @@ listed; what a prerelease brought is in the release that follows it.
   positions who is up and walking about a room and who is behind a door, for two
   or more people, and tells a person from a pet. Give each zone a **Zone Role**
   (Rest, Path Door, Room Door) and set **Presence Engine** to Shadow on the
-  room's device. For now it only shows what it would report, in **Engine
-  State** and in the log, and changes nothing that programming can see. Its
+  room's device. In Shadow it only shows what it would report, in **Engine
+  State** and in the log, and changes nothing that programming can see. Set to
+  **On**, programming hears it too: the room's device gets the variable
+  Somebody Up with the events Somebody Is Up and Nobody Is Up, and the device
+  of each door's zone gets Door In Use and People Behind Door with the events
+  Door In Use and Door Free. When the engine stops speaking for a device, a
+  signal that was on ends with its event, so a light raised on it comes down
+  again (#55). Its
   signals hold for a minute after the last walker instead of dipping, a dot the
   sensor leaves where nobody is stops counting after two minutes, and a pet at
   a door is not taken for the person behind it. A machine that runs on one

@@ -778,7 +778,7 @@ describe("the presence devices", function()
 			for _, d in ipairs(t.c4:PersistGetValue("devices")) do
 				kept[d.zone] = { d.engine, d.at, d.role }
 			end
-			assert.same({ [0] = { true, "-400,0" }, [1] = { nil, "0,0", "rest" } }, kept)
+			assert.same({ [0] = { "shadow", "-400,0" }, [1] = { nil, "0,0", "rest" } }, kept)
 
 			t.click("Log Diagnostics", {})
 			assert.equal(1, logged(t, "presence engine (shadow): Up: no"))
@@ -835,7 +835,8 @@ describe("the presence devices", function()
 				table.remove(shown, 1)
 			end
 			assert.same(wanted, shown)
-			assert.truthy(table.concat(wanted, "; "):find("Up: yes. Zone 1: lit, 1 person; Up: yes. Zone 1: lit; ", 1, true))
+			assert.truthy(table.concat(wanted, "; "):find("Up: yes. Zone 1: in use, 1 person; Up: yes. Zone 1: in use; ", 1,
+				true))
 			assert.equal("Up: no. Zone 1: off", t.row(ROOM, "Engine State"))
 			assert.equal(#wanted - 1, logged(t, "presence engine: Up:"), "every change is in the log, once")
 			assert.equal(1, logged(t, "[zone 1: 1 person in"))
@@ -1013,6 +1014,189 @@ describe("the presence devices", function()
 			t.dev[ROOM].Properties["Engine State"] = "" -- as after a restart of the device's driver
 			t.late(ROOM)
 			assert.equal("Up: no. Zone 1: off", t.row(ROOM, "Engine State"))
+		end)
+
+		-- D27: in On programming hears the signals, on the devices that are there.
+		describe("switched to On", function()
+			local INSIDE = "Up: yes. Zone 1: in use, 1 person"
+
+			local function on(t, mode)
+				zone_map(t, CLOSET)
+				property(t.dev[ZONE], "Zone Role", "Room Door")
+				property(t.dev[ROOM], "Sensor Position (cm)", "-400, 0")
+				property(t.dev[ROOM], "Presence Engine", mode or "On")
+				t.pump()
+			end
+			-- The scene's readings from one to another; `at` is the time reached before, and after.
+			local function play(t, first, last, at)
+				for i = first, last do
+					local r = scene.readings[i]
+					t.pass(r[1] - at)
+					at = r[1]
+					reading(t, r[2])
+				end
+				return at
+			end
+			-- Up to the reading after which somebody is counted in the closet.
+			local function inside(t)
+				local i, at = 0, 0
+				repeat
+					i = i + 1
+					at = play(t, i, i, at)
+				until t.row(ROOM, "Engine State") == INSIDE
+				return i, at
+			end
+			-- Somebody Up of the room's device; Door In Use and People Behind Door of the zone's.
+			local function signals(t)
+				return table.concat({ var(t, ROOM, "Somebody Up"), var(t, ZONE, "Door In Use"),
+					var(t, ZONE, "People Behind Door") }, " ")
+			end
+			-- Every event of the two devices from now on: the device, the event, and the signals at that moment.
+			local function watch(t)
+				local seen = {}
+				for _, id in ipairs({ ROOM, ZONE }) do
+					local c4 = t.dev[id].C4
+					local fire = c4.FireEventByID
+					function c4:FireEventByID(number)
+						seen[#seen + 1] = table.concat({ id == ROOM and "room" or "zone", number, signals(t) }, " ")
+						return fire(self, number)
+					end
+				end
+				return seen
+			end
+
+			it("tells programming who is up and which door is in use, the variable before the event", function()
+				local t = added()
+				local seen = watch(t)
+				on(t)
+				assert.is_true(logged(t, "presence engine: started with its signals in programming") > 0)
+				assert.equal(0, logged(t, "started in shadow mode"))
+				assert.equal("0 0 0", signals(t))
+				local said = { t.said(ROOM), t.said(ZONE) }
+				local at = play(t, 1, #scene.readings, 0)
+				t.pass(60000)
+				assert.truthy(at > 0)
+				assert.same({
+					"room 16 1 0 0", -- Somebody Is Up
+					"zone 18 1 1 0", -- Door In Use: somebody stands in the closet's doorway
+					"zone 19 1 0 0", -- Door Free: out again, and nobody behind it
+					"room 17 0 0 0", -- Nobody Is Up
+				}, seen)
+				local behind = {}
+				for _, call in ipairs(t.dev[ZONE].C4.calls_to("SetVariable")) do
+					if call[1] == "People Behind Door" then
+						behind[#behind + 1] = call[2]
+					end
+				end
+				assert.same({ "0", "1", "0" }, behind, "the first word, then counted in and out: no event of its own")
+				assert.equal("Up: no. Zone 1: off", t.row(ROOM, "Engine State"))
+				assert.same(said, { t.said(ROOM), t.said(ZONE) }, "the sensor's own signals are not touched")
+				t.click("Log Diagnostics", {})
+				assert.equal(1, logged(t, "presence engine (on): Up: no. Zone 1: off"))
+			end)
+
+			it("says nothing to programming in Shadow, and ends what was on when it leaves On", function()
+				local t = added()
+				local seen = watch(t)
+				on(t, "Shadow")
+				local i, at = inside(t)
+				assert.same({}, seen)
+				assert.equal("0 0 0", signals(t))
+				local starts = logged(t, "presence engine: started ")
+
+				property(t.dev[ROOM], "Presence Engine", "On") -- somebody is in the closet at this moment
+				t.pump()
+				assert.same({ "room 16 1 0 0", "zone 18 1 1 1" }, seen)
+				assert.equal(INSIDE, t.row(ROOM, "Engine State"), "the engine went on as it was")
+				assert.equal(starts, logged(t, "presence engine: started "))
+				assert.equal(1, logged(t, "presence engine: its signals go to programming from now on"))
+
+				property(t.dev[ROOM], "Presence Engine", "Shadow")
+				t.pump()
+				assert.same({ "room 16 1 0 0", "zone 18 1 1 1", "room 17 0 1 1", "zone 19 0 0 0" }, seen)
+				assert.equal(INSIDE, t.row(ROOM, "Engine State"))
+				play(t, i + 1, #scene.readings, at)
+				t.pass(60000)
+				assert.equal(4, #seen, "the rest of the scene is the log's alone")
+				assert.equal("Up: no. Zone 1: off", t.row(ROOM, "Engine State"))
+			end)
+
+			it("ends what was on when the engine starts again, stops or loses its door", function()
+				-- Another place for the sensor: the engine starts again with nobody counted.
+				local t = added()
+				local seen = watch(t)
+				on(t)
+				inside(t)
+				assert.same({ "room 16 1 0 0", "zone 18 1 1 0" }, seen)
+				assert.equal("1 1 1", signals(t))
+				property(t.dev[ROOM], "Sensor Position (cm)", "400, 0")
+				t.pump()
+				assert.same({ "room 16 1 0 0", "zone 18 1 1 0", "room 17 0 1 1", "zone 19 0 0 0" }, seen)
+				assert.equal("Up: no. Zone 1: off", t.row(ROOM, "Engine State"))
+
+				-- An error of its own.
+				t = added()
+				seen = watch(t)
+				on(t)
+				inside(t)
+				local theirs = require("aqara.shadow") -- the bridge's own, loaded with it
+				local reading_was = theirs.reading
+				finally(function() theirs.reading = reading_was end)
+				theirs.reading = function() error("a rule broke") end
+				reading(t, scene.readings[1][2])
+				theirs.reading = reading_was
+				assert.equal("Stopped by an error: see the Lua output", t.row(ROOM, "Engine State"))
+				assert.same({ "room 16 1 0 0", "zone 18 1 1 0", "room 17 0 1 1", "zone 19 0 0 0" }, seen)
+
+				-- The zone is no door any more.
+				t = added()
+				seen = watch(t)
+				on(t)
+				inside(t)
+				property(t.dev[ZONE], "Zone Role", "None")
+				t.pump()
+				assert.same({ "room 16 1 0 0", "zone 18 1 1 0", "room 17 0 1 1", "zone 19 0 0 0" }, seen)
+				assert.equal("Up: no", t.row(ROOM, "Engine State"))
+
+				-- Off.
+				t = added()
+				seen = watch(t)
+				on(t)
+				inside(t)
+				property(t.dev[ROOM], "Presence Engine", "Off")
+				t.pump()
+				assert.same({ "room 16 1 0 0", "zone 18 1 1 0", "room 17 0 1 1", "zone 19 0 0 0" }, seen)
+				assert.equal("Off", t.row(ROOM, "Engine State"))
+			end)
+
+			it("fires nothing by itself when a device starts again, and nothing twice", function()
+				local t = added()
+				local seen = watch(t)
+				on(t)
+				local i, at = inside(t)
+				assert.equal(2, #seen)
+				local sent = #t.c4.calls_to("SendToDevice")
+				t.late(ZONE) -- the zone's driver starts again: it says hello and is told where things stand
+				t.late(ROOM)
+				assert.is_true(#t.c4.calls_to("SendToDevice") > sent)
+				assert.equal(2, #seen, "what it stored is what it hears")
+				assert.equal("1 1 1", signals(t))
+				play(t, i + 1, #scene.readings, at)
+				t.pass(60000)
+				assert.same({ "room 16 1 0 0", "zone 18 1 1 0", "zone 19 1 0 0", "room 17 0 0 0" }, seen)
+			end)
+
+			it("ends what was on for a device that is let go", function()
+				local t = added()
+				local seen = watch(t)
+				on(t)
+				inside(t)
+				t.c4:Unbind(ZONE, 1)
+				t.pump()
+				assert.equal("Not connected to the Aqara Matter driver", t.row(ZONE, "Status"))
+				assert.equal("zone 19 1 0 0", seen[#seen])
+				assert.equal("0", var(t, ZONE, "People Behind Door"))
+			end)
 		end)
 	end)
 end)

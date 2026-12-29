@@ -1,13 +1,16 @@
--- One sensor's presence engine in shadow mode (docs/design.md section 5.10):
--- makes aqara/engine.lua from the zones the owner gave a role, hands it the
+-- One sensor's presence engine (docs/design.md section 5.10): makes
+-- aqara/engine.lua from the zones the owner gave a role, hands it the
 -- readings, runs its steps, and says what changed: in the log, and in one text
--- for the room's device. It changes nothing else (D19). No Control4 calls.
+-- for the room's device. In shadow mode that is all (D19); in On its owner is
+-- told as well, and asks for the signals (D27). No Control4 calls.
 --
 --   local s = shadow.new({
 --     timer = f(ms, fn) -> { Cancel = }, now = f() -> ms, log =,
 --     show = f(text),      Engine State of the room's device; only when the text changes
 --     failed = f(error),   a step raised an error: the engine has stopped
+--     signals = f(),       optional; in On: a signal or a count has changed, before it is logged
 --   })
+--   s:live(on)             On or shadow; the engine goes on as it is. Before setup(), so that the start says which
 --   s:setup(nil, "Off")    not running, and why
 --   s:setup({ at = { x, y },
 --             zones = { [zone] = { role = "rest" or "path" or "room", squares = { { column, row }, ... } } },
@@ -18,6 +21,7 @@
 --   s:offline()            the sensor counts as offline (D8): its dots are dropped
 --                          with log.enabled("debug") both are named in the log with the engine's time,
 --                          a reading with its stamp as well
+--   s:signals()            in On, while it runs: { up =, doors = { [zone] = { use =, people = } } }; nil otherwise
 --   s:again()              the room's device has started: it is told the text again
 --   s:lines()              for the diagnostics
 --   s:stop()
@@ -65,12 +69,12 @@ local function many(n, one, more)
 	return n .. " " .. (n == 1 and one or more)
 end
 
--- "Up: yes. Zone 4: lit, 1 person. Zone 5: off"
+-- "Up: yes. Zone 4: in use, 1 person. Zone 5: off"
 function shadow:_text()
 	local e = self.engine
 	local out = { "Up: " .. (e.up and "yes" or "no") }
 	for i, d in ipairs(e.doors) do
-		local s = "Zone " .. self.doors[i].zone .. ": " .. (d.lit and "lit" or "off")
+		local s = "Zone " .. self.doors[i].zone .. ": " .. (d.lit and "in use" or "off")
 		if d.people > 0 then
 			s = s .. ", " .. many(d.people, "person", "people")
 		end
@@ -119,7 +123,11 @@ function shadow:_why()
 	return table.concat(out, "; ")
 end
 
+-- Programming is told first (D14), then the log and the text.
 function shadow:_changed()
+	if self.on and self.o.signals then
+		self.o.signals()
+	end
 	local text, why = self:_text(), self:_why()
 	self.changes = self.changes + 1
 	self.o.log.always("presence engine: %s%s", text, why ~= "" and " [" .. why .. "]" or "")
@@ -251,9 +259,38 @@ function shadow:setup(cfg, why)
 		self.o.log.always("presence engine: dot %s at %d, %d (%s) %s: ended", tostring(d.id), d.x, d.y,
 			self:_where(d.zone), still and "stood still for 10 s" or "showed no life for 2 min")
 	end
-	self.o.log.always("presence engine: started in shadow mode, sensor at %d, %d; %s", cfg.at[1], cfg.at[2],
+	self.o.log.always("presence engine: started %s, sensor at %d, %d; %s",
+		self.on and "with its signals in programming" or "in shadow mode", cfg.at[1], cfg.at[2],
 		#said > 0 and table.concat(said, ", ") or "no zone has a role")
 	self:_show(self:_text())
+end
+
+-- On or shadow. The engine is the same in both and goes on as it is: only
+-- whether programming hears of it changes (D27).
+function shadow:live(on)
+	on = on and true or false
+	if on ~= (self.on or false) then
+		self.on = on
+		if self.engine then
+			self.o.log.always("presence engine: %s",
+				on and "its signals go to programming from now on" or "back in shadow mode, its signals are off in programming")
+		end
+	end
+end
+
+-- What programming hears in On: who is up, and for each door's zone whether it
+-- is in use and how many people are behind it. Nil while the engine does not
+-- run or runs in shadow: every signal is off then.
+function shadow:signals()
+	local e = self.engine
+	if not e or not self.on then
+		return nil
+	end
+	local doors = {}
+	for i, d in ipairs(e.doors) do
+		doors[self.doors[i].zone] = { use = d.lit, people = d.people }
+	end
+	return { up = e.up, doors = doors }
 end
 
 -- Debug Mode: what the engine was given and at what time of its own, counted
@@ -321,7 +358,7 @@ function shadow:lines()
 		dots = dots + 1
 	end
 	return {
-		"presence engine (shadow): " .. self:_text(),
+		"presence engine (" .. (self.on and "on" or "shadow") .. "): " .. self:_text(),
 		string.format("  steps %d, changes %d, readings %d (%d without radar points), dots %d, %s", e.steps, self.changes,
 			self.readings, self.pointless, dots, self.timer and "stepping" or "idle"),
 	}

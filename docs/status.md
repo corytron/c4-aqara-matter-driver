@@ -1,6 +1,6 @@
 # Status
 
-The one page about the present, 2026-12-28. Anything older or longer is in the
+The one page about the present, 2026-12-29. Anything older or longer is in the
 issues and in [`CHANGELOG.md`](../CHANGELOG.md).
 
 - **Released:** no stable release. The first prerelease is 1.0 beta 1, on the
@@ -32,11 +32,15 @@ issues and in [`CHANGELOG.md`](../CHANGELOG.md).
   engine, off by default
   ([#47](https://github.com/corytron/c4-aqara-matter-driver/issues/47)). From
   the sensor's positions the bridge works out whether somebody is up and
-  walking about, and who is behind a door, and only shows it. Its code gives
+  walking about, and who is behind a door. In Shadow it only shows that; set
+  to On, programming hears it as two signals with their events
+  ([#55](https://github.com/corytron/c4-aqara-matter-driver/issues/55)). Its
+  code gives
   the same result as its reference on every step of a two-day recording, and
   the first visit it logged on the controller matched the reference change for
   change ([`presence-engine.md`](presence-engine.md)). Not measured yet: whole
-  nights in shadow mode, and two people walking at once.
+  nights in shadow mode, two people walking at once, and On on a real
+  controller.
 - **Seen on hardware:** an FP400 (firmware 1.2.0.6) paired over Thread with
   matterjs-server 1.6.2, without an Aqara hub. The server reports the room, a
   zone drawn in the Aqara app, the light level, the number of people, activity,

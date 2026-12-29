@@ -15,6 +15,7 @@ local PROXY, BRIDGE = 5001, 1 -- the bindings of driver.xml
 -- Its events; the numbers stay for ever. Those of the sensor come by number
 -- from the bridge.
 local PEOPLE, LIGHT, MOVING, STILL, OFFLINE, ONLINE = 3, 4, 5, 6, 13, 14
+local UP, NOBODY_UP, IN_USE, FREE = 16, 17, 18, 19 -- the presence engine's (design 5.10, D27)
 local FROM_SENSOR = { true, true, [7] = true, [8] = true, [9] = true, [10] = true, [11] = true, [12] = true }
 
 -- Rows only the room's device has, and rows only a zone's has.
@@ -24,8 +25,9 @@ local ROOM_ROWS = {
 }
 local ZONE_ROWS = { "Zone Role" }
 
--- Zone Role, as the bridge is told it (design 5.10).
+-- Zone Role and Presence Engine, as the bridge is told them (design 5.10).
 local ROLES = { ["Rest"] = "rest", ["Path Door"] = "path", ["Room Door"] = "room" }
+local ENGINE = { ["Shadow"] = "shadow", ["On"] = "on" }
 
 -- After a restart of Director the binding may not be visible at once
 -- [hardware 2026-10-22, the Hue project]: looked for again after these.
@@ -41,7 +43,8 @@ local WHY = {
 }
 
 -- { key, zone, type, model, firmware, open, since, online, why, away, ended, bridge,
---   people, still, counting, lux, lux_told, dark, activity, moved, waiting, mounting, tilt }
+--   people, still, counting, lux, lux_told, dark, activity, moved, waiting, mounting, tilt,
+--   up, use, behind }   the presence engine's signals as Control4 was told them last
 local st = {}
 local late, fresh = false, true -- fresh: nothing was said since the start
 local look_timer
@@ -185,11 +188,45 @@ local function values(p)
 	st.waiting, st.mounting, st.tilt = p.waiting, p.mounting, p.tilt
 end
 
+-- The presence engine's signals (design 5.10, D27): the variable first, then
+-- the event. The first word a device hears of one is no news.
+local function signal(field, name, is, on, off)
+	local before = st[field]
+	if is ~= before then
+		st[field] = is
+		C4:SetVariable(name, is and "1" or "0")
+		if before ~= nil then
+			C4:FireEventByID(is and on or off)
+		end
+	end
+end
+
+local function behind(people)
+	if people ~= st.behind then
+		st.behind = people
+		C4:SetVariable("People Behind Door", tostring(people))
+	end
+end
+
+-- No engine speaks for a device that has ended: what was on ends, once.
+local function quiet()
+	if st.up then
+		signal("up", "Somebody Up", false, UP, NOBODY_UP)
+	end
+	if st.behind then
+		behind(0)
+	end
+	if st.use then
+		signal("use", "Door In Use", false, IN_USE, FREE)
+	end
+end
+
 -- A deliberate end: closed once, no Offline event, since nothing is broken.
 local function finish(why)
 	if st.open then
 		contact(false)
 	end
+	quiet()
 	online(false, true)
 	st.ended = why
 	save()
@@ -221,7 +258,7 @@ end
 local function hello()
 	send("AQARA_HELLO", {
 		key = st.key, delay = tostring(delay()), keep = keep(),
-		engine = Properties["Presence Engine"] == "Shadow" and "shadow" or nil,
+		engine = ENGINE[Properties["Presence Engine"]],
 		at = Properties["Sensor Position (cm)"], role = ROLES[Properties["Zone Role"]],
 	})
 	flush_log()
@@ -338,9 +375,22 @@ told("AQARA_STATE", function(p)
 	show()
 end)
 
--- What the presence engine would report: shown, and nothing else (D19).
+-- The presence engine: what it shows, and its signals, which are off unless it
+-- runs in On (D19, D27). A door's count is set before its event fires.
 told("AQARA_ENGINE", function(p)
-	base.prop("Engine State", p.text)
+	if p.text then
+		base.prop("Engine State", p.text)
+	end
+	if p.up then
+		signal("up", "Somebody Up", p.up == "1", UP, NOBODY_UP)
+	end
+	if p.use then
+		behind(num.int(p.people, 0, 255) or 0)
+		signal("use", "Door In Use", p.use == "1", IN_USE, FREE)
+	end
+	if p.up or p.use then
+		save()
+	end
 end)
 told("AQARA_FORGOTTEN", function()
 	if st.ended ~= "forgotten" then
@@ -458,6 +508,9 @@ function OnDriverInit()
 	C4:AddVariable("People Count", tostring(st.people or -1), "INT", true, false)
 	C4:AddVariable("Light Level", tostring(st.lux or -1), "INT", true, false)
 	C4:AddVariable("Moving", st.activity == "Moving" and "1" or "0", "BOOL", true, false)
+	C4:AddVariable("Somebody Up", st.up and "1" or "0", "BOOL", true, false)
+	C4:AddVariable("Door In Use", st.use and "1" or "0", "BOOL", true, false)
+	C4:AddVariable("People Behind Door", tostring(st.behind or 0), "INT", true, false)
 end
 
 function OnDriverLateInit()
