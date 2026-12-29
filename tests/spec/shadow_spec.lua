@@ -483,6 +483,25 @@ describe("the presence engine in shadow mode", function()
 			"presence engine: offline at 900" }, said)
 	end)
 
+	-- E26: what a reading changes is written while the reading is taken. Its
+	-- name goes first, so the lines after a reading's name are its own (#52).
+	it("names a reading in Debug Mode before what it changes", function()
+		local h = named["to the bathroom and back, every reading stamped by the sensor"]
+		local t = start(h)
+		local said, log = {}, t.shadow.o.log
+		log.enabled = function(level) return level == "debug" end
+		log.debug = function(...) said[#said + 1] = string.format(...) end
+		log.always = log.debug
+		local i = 0
+		repeat -- up to the reading that starts "up"
+			i = i + 1
+			t.play(i, i)
+		until t.shadow.engine.up
+		local name = string.format("presence engine: reading ? at %d, stamped", h.readings[i][1])
+		assert.truthy(said[#said - 1]:find(name, 1, true), said[#said - 1])
+		assert.truthy(said[#said]:find("presence engine: Up: yes", 1, true), said[#said])
+	end)
+
 	-- D26: the readings of 0.9 s reach the controller in one moment. Each is timed
 	-- by the sensor's stamp and looked at before the next counts, so the log tells
 	-- what it tells of readings that come on time.

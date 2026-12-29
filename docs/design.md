@@ -424,7 +424,7 @@ What it answers, its rules and their numbers, and what was measured:
 - **Time.** A reading is timed by the sensor, and the rules look at it when
   it arrives (D26, `presence-engine.md` §4.8): what it changes is told at
   once, with no time added (D14). Time is counted in steps of 0.25 s, by a
-  timer that runs only while a signal is on or somebody is counted; an idle
+  timer that runs only while time alone could change something; an idle
   engine costs nothing. A step runs a millisecond after it is due, so that a
   reading of that millisecond counts first, as in the reference. The engine's
   time never runs backwards, and a step that comes over a minute late
@@ -434,13 +434,13 @@ What it answers, its rules and their numbers, and what was measured:
   caused it, and so does every dot the engine ends itself; Engine
   State shows where things stand. In Shadow no variable, event,
   condition or contact knows about it (D19). With Debug Mode on, the log
-  also names each reading the engine is given: the event's number, the
-  engine's time and the sensor's stamp, so that the reference can be run on
-  what this controller saw (#52).
+  also names each reading the engine is given, ahead of what it changes: the
+  event's number, the engine's time and the sensor's stamp, so that the
+  reference can be run on what this controller saw (#52).
 - **On** (D27). The same, and programming hears the signals: Somebody Up on
   the room's device, Door In Use and People Behind Door on a door zone's, each
-  signal with two events. The variable first, then the event, in
-  the step of the change and before the log (D14); a count has no event.
+  signal with two events. The variable first, then the event, as
+  the change is found and before the log (D14); a count has no event.
   Changing between Shadow and On restarts nothing. A
   signal is off whenever no engine in On speaks for its device (Off, Shadow,
   no door's role, an engine that started again or stopped on an error, a
