@@ -350,7 +350,7 @@ Not met, and why:
   all the way to it.
 - **The room door ending in time:** somebody who went in person-sized and
   walks out returning like a pet leaves the count standing until it is
-  forgotten (E10): about one simulated visit in eight. On the recording, of
+  forgotten (E10): one simulated visit in five to eight. On the recording, of
   24 dots that walked out with somebody counted behind the door, 22 were
   counted out within 6 s and two after 23 and 33 s. The time runs to the
   first dark moment after the visitor left, where the door was lit before
