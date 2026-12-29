@@ -292,3 +292,53 @@ behind; three times in three days a reading reached the recording computer 3 to
 dots small, and 9 of them returned like a person 2 to 49 s later; of the 14
 judged small between 23:00 and 08:00, when the small dots are pets, one turned:
 the one person who came back from the bathroom that night.
+
+## Told with the reading (E26; #68)
+
+Until E26 the engine took a reading when it arrived and acted on it at the
+next step. On 86 recorded hours, replayed with the arrival times and the
+sensor's stamps, every start of a signal was made by a reading and none by
+time alone:
+
+| | Starts | Told after its reading, on average | At most |
+| --- | --- | --- | --- |
+| "Up" | 180 | 127 ms | 246 ms |
+| Path door | 90 | 129 ms | 247 ms |
+| Room door | 45 | 133 ms | 247 ms |
+
+The 30 recorded walks from a bed of §6.5, timed to the millisecond from when
+the dot last stood still to when "up" is told:
+
+| "Up" within | 0.5 s | 0.75 s | 1 s | 1.25 s | 1.5 s | 2 s | Median | Mean |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Before E24, told at the step | 7 % | 10 % | 37 % | 63 % | 77 % | 93 % | 1.18 s | 1.24 s |
+| E24, told at the step | 10 % | 33 % | 50 % | 73 % | 83 % | 93 % | 1.08 s | 1.10 s |
+| E24, told with the reading (E26) | 20 % | 43 % | 67 % | 77 % | 90 % | 93 % | 0.89 s | 0.97 s |
+
+What §6.5 said before, 17 / 67 / 90 / 93 % within 0.5 / 1 / 1.5 / 2 s instead
+of 10 / 50 / 83 / 93 % and a median of 1.0 s instead of 1.25 s, was counted
+in whole steps from the step nearest the start of the walk.
+
+**What else changes.** The rules now look twice at a reading that a step used
+to see once: when it arrives, and at the step that is due next. What takes
+two looks comes one step sooner. A dot that has stood still in a room door's
+strip is ended by the engine (§4.7) only once a look has found it there: on
+the recording that is two happenings in 842 changes, an unknown body counted
+and forgotten one step sooner. 534 of the 842 changes are told at their
+reading. One signal goes one way and back within a second, a room door dark
+for 0.7 s, as before.
+
+Of the 108 scenes of the vectors three change. In two a room door is dark one
+step later, after somebody went in with readings in a bunch: the entry counts
+from the step that is due next, where the look for a bunch had counted it a
+step early. In one a count is told with its reading and the door's end at the
+step, where both came with the step.
+
+In the simulation at the sensor's pace 24 of 16,384 scenes differ, each in a
+room door's signal for one reading, and every figure of §6.2 is the same.
+
+Moved here from §8 (#68): when the controller of §6.3 held readings, its
+driver's log showed nothing else. From §6.3: with three times as many stalls
+a signal gained or lost a spell in 608 scenes timed by arrival and in 18 with
+D26, and "up" within 1 s of the start of a walk falls by 0.6 to 1 point with
+the stalls as measured.

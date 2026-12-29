@@ -69,7 +69,9 @@ listed; what a prerelease brought is in the release that follows it.
   A Room Door counts a person behind it only when the engine saw them walk
   there. Something that only shows in the doorway and is gone, such as a pet
   slipping in next to the sensor, keeps the door in use for five minutes at
-  most instead of half an hour, and whatever walks out ends it (#64).
+  most instead of half an hour, and whatever walks out ends it (#64). What a reading of the
+  sensor changes is told the moment it arrives, a tenth of a second sooner on
+  average than before (#68).
   The engine times each
   reading by the sensor's own clock and looks at every reading, so who it
   takes for a person and whom it counts no longer depends on how promptly a
