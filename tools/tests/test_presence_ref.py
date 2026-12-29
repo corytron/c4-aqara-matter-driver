@@ -46,12 +46,16 @@ MISTAKES = dict(
     FAR=440 * 440,
     BESIDE2=50 * 50,
     GATE2=40 * 40,
+    SPOT2=55 * 55,
     MOVED2=85 * 85,
     QUICK2=85 * 85,
     QUICK_MS=3500,
     STILL_MS=9000,
     KEEP_MS=9000,
     QUIET_MS=121000,
+    THING=310,
+    THING_PTS=45,
+    THING_DROP=35,
     LIFE=6,
     LIFE2=12 * 12,
     WAKE=35,
@@ -114,7 +118,7 @@ class Vectors(unittest.TestCase):
             self.assertEqual(replay(case), (case["steps"], case["changes"]), case["name"])
 
     def test_they_stay_small_and_hold_no_recording(self):
-        self.assertLess(os.path.getsize(VECTORS), 400000)
+        self.assertLess(os.path.getsize(VECTORS), 450000)
         self.assertEqual({tuple(c["sensor"]) for c in stored()}, {(-400, 0), (0, 0)})
 
     def test_a_mistake_in_any_number_changes_a_scene(self):
@@ -243,12 +247,60 @@ class Stories(unittest.TestCase):
         cat = [k for k, _ in changes if 200000 <= k * ref.STEP < 228000]  # it is at the door from 206.8 s to 210.5 s
         self.assertEqual(cat, [], "nothing changes for the cat")
 
-    def test_at_the_door_it_came_out_of_one_good_return_is_enough(self):
+    def test_at_the_door_it_came_out_of_one_good_return_is_enough_once_it_has_come_away(self):
         changes = changed("somebody stands in the bathroom's doorway before walking on")
         later = [(k * ref.STEP, s) for k, s in changes if k * ref.STEP > 200000]  # first seen there at 206.84 s
-        self.assertEqual(later[0][0], 207250, "up within half a second, standing in the doorway")
+        self.assertEqual(later[0][0], 209500, "up in the doorway, 50 cm from where they were first seen (2.5 s)")
         self.assertEqual((later[0][1][UP], later[0][1][PATH_PEOPLE]), (True, 1), "and still counted behind the door")
-        self.assertEqual((later[1][0], later[1][1][PATH_PEOPLE]), (213250, 0), "counted out once seen walking")
+        self.assertEqual((later[1][0], later[1][1][PATH_PEOPLE]), (214250, 0), "counted out once seen walking")
+
+    def test_a_machine_by_a_door_is_nobody(self):
+        self.assertEqual(told("a machine runs by the bathroom door, and the sensor moves its dot once"), [])
+
+    def test_a_machine_is_not_taken_for_the_person_behind_the_door(self):
+        changes = changed(
+            "a machine starts by the closet door while somebody is in there, who then walks off with its dot"
+        )
+        self.assertEqual([s[ROOM_PEOPLE] for _, s in changes], [0, 0, 1, 0, 0, 0])
+        self.assertEqual([s[UP] for _, s in changes], [True, True, True, True, True, False], "nothing dips")
+        times = [k * ref.STEP for k, _ in changes]
+        self.assertTrue(times[2] < 12000, "the machine starts at 12 s, with one person counted in the closet")
+        self.assertTrue(94500 < times[3] <= 95500, "counted out when they walk off with the dot, at 94.5 s")
+        self.assertEqual(times[4] - times[3], ref.EMPTY * ref.STEP, "the machine's new dot keeps no door lit")
+
+    def test_a_machine_in_a_closet_doorway_lights_it_until_it_is_a_thing(self):
+        changes = changed("a machine stands in the closet's doorway")
+        self.assertEqual([s for _, s in changes], [(False, False, 0, 0, True, 0, 0), NOTHING], "nobody up or in")
+        lit, off = (k * ref.STEP for k, _ in changes)
+        self.assertTrue(lit < 2000, "lit for the first good return in the strip")
+        samples = 1000 + (ref.THING - 1) * 250  # its first sample comes at 1 s
+        self.assertEqual(off, samples + (ref.EMPTY - 1) * ref.STEP, "a thing at its 300th sample, the strip empty 3 s")
+
+    def test_who_comes_out_in_a_things_dot_is_counted_out_of_the_door_the_thing_stands_by(self):
+        changes = changed("somebody comes out of the bathroom in the dot of a machine that stands by the door")
+        self.assertEqual([s[PATH_PEOPLE] for _, s in changes], [0, 0, 1, 0, 0, 0])
+        self.assertEqual(changes[-1][1], NOTHING, "no count is left standing")
+        times = [k * ref.STEP for k, _ in changes]
+        self.assertTrue(94000 < times[3] <= 96000, "counted out as they walk away from the machine, at 94 s")
+        self.assertTrue(times[4] - times[3] < 30000, "and the light goes out once they are back in bed")
+
+    def test_a_person_whose_dot_stays_on_a_machine_in_a_doorway_has_gone_in(self):
+        changes = changed(
+            "somebody goes into the bathroom past a machine in its doorway, and their dot stays on the machine"
+        )
+        lit = [(s[PATH_LIT], s[PATH_PEOPLE]) for _, s in changes]
+        self.assertEqual(lit, [(False, 0), (True, 0), (True, 1), (True, 0), (False, 0), (False, 0)], "never dark")
+        times = [k * ref.STEP for k, _ in changes]
+        self.assertTrue(
+            74000 < times[2] - times[1] < 77000, "gone in when their dot is taken for a thing, 300 samples on"
+        )
+        self.assertTrue(times[3] - times[2] > 60000, "and counted out when they walk off with it a minute later")
+
+    def test_whoever_moves_on_one_spot_without_a_pause_is_taken_for_a_thing(self):
+        changes = changed("number: 300 samples of 42 points on one spot make a thing, and a weaker one takes 30 off")
+        self.assertEqual([s[UP] for _, s in changes], [True, False])
+        thing = 87250  # the 300th steady sample
+        self.assertEqual(changes[1][0] * ref.STEP, thing + ref.UP_HOLD * ref.STEP, "up ends a minute later")
 
     def test_a_reading_sent_twice_is_one_measurement(self):
         self.assertEqual(told("the sensor sends a reading twice"), [])

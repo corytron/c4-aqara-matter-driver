@@ -15,7 +15,8 @@
 --   e:idle()            nothing can change before the next reading
 --   e.up, e.doors[i].lit, .people, .unknown        the signals
 --   e.changed = function(e, step) end              after a step that changed one of them
---   e.quieted = function(e, dot, still) end        when the engine ends a dot itself; still: at a room door
+--   e.quieted = function(e, dot, still, thing) end when the engine ends a dot itself; still: at a room door;
+--                                                  thing: as a thing that runs on one spot
 --
 -- Places are whole centimetres and times whole milliseconds, compared as whole
 -- numbers; only the size scores are fractions, added up in the reference's order.
@@ -47,11 +48,13 @@ local WALK2, ANY2 = 40 * 40, 8 * 8
 local BAND0, BAND1, BAND_REST, FAR = 50 * 50, 380 * 380, 450 * 450, 450 * 450
 local BESIDE2 = 60 * 60
 local GATE2 = 30 * 30
+local SPOT2 = 50 * 50 -- one spot: closer than this to where a dot was first seen, or to where its steady count began
 local MOVED2 = 75 * 75
 local QUICK2, QUICK_MS = 75 * 75, 4000
 local STILL_MS = 10000 -- still for this long: beside a rest zone it rests, in a room door's strip it is ended
 local KEEP_MS = 10000 -- what a dot showed of its size is kept for this long inside a rest zone
 local QUIET_MS = 120000 -- outside a rest zone, no sign of life for this long: the dot is ended
+local THING, THING_PTS, THING_DROP = 300, 40, 30 -- samples on one spot that make a thing; their points; a weaker one
 local LIFE, LIFE2 = 5, 10 * 10 -- a sign of life: more points than this, or further from where the quiet began
 local WAKE, WAKE2 = 30, 30 * 30 -- what brings an ended dot back: so many points, or so far from where it was ended
 local MID, WIDTH, STRONG, LIMIT = 60, 25, 130, 3
@@ -199,7 +202,7 @@ function engine.new(o)
 	self.calm = LONG_AGO -- steps since the last walker
 	self.live = {} -- the sensor's id -> dot
 	self.gone = {} -- dots that ended since the last step
-	self.asleep = {} -- the sensor's id -> where a dot stood when the engine ended it itself
+	self.asleep = {} -- the sensor's id -> where a dot stood when the engine ended it itself: { x, y, as a thing }
 	self.settled = false -- a step has run since the last reading
 	self.next = o.t0 or 0 -- when the next step is due
 	self.steps = 0
@@ -208,10 +211,14 @@ end
 
 -- One dot of the sensor, from the reading it first appears in to the reading
 -- it is missing from.
-local function dot(id, x, y, woken)
+local function dot(id, x, y, woken, away)
 	return {
 		id = id, x = x, y = y, fx = x, fy = y,
 		woken = woken, -- the engine had ended this dot itself: it is not new to the sensor, and gets no credit
+		away = away, -- it has come away: 50 cm from where it was first seen, or first seen inside a rest zone
+		bx = x, by = y, steady = 0, -- where its steady count began, and the count
+		spot = nil, -- the spot of the thing whose dot this was, until it has come away
+		origin = nil, -- that spot, kept: the door it may have come out of is looked for there too
 		px = nil, py = nil, pp = nil, -- the sample of its previous reading: x, y, points
 		t = nil, -- when it was last sampled
 		life = nil, ax = x, ay = y, -- the last sign of life, and where the quiet since began
@@ -295,8 +302,24 @@ local function sample(self, d, t, x, y, pts)
 	local inside, beside = near == 0, near < BESIDE2
 	local band = BAND0 <= r2 and r2 < BAND1
 	d.far = r2 >= FAR
-	if (x - d.fx) * (x - d.fx) + (y - d.fy) * (y - d.fy) >= MOVED2 then
+	local first2 = (x - d.fx) * (x - d.fx) + (y - d.fy) * (y - d.fy)
+	if first2 >= SPOT2 then
+		d.away = true
+	end
+	if first2 >= MOVED2 then
 		d.moved = true
+	end
+	-- The steady count, outside a rest zone: samples of 40 points or more
+	-- within 50 cm of where the count began.
+	if inside then
+		d.steady = 0
+	else
+		if d.steady == 0 or (x - d.bx) * (x - d.bx) + (y - d.by) * (y - d.by) >= SPOT2 then
+			d.bx, d.by, d.steady = x, y, 0
+		end
+		if fresh then
+			d.steady = pts >= THING_PTS and d.steady + 1 or math.max(d.steady - THING_DROP, 0)
+		end
 	end
 	local add = clamp((pts - MID) / WIDTH, -1, 1)
 	local strong = pts >= STRONG and not beside
@@ -376,8 +399,8 @@ end
 
 -- ---- the rules, on every step
 
-local function square(d)
-	return clamp(floor((d.x - X0) / CELL), 0, COLS - 1), clamp(floor(d.y / CELL), 0, ROWS - 1)
+local function square(x, y)
+	return clamp(floor((x - X0) / CELL), 0, COLS - 1), clamp(floor(y / CELL), 0, ROWS - 1)
 end
 
 local function ended(self, id)
@@ -397,16 +420,34 @@ end
 -- - In a room door's strip, shown by a reading 10 s after it last moved: its
 --   body has gone through the door or stands still in it, and what moves the
 --   dot next may be something else.
+-- - A thing (E21): outside a rest zone, 300 steady samples on one spot. A
+--   machine runs without a pause, a person or a pet does not. It is counted
+--   nowhere, not even at a door, and starts anew only 50 cm from its spot: what
+--   leaves with its dot is somebody who stood beside it. A dot that walked to
+--   the spot as a person has ended there like any dot the sensor drops: the
+--   sensor left their dot on the machine.
 local function end_own(self)
 	local doors = self.doors
 	for id, d in pairs(self.live) do
-		local z = d.zone
-		local still = z >= 4 and z % 2 == 0 and doors[door_of(z)].kind == ROOM and d.t - d.last_move >= STILL_MS
-		if still or (d.inside_since == nil and d.t - d.life >= QUIET_MS) then
-			ended(self, id)
-			self.asleep[id] = { d.x, d.y }
+		if d.steady >= THING then
+			if d.away and d.counted then
+				ended(self, id)
+			else
+				self.live[id] = nil
+			end
+			self.asleep[id] = { d.bx, d.by, true }
 			if self.quieted then
-				self.quieted(self, d, still)
+				self.quieted(self, d, false, true)
+			end
+		else
+			local z = d.zone
+			local still = z >= 4 and z % 2 == 0 and doors[door_of(z)].kind == ROOM and d.t - d.last_move >= STILL_MS
+			if still or (d.inside_since == nil and d.t - d.life >= QUIET_MS) then
+				ended(self, id)
+				self.asleep[id] = { d.x, d.y, false }
+				if self.quieted then
+					self.quieted(self, d, still, false)
+				end
 			end
 		end
 	end
@@ -441,28 +482,41 @@ local function came_out(self)
 	local doors = self.doors
 	for _, d in pairs(self.live) do
 		local born = not d.seen
-		local c, r = square(d)
-		local at = r * COLS + c + 1
-		local z = self.grid[at]
-		d.zone = z
+		local c, r = square(d.x, d.y)
+		local own = r * COLS + c + 1
+		d.zone = self.grid[own]
 		d.big = d.was_big
 		d.small = d.verdict == 2 and not d.was_big
 		d.pick = nil
 		if born then
-			if z >= 4 then
-				local i = door_of(z)
-				local dr = doors[i]
-				local behind = dr.people0
-				if dr.kind ~= PATH then
-					behind = behind + dr.unknown0
+			-- The door it may have come out of is the one whose ground it is
+			-- first seen on. What leaves a thing's spot was hidden in the thing's
+			-- dot: for that, the ground of the spot is looked at as well (E21).
+			local grounds = { own }
+			if d.origin ~= nil then
+				local oc, orow = square(d.origin[1], d.origin[2])
+				grounds[2] = orow * COLS + oc + 1
+			end
+			for _, at in ipairs(grounds) do
+				local z = self.grid[at]
+				if z >= 4 then
+					local i = door_of(z)
+					local dr = doors[i]
+					local behind = dr.people0
+					if dr.kind ~= PATH then
+						behind = behind + dr.unknown0
+					end
+					if behind > 0 then
+						d.pending = i
+					end
+				elseif z == NEAR and self.pick[at] then
+					local i = self.pick[at]
+					if doors[i].people0 + doors[i].unknown0 > 0 then
+						d.pending, d.pick = i, i
+					end
 				end
-				if behind > 0 then
-					d.pending = i
-				end
-			elseif z == NEAR and self.pick[at] then
-				local i = self.pick[at]
-				if doors[i].people0 + doors[i].unknown0 > 0 then
-					d.pending, d.pick = i, i
+				if d.pending ~= nil then
+					break
 				end
 			end
 			if d.pending ~= nil and doors[d.pending].kind == ROOM then
@@ -472,13 +526,13 @@ local function came_out(self)
 		if d.pending ~= nil then
 			local dr = doors[d.pending]
 			if dr.kind == PATH then
-				if d.big then
+				if d.big and d.away then
 					dr.came_out = dr.came_out + 1
 					d.pending = nil
 				elseif d.small then
 					d.pending = nil
 				end
-			elseif d.big then
+			elseif d.big and d.away then
 				dr.came_out = dr.came_out + 1
 				d.pending, d.looked_out = nil, nil
 			elseif d.moved and not d.woken and dr.people0 == 0 and dr.unknown0 > 0 then
@@ -524,14 +578,18 @@ local function walkers(self)
 		local big = d.big or side
 		local unknown = not big and not d.small
 		local quick_off = d.quick_off and not d.lean
-		-- The quick score is enough in a room door's strip, and at the door a
-		-- dot came out of while somebody was counted behind it. Nothing is
-		-- taken for a person at first sight: a pet turns up at a door too.
-		local at_door = z >= 4 and ((z % 2 == 0 and doors[door_of(z)].kind == ROOM) or d.pending == door_of(z))
-		d.counted = big
-			or (unknown and (d.far_trust or quick_off))
-			or (d.quick == 1 and not (d.small or d.woken) and at_door)
-		if (d.counted and open_floor) or (z == RING and (side or (quick_off and unknown))) then
+		-- Nobody before it has come away from where it was first seen: a
+		-- machine is a dot too (E21). The quick score is enough at the door a
+		-- dot came out of while somebody was counted behind it, and in a room
+		-- door's strip, where it counts for that door at once: the strip is
+		-- the owner's own drawing. Nothing is taken for a person at first
+		-- sight: a pet turns up at a door too.
+		local quick = d.quick == 1 and not (d.small or d.woken)
+		local own_strip = z >= 4 and z % 2 == 0 and doors[door_of(z)].kind == ROOM
+		local out_of = z >= 4 and d.pending == door_of(z)
+		d.counted = (quick and own_strip)
+			or (d.away and (big or (unknown and (d.far_trust or quick_off)) or (quick and out_of)))
+		if d.away and ((d.counted and open_floor) or (z == RING and (side or (quick_off and unknown)))) then
 			if walker == nil or d.id < walker.id then
 				walker = d
 			end
@@ -664,31 +722,51 @@ local function run(self, t, included)
 	end
 end
 
+-- One dot of a reading.
+local function target(self, t, id, x, y, pts)
+	local at = self.asleep[id]
+	local woken, spot = at ~= nil, nil
+	if at ~= nil then
+		local near2 = (x - at[1]) * (x - at[1]) + (y - at[2]) * (y - at[2])
+		if at[3] then
+			if near2 < SPOT2 then
+				return -- still the thing on its spot
+			end
+			woken, spot = false, at -- what leaves a thing's spot with its dot is new to the engine
+		elseif pts < WAKE and near2 < WAKE2 then
+			return -- still nothing there
+		end
+		self.asleep[id] = nil
+	end
+	local d = self.live[id]
+	if d ~= nil and d.spot ~= nil then
+		if d.away then
+			d.spot = nil
+		elseif (x - d.spot[1]) * (x - d.spot[1]) + (y - d.spot[2]) * (y - d.spot[2]) < SPOT2 then
+			self.live[id] = nil -- back on the spot before it came away: the thing again, counted nowhere
+			self.asleep[id] = { d.spot[1], d.spot[2], true }
+			return
+		end
+	end
+	if d ~= nil and (x - d.x) * (x - d.x) + (y - d.y) * (y - d.y) > JUMP2 then
+		ended(self, id)
+		d = nil
+	end
+	if d == nil then
+		d = dot(id, x, y, woken, rest2(self, x, y) == 0)
+		d.spot, d.origin = spot, spot
+		self.live[id] = d
+	end
+	sample(self, d, t, x, y, pts)
+end
+
 -- One positions reading: every dot the sensor has right now.
 function E:reading(t, targets)
 	run(self, t, false)
 	local ids = {}
 	for _, p in ipairs(targets) do
-		local id, x, y = p.id, p.x, p.y
-		local pts = (p.dyn or 0) + (p.mms or 0)
-		ids[id] = true
-		local at = self.asleep[id]
-		local woken = at ~= nil
-		if woken and (pts >= WAKE or (x - at[1]) * (x - at[1]) + (y - at[2]) * (y - at[2]) >= WAKE2) then
-			self.asleep[id], at = nil, nil
-		end
-		if at == nil then -- else: still nothing there
-			local d = self.live[id]
-			if d ~= nil and (x - d.x) * (x - d.x) + (y - d.y) * (y - d.y) > JUMP2 then
-				ended(self, id)
-				d = nil
-			end
-			if d == nil then
-				d = dot(id, x, y, woken)
-				self.live[id] = d
-			end
-			sample(self, d, t, x, y, pts)
-		end
+		ids[p.id] = true
+		target(self, t, p.id, p.x, p.y, (p.dyn or 0) + (p.mms or 0))
 	end
 	for id in pairs(self.live) do
 		if not ids[id] then

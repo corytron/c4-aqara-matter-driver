@@ -188,6 +188,35 @@ describe("the presence engine in shadow mode", function()
 
 	end)
 
+	it("says when it takes a dot for a thing", function()
+		local h = named["a machine runs by the bathroom door, and the sensor moves its dot once"]
+		local t = start(h)
+		t.play()
+		t.finish()
+		assert.equal(1, t.log("^presence engine: dot 0 at %-325, 200 %(in front of zone 2%) ran on one spot without a pause: "
+			.. "a thing, ignored$"))
+		assert.equal(2, #t.logged) -- started, and that line: nothing else happens, not when the sensor moves its dot
+
+		h = named["a machine stands in the closet's doorway"]
+		t = start(h)
+		t.play()
+		t.finish()
+		assert.equal(1, t.log("^presence engine: dot 0 at %-275, 25 %(door of zone 3%) ran on one spot without a pause: "
+			.. "a thing, ignored$"))
+		assert.equal(0, t.log("person in"))
+		assert.equal(2 + #h.changes, #t.logged)
+
+		-- A person's dot that the sensor left on a machine in a doorway: the person has gone in.
+		h = named["somebody goes into the bathroom past a machine in its doorway, and their dot stays on the machine"]
+		t = start(h)
+		t.play()
+		t.finish()
+		assert.equal(1, t.log("^presence engine: dot 1 at %-363, 200 %(door of zone 2%) ran on one spot without a pause: "
+			.. "a thing, and the person who walked it there ends there$"))
+		assert.equal(1, t.log("%[zone 2: 1 person in%]$"))
+		assert.equal(1, t.log("%[zone 2: 1 person out; walking: dot 1 at "))
+	end)
+
 	it("says when it ends a dot itself", function()
 		local h = named["a dot is left on the floor when its person has gone"]
 		local t = start(h)

@@ -52,7 +52,10 @@ listed; what a prerelease brought is in the release that follows it.
   State** and in the log, and changes nothing that programming can see. Its
   signals hold for a minute after the last walker instead of dipping, a dot the
   sensor leaves where nobody is stops counting after two minutes, and a pet at
-  a door is not taken for the person behind it (#47).
+  a door is not taken for the person behind it. A machine that runs on one
+  spot, such as a humidifier, is nobody: a dot counts only once it
+  has moved 50 cm from where it was first seen, and one that never pauses is
+  named in the log as a thing and ignored (#47).
 
 ### Fixed
 - A zone drawn in the Aqara app later could be left out by the Presence Engine

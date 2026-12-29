@@ -238,7 +238,12 @@ function shadow:setup(cfg, why)
 	self.changes, self.readings, self.pointless = 0, 0, 0
 	self.engine = engine.new({ rest = rest, doors = doors, sensor = cfg.at, t0 = self:_now() })
 	self.engine.changed = function() self:_changed() end
-	self.engine.quieted = function(_, d, still)
+	self.engine.quieted = function(_, d, still, thing)
+		if thing then -- E21: a machine. Its spot is where its steady count began.
+			return self.o.log.always("presence engine: dot %s at %d, %d (%s) ran on one spot without a pause: a thing, %s",
+				tostring(d.id), d.bx, d.by, self:_where(d.zone),
+				d.away and d.counted and "and the person who walked it there ends there" or "ignored")
+		end
 		self.o.log.always("presence engine: dot %s at %d, %d (%s) %s: ended", tostring(d.id), d.x, d.y,
 			self:_where(d.zone), still and "stood still for 10 s" or "showed no life for 2 min")
 	end
