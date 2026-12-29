@@ -223,19 +223,19 @@ describe("the end of \"somebody is up\"", function()
 
 	it("waits for 10 s after a dot on the floor has stirred", function()
 		local plain = ends_after({})
-		assert.equal(60000, plain)
+		assert.equal(45000, plain)
 		-- 40 steps, the one that is due as the dot stirs among them: 9.75 s later.
-		assert.equal(64750, ends_after({ { 55000, 300, 30 } }), "it has appeared")
-		assert.equal(60000, ends_after({ { 45000, 300, 30 }, { 55000, 300, 30 } }), "it only stands there")
-		assert.equal(68750, ends_after({ { 45000, 300, 30 }, { 58750, 300, 30 }, { 59000, 304, 30 } }), "it has moved")
+		assert.equal(49750, ends_after({ { 40000, 300, 30 } }), "it has appeared")
+		assert.equal(45000, ends_after({ { 30000, 300, 30 }, { 40000, 300, 30 } }), "it only stands there")
+		assert.equal(53750, ends_after({ { 30000, 300, 30 }, { 43750, 300, 30 }, { 44000, 304, 30 } }), "it has moved")
 	end)
 
-	it("waits for a minute at most", function()
+	it("waits for a minute more at most", function()
 		local stirs = {}
 		for i = 1, 30 do
 			stirs[2 * i - 1] = { 9000 * i - 250, i % 2 == 0 and 300 or 304, 30 }
 			stirs[2 * i] = { 9000 * i, i % 2 == 0 and 304 or 300, 30 }
 		end
-		assert.equal(120000, ends_after(stirs))
+		assert.equal(105000, ends_after(stirs))
 	end)
 end)

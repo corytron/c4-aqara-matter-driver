@@ -36,7 +36,7 @@ local LONG_AGO = 1073741824
 
 -- The rules' numbers, in steps where they are times.
 local HOLD = 80 -- a path door's signal ends
-local UP_HOLD = 240 -- "somebody is up" ends
+local UP_HOLD = 180 -- "somebody is up" ends
 local UP_HOLD_BEHIND = 720 -- the same while somebody is counted behind a door
 local STIR = 40 -- and not within this of a stir of a dot out on the floor ...
 local STIR_MOST = 240 -- ... which puts the end off by no more than this

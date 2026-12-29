@@ -56,7 +56,7 @@ listed; what a prerelease brought is in the release that follows it.
   Door In Use and Door Free. When the engine stops speaking for a device, a
   signal that was on ends with its event, so a light raised on it comes down
   again (#55). Its
-  signals hold for a minute after the last walker instead of dipping, a dot the
+  signals hold for a while after the last walker instead of dipping, a dot the
   sensor leaves where nobody is stops counting after two minutes, and a pet at
   a door is not taken for the person behind it. A machine that runs on one
   spot, such as a humidifier, is nobody: a dot counts only once it
@@ -71,9 +71,11 @@ listed; what a prerelease brought is in the release that follows it.
   three steps and 45 cm. A sleeper or a pet that moves like that beside the bed
   is up as well (#70).
   Somebody Is Up no longer ends on a person who comes back into view far from
-  the sensor just as the minute after the last walker runs out: it waits while
+  the sensor just as the wait after the last walker runs out: it waits while
   something out on the floor stirs that has not shown itself small, for up to a
   minute more. A pet or a machine far out can hold it that much longer too (#72).
+  Somebody Up ends 45 seconds after the last walker instead of 60, so a light on
+  it goes out sooner once everybody has lain down (#76).
   **Forget After (minutes)** on the device of a door's zone sets how long the
   door keeps somebody the engine did not see come out, 1 to 120 minutes. It is 30
   unless you change it, as before; a closet can do with less (#71).
