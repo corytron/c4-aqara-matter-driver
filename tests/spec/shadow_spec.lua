@@ -97,7 +97,13 @@ local function start(h, live)
 		end
 	end
 	function t.finish()
-		t.clock.to(h.readings[#h.readings][1] + 1)
+		local last = h.readings[#h.readings][1]
+		t.clock.to(last + 1)
+		-- An idle engine runs no timer: it counts its steps when it is next asked.
+		local e = t.shadow.engine
+		if e and e:idle() then
+			e:advance(last)
+		end
 	end
 	function t.log(pattern)
 		local n = 0
@@ -160,13 +166,21 @@ describe("the presence engine in shadow mode", function()
 		t.play()
 		t.clock.to(h.readings[#h.readings][1] + 1000)
 		assert.equal(0, t.clock.count(), "a cat that has stopped moves no clock")
-		assert.is_true(t.clock.made < 2 * #h.readings, "one step for each reading, no more")
+		-- The rules look at a reading when it comes (#68): one that changes
+		-- nothing leaves nothing for a step to do.
+		assert.equal(0, t.clock.made, "a reading that changes nothing starts no timer")
 		assert.same({ "Up: no. Zone 2: off. Zone 3: off" }, t.shown)
 
 		h = named["one person: closet and back"]
 		t = start(h)
-		t.play()
-		assert.equal(1, t.clock.count(), "somebody was up a moment ago")
+		local on = 1 -- the first reading a second after the first change: a signal is on
+		while h.readings[on][1] < h.changes[1][1] * engine.STEP + 1000 do
+			on = on + 1
+		end
+		t.play(1, on)
+		assert.is_true(#t.shown > 1, "something is on")
+		assert.equal(1, t.clock.count(), "one timer, for the step that is due next")
+		t.play(on + 1)
 		t.clock.to(h.readings[#h.readings][1] + 3600000)
 		assert.equal(0, t.clock.count(), "all off, and seen to be")
 		assert.equal("Up: no. Zone 2: off. Zone 3: off", t.shown[#t.shown])
@@ -323,6 +337,40 @@ describe("the presence engine in shadow mode", function()
 		assert.is_nil(t.shadow:signals(), "a stopped engine has none")
 	end)
 
+	-- #68: the rules look at a reading when it arrives, so programming hears
+	-- what it changes while the reading is handed over, not at the next step.
+	it("tells programming what a reading starts with the reading, before the step it counts for", function()
+		local h = named["to the bathroom and back, every reading stamped by the sensor"]
+		local t = start(h, true)
+		local with_reading, with_step = 0, 0
+		local function starts(from)
+			local n = 0
+			for i = from + 1, #t.heard do
+				local was = i > 1 and t.heard[i - 1] or { up = false, doors = { [2] = {}, [3] = {} } }
+				local now = t.heard[i]
+				if (now.up and not was.up) or (now.doors[2].use and not was.doors[2].use) then
+					n = n + 1
+				end
+			end
+			return n
+		end
+		for _, r in ipairs(h.readings) do
+			local before = #t.heard
+			t.clock.to(r[1]) -- the steps that are due before this reading
+			with_step = with_step + starts(before)
+			before = #t.heard
+			local due = t.shadow.engine.next
+			t.shadow:reading(dots_of(r[2]), nil, r[3])
+			if starts(before) > 0 then
+				with_reading = with_reading + starts(before)
+				assert.equal(due, t.shadow.engine.next, "no step has run for it")
+				assert.equal(r[1], t.clock.now, "and no time has passed")
+			end
+		end
+		assert.equal(0, with_step, "no step starts a signal")
+		assert.equal(2, with_reading, "somebody is up, and the bathroom door is in use")
+	end)
+
 	it("goes on as it is between shadow and On", function()
 		local h = named["one person: closet and back"]
 		local t = start(h)
@@ -433,6 +481,25 @@ describe("the presence engine in shadow mode", function()
 		t.shadow:offline()
 		assert.same({ "presence engine: reading 42 at 400, stamped 68000300", "presence engine: reading ? at 700",
 			"presence engine: offline at 900" }, said)
+	end)
+
+	-- E26: what a reading changes is written while the reading is taken. Its
+	-- name goes first, so the lines after a reading's name are its own (#52).
+	it("names a reading in Debug Mode before what it changes", function()
+		local h = named["to the bathroom and back, every reading stamped by the sensor"]
+		local t = start(h)
+		local said, log = {}, t.shadow.o.log
+		log.enabled = function(level) return level == "debug" end
+		log.debug = function(...) said[#said + 1] = string.format(...) end
+		log.always = log.debug
+		local i = 0
+		repeat -- up to the reading that starts "up"
+			i = i + 1
+			t.play(i, i)
+		until t.shadow.engine.up
+		local name = string.format("presence engine: reading ? at %d, stamped", h.readings[i][1])
+		assert.truthy(said[#said - 1]:find(name, 1, true), said[#said - 1])
+		assert.truthy(said[#said]:find("presence engine: Up: yes", 1, true), said[#said])
 	end)
 
 	-- D26: the readings of 0.9 s reach the controller in one moment. Each is timed

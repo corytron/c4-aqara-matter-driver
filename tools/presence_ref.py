@@ -171,7 +171,7 @@ class Engine:
         self.live = {}  # the sensor's id -> Dot
         self.gone = []  # dots that ended since the last step
         self.asleep = {}  # the sensor's id -> where a dot stood when the engine ended it itself: x, y, as a thing
-        self.settled = False  # a step has run since the last reading
+        self.settled = False  # the rules have seen the dots as they are: a look or a step since the last change
         self.read = None  # the reading before: when it arrived, the sensor's stamp, the time it counts from
         self.next = t0  # when the next step is due
         self.steps = 0
@@ -181,10 +181,9 @@ class Engine:
 
     def reading(self, t, targets, stamp=None):
         """One positions reading: every dot the sensor has right now. t: when it arrived, on the engine's clock. That
-        decides which step sees it. stamp: the sensor's own time for it, in ms on its own clock, if it gives one."""
+        decides which step counts its time. stamp: the sensor's own time for it, in ms on its own clock, if it gives
+        one. The rules look at it at once."""
         self._run(t, False)
-        if not self.settled:
-            self._look()
         t = self._at(t, stamp)
         ids = set()
         for i, x, y, dyn, mms in targets:
@@ -219,7 +218,7 @@ class Engine:
             self._end(i)
         for i in [i for i in self.asleep if i not in ids]:
             del self.asleep[i]
-        self.settled = False
+        self._look()
 
     def _at(self, t, stamp):
         """The time a reading counts from: the sensor's. Everything a dot is timed by (its speed, how long it has been
@@ -256,8 +255,8 @@ class Engine:
         return (self.up,) + tuple(v for d in self.doors for v in (d.lit, d.people, d.unknown))
 
     def idle(self):
-        """Nothing can change before the next reading: every signal is off, nobody is counted, and a step has seen the
-        dots as they are. The steps until then only count time, so they are taken at a stroke."""
+        """Nothing can change before the next reading: every signal is off, nobody is counted, and the rules have seen
+        the dots as they are. The steps until then only count time, so they are taken at a stroke."""
         return self.settled and not self.gone and not any(self.state())
 
     def _run(self, t, included):
@@ -280,9 +279,9 @@ class Engine:
                 self.changes.append((self.steps - 1, self.state()))
 
     def _look(self):
-        """No step has looked at the reading before, and here is the next: the readings came in a bunch. The rules look
-        at the one before now, as a step would, but no time passes: nothing that only a late reading shows is passed
-        over. What changes counts for the step that is due next."""
+        """A reading has arrived. The rules look at it now, as a step would, but no time passes: what it changes is
+        told at once and does not wait for the quarter second to end (#68), and of readings that come in a bunch none
+        is passed over (D26). What changes counts for the step that is due next."""
         before = self.state()
         self._step(0)
         self.settled = True
@@ -545,7 +544,13 @@ class Engine:
             else:
                 at = any(d.zone == strip for d in dots)
                 entered = dr.went_in > 0 or dr.activity
-                dr.quiet = 0 if (at or entered) else min(dr.quiet + tick, LONG_AGO)
+                # Somebody a look finds going in has gone in at the step that is due next: the quiet counts from there.
+                if at:
+                    dr.quiet = 0
+                elif entered:
+                    dr.quiet = tick - 1
+                else:
+                    dr.quiet = min(dr.quiet + tick, LONG_AGO)
                 if entered or any((d.counted or d.moved) and d.zone == strip for d in dots):
                     dr.lit = True
                 if dr.quiet >= FORGET_UNKNOWN:

@@ -28,6 +28,14 @@ local function state(e)
 	return table.concat(s, "")
 end
 
+local function dots_of(reading)
+	local dots = {}
+	for i, p in ipairs(reading) do
+		dots[i] = { id = p[1], x = p[2], y = p[3], dyn = p[4], mms = p[5] }
+	end
+	return dots
+end
+
 -- Every change of the scene as "step:state", as the engine tells it.
 local function play(h, e)
 	local told = {}
@@ -40,11 +48,7 @@ local function play(h, e)
 		if r[2] == "skip" then
 			e:skip(last)
 		else
-			local dots = {}
-			for i, p in ipairs(r[2]) do
-				dots[i] = { id = p[1], x = p[2], y = p[3], dyn = p[4], mms = p[5] }
-			end
-			e:reading(last, dots, r[3]) -- r[3]: the sensor's stamp, where the scene's sensor gives one
+			e:reading(last, dots_of(r[2]), r[3]) -- r[3]: the sensor's stamp, where the scene's sensor gives one
 		end
 	end
 	e:advance(last)
@@ -78,11 +82,12 @@ local CLOCK = {
 }
 
 describe("the presence engine, scene by scene", function()
-	local scenes, first = 0, nil
+	local scenes, first, named = 0, nil, {}
 	for line in io.lines(FILE) do
 		local h = lab.decode(line)
 		scenes = scenes + 1
 		first = first or h
+		named[h.name] = h
 		it(h.name, function()
 			local e = setup(h)
 			assert.same(wanted(h), play(h, e))
@@ -91,6 +96,37 @@ describe("the presence engine, scene by scene", function()
 	end
 	it("has scenes to go by", function()
 		assert.is_true(scenes > (FILE == OWN and 40 or 0))
+	end)
+
+	-- #68: the rules look at a reading as it arrives. Every start of a signal is
+	-- told while its reading is taken, with the number of the step that is due
+	-- next, and none is left for a step to find.
+	it("tells what a reading starts when it arrives, before the step it counts for", function()
+		local h = named["to the bathroom and back, every reading stamped by the sensor"]
+		if not h then
+			return -- another file of scenes
+		end
+		local e = setup(h)
+		local reading, with_reading, with_step = false, 0, 0
+		local up, use = false, false
+		e.changed = function(_, step)
+			local started = (e.up and not up) or (e.doors[1].lit and not use)
+			up, use = e.up, e.doors[1].lit
+			if started and reading then
+				with_reading = with_reading + 1
+				assert.equal(e.steps, step, "it counts for the step that is due next")
+			elseif started then
+				with_step = with_step + 1
+			end
+		end
+		for _, r in ipairs(h.readings) do
+			e:advance(r[1] - 1) -- every step that is due before this reading
+			reading = true
+			e:reading(r[1], dots_of(r[2]), r[3])
+			reading = false
+		end
+		assert.equal(0, with_step, "no step starts a signal")
+		assert.equal(2, with_reading, "somebody is up, and the bathroom door is in use")
 	end)
 
 	it("times each reading as the reference does", function()

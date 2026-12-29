@@ -10,12 +10,13 @@
 --                    doors = { { kind = engine.PATH or engine.ROOM, squares = { { column, row }, ... } }, ... },
 --                    sensor = { x, y }, t0 = ms })
 --   e:reading(t, { { id =, x =, y =, dyn =, mms = }, ... }, stamp)   every dot the sensor has right now;
---                       t: when it arrived; stamp: the sensor's own time for it (ms), or nil
+--                       t: when it arrived; stamp: the sensor's own time for it (ms), or nil.
+--                       The rules look at it at once: what it changes is told before this returns
 --   e:advance(t)        run the steps that are due at t
 --   e:skip(t)           the sensor was out of reach: its dots are dropped, counted nowhere
 --   e:idle()            nothing can change before the next reading
 --   e.up, e.doors[i].lit, .people, .unknown        the signals
---   e.changed = function(e, step) end              after a step that changed one of them
+--   e.changed = function(e, step) end              after a look or a step that changed one of them
 --   e.quieted = function(e, dot, still, thing) end when the engine ends a dot itself; still: at a room door;
 --                                                  thing: as a thing that runs on one spot
 --
@@ -206,7 +207,7 @@ function engine.new(o)
 	self.live = {} -- the sensor's id -> dot
 	self.gone = {} -- dots that ended since the last step
 	self.asleep = {} -- the sensor's id -> where a dot stood when the engine ended it itself: { x, y, as a thing }
-	self.settled = false -- a step has run since the last reading
+	self.settled = false -- the rules have seen the dots as they are: a look or a step since the last change
 	self.read_t, self.read_stamp, self.read_at = nil, nil, nil -- the reading before: arrival, stamp, its time
 	self.next = o.t0 or 0 -- when the next step is due
 	self.steps = 0
@@ -261,8 +262,8 @@ function E:signature()
 end
 
 -- Nothing can change before the next reading: every signal is off, nobody is
--- counted, and a step has seen the dots as they are. The steps until then only
--- count time, so they are taken at a stroke.
+-- counted, and the rules have seen the dots as they are. The steps until then
+-- only count time, so they are taken at a stroke.
 function E:idle()
 	return self.settled and #self.gone == 0 and self:signature() == 0
 end
@@ -646,7 +647,15 @@ local function signals(self, walker, tick)
 				end
 			end
 			local entered = dr.went_in > 0 or dr.activity
-			dr.quiet = (at or entered) and 0 or math.min(dr.quiet + tick, LONG_AGO)
+			-- Somebody a look finds going in has gone in at the step that is
+			-- due next: the quiet counts from there.
+			if at then
+				dr.quiet = 0
+			elseif entered then
+				dr.quiet = tick - 1
+			else
+				dr.quiet = math.min(dr.quiet + tick, LONG_AGO)
+			end
 			if entered or shown then
 				dr.lit = true
 			end
@@ -739,10 +748,10 @@ local function run(self, t, included)
 	end
 end
 
--- No step has looked at the reading before, and here is the next: the
--- readings came in a bunch. The rules look at the one before now, as a step
--- would, but no time passes: nothing that only a late reading shows is passed
--- over. What changes counts for the step that is due next.
+-- A reading has arrived. The rules look at it now, as a step would, but no
+-- time passes: what it changes is told at once and does not wait for the
+-- quarter second to end (#68), and of readings that come in a bunch none is
+-- passed over (D26). What changes counts for the step that is due next.
 local function look(self)
 	local before = self:signature()
 	step(self, 0)
@@ -813,13 +822,11 @@ local function target(self, t, id, x, y, pts)
 end
 
 -- One positions reading: every dot the sensor has right now. t: when it
--- arrived, on the engine's clock: that decides which step sees it. stamp: the
--- sensor's own time for it, in ms on the sensor's clock, where it gives one.
+-- arrived, on the engine's clock: that decides which step counts its time.
+-- stamp: the sensor's own time for it, in ms on the sensor's clock, where it
+-- gives one. The rules look at it at once.
 function E:reading(t, targets, stamp)
 	run(self, t, false)
-	if not self.settled then
-		look(self)
-	end
 	t = time_of(self, t, stamp)
 	local ids = {}
 	for _, p in ipairs(targets) do
@@ -836,7 +843,7 @@ function E:reading(t, targets, stamp)
 			self.asleep[id] = nil
 		end
 	end
-	self.settled = false
+	look(self)
 end
 
 -- Run the steps that are due at time t.

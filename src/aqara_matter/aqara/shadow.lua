@@ -329,8 +329,10 @@ function shadow:reading(list, number, stamp)
 		self.pointless = self.pointless + 1
 	end
 	local now = self:_now()
-	e:reading(now, dots, stamp)
+	-- Named before the rules look at it: what it changes is written after its
+	-- name, and a reading the rules fail on is in the log (#52).
 	self:_trace("reading " .. tostring(number or "?"), now, stamp)
+	e:reading(now, dots, stamp)
 	self:_arm()
 end
 

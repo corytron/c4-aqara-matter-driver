@@ -457,13 +457,34 @@ class Stories(unittest.TestCase):
     def test_the_late_story_needs_the_look_and_the_stamps(self):
         class NoLook(ref.Engine):
             def _look(self):
-                pass
+                self.settled = False  # left to the next step: of readings in a bunch, only the last is seen
 
         states = [s for _, s in retold(HELD_UP, NoLook)]
         self.assertEqual(max(s[PATH_PEOPLE] for s in states), 0, "passed over in a bunch, they were never counted in")
         self.assertFalse(any(s[PATH_LIT] for s in states), "and the door never lit")
         last = retold(HELD_UP, stamps=False)[-1][1]
         self.assertEqual((last[PATH_LIT], last[PATH_PEOPLE]), (True, 1), "timed by arrival, they never come out")
+
+    def test_what_a_reading_changes_is_told_when_it_arrives(self):
+        # #68: the rules look at a reading as it arrives. Every start of a signal in the story is there once its
+        # reading has been taken, before the step it counts for has run, and none is left for a step to find.
+        room, scene = next((room, s) for n, room, s in ref.scripted() if n == ON_TIME)
+        cfg = ref.ROOMS[room]
+        e = ref.Engine(cfg["rest"], cfg["doors"], cfg["sensor"], t0=0)
+        by_step, by_reading = [], []
+        for r in scene.out:
+            before = e.state()
+            e.advance(r[0] - 1)  # every step that is due before this reading
+            now = e.state()
+            by_step += [i for i in (UP, PATH_LIT, ROOM_LIT) if now[i] and not before[i]]
+            e.reading(r[0], [tuple(v) for v in r[1]], r[2] if len(r) > 2 else None)
+            started = [i for i in (UP, PATH_LIT, ROOM_LIT) if e.state()[i] and not now[i]]
+            if started:
+                self.assertEqual(e.changes[-1], (e.steps, e.state()), "it counts for the step that is due next")
+                self.assertGreater(e.next, r[0] - 1, "and that step has not run yet")
+            by_reading += started
+        self.assertEqual(by_step, [], "no step starts a signal")
+        self.assertEqual(sorted(set(by_reading)), [UP, PATH_LIT], "somebody is up, and the bathroom door is in use")
 
     def test_a_sensor_that_starts_again_tells_the_same_story(self):
         self.assertEqual(changed(AGAIN), changed(ON_TIME))
@@ -559,7 +580,7 @@ class Idle(unittest.TestCase):
         e = ref.Engine(cfg["rest"], cfg["doors"], cfg["sensor"])
         self.assertFalse(e.idle())
         e.reading(1000, [(0, 0, 400, 2, 0)])  # somebody asleep
-        self.assertFalse(e.idle(), "no step has looked at the reading yet")
+        self.assertTrue(e.idle(), "the rules looked at the reading when it came (#68)")
         e.advance(1000)
         self.assertTrue(e.idle())
         e.advance(3600000)

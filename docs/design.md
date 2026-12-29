@@ -54,7 +54,7 @@ Q1 to Q3 of the draft became D12 to D14.
 | D23 | **The engine tells a person from a pet by the radar points of a walking dot.** It uses neither the sensor's target type nor AI person detection, so it works with that switched on or off. Nothing is a person at first sight, not even at a door somebody is counted behind. | With it on, the sensor called a person who left the bed interference; with it off, a pet is a person (`presence-engine.md` E1, E18). |
 | D24 | **The engine's signals hold rather than dip, and a dot nobody stands behind lets go.** "Somebody is up" ends 60 s after the last walker, 3 min while somebody is counted behind a door. A dot that a reading shows outside a rest zone 2 min after its last sign of life, or in a room door's zone 10 s after it last moved, is ended as if the sensor had dropped it. | In two recorded days the signal dipped 36 times with a 20 s hold, 7 times with these; the sensor left a dot on an empty floor for two hours (`presence-engine.md` §4.6, §4.7). |
 | D25 | **Nobody before it has come away, and a dot that runs on one spot is a thing.** A dot first seen outside a rest zone counts for nothing until it is 50 cm from there; a room door's own zone still lights for it. A dot that stays on one spot without a pause, 300 new samples of 40 points or more, is ended and counted nowhere; who leaves its spot is a new dot. | A humidifier on wheels held "somebody is up" for 35 minutes (`presence-engine.md` E21); the sensor's own interference zone hides whoever stands in it. |
-| D26 | **A reading is timed by the sensor, and every reading is looked at.** A dot is timed by the difference of the sensor's own stamps; a reading's arrival decides only which step sees it. Of readings that arrive together, the rules look at each before the next counts. | Maintainer (#52): a busy controller must not change a verdict. One reading in 42 came up to 0.6 s late (P13); what that changed is in `presence-engine.md` E22 and §6.3. |
+| D26 | **A reading is timed by the sensor, and every reading is looked at.** A dot is timed by the difference of the sensor's own stamps; a reading's arrival decides only which step it counts for. The rules look at each reading when it arrives (#68). | Maintainer (#52): a busy controller must not change a verdict. One reading in 42 came up to 0.6 s late (P13); what that changed is in `presence-engine.md` E22 and §6.3. |
 | D27 | **In On the engine's signals go to programming.** The room's device says whether somebody is up; the device of a door's zone, whether the door is in use and how many people are behind it (§5.3, §5.4). The engine, its log and Engine State are as in Shadow. A signal is off whenever no engine speaks for its device, and one that was on ends with its event. | Maintainer (#55), while the engine is still being measured (`presence-engine.md` §6). No signal is named for one house (D16). |
 
 ## 4. The bridge: Aqara Matter
@@ -421,12 +421,11 @@ What it answers, its rules and their numbers, and what was measured:
 - **Signals:** somebody is up, for the room; for each door, in use (lit, in
   `presence-engine.md`), and how many people and unknown bodies are counted
   behind it.
-- **Time.** A reading is timed by the sensor, and every reading is looked at
-  (D26, `presence-engine.md` §4.8). The rules run in steps
-  of 0.25 s, driven by a timer that runs only while a signal is on, somebody is
-  counted or a reading has not been looked at; an idle engine costs nothing.
-  The engine adds up to 0.25 s to what it reports and nothing to the sensor's
-  own signals (D14). A step runs a millisecond after it is due, so that a
+- **Time.** A reading is timed by the sensor, and the rules look at it when
+  it arrives (D26, `presence-engine.md` §4.8): what it changes is told at
+  once, with no time added (D14). Time is counted in steps of 0.25 s, by a
+  timer that runs only while time alone could change something; an idle
+  engine costs nothing. A step runs a millisecond after it is due, so that a
   reading of that millisecond counts first, as in the reference. The engine's
   time never runs backwards, and a step that comes over a minute late
   counts as one step: nobody is
@@ -435,13 +434,13 @@ What it answers, its rules and their numbers, and what was measured:
   caused it, and so does every dot the engine ends itself; Engine
   State shows where things stand. In Shadow no variable, event,
   condition or contact knows about it (D19). With Debug Mode on, the log
-  also names each reading the engine is given: the event's number, the
-  engine's time and the sensor's stamp, so that the reference can be run on
-  what this controller saw (#52).
+  also names each reading the engine is given, ahead of what it changes: the
+  event's number, the engine's time and the sensor's stamp, so that the
+  reference can be run on what this controller saw (#52).
 - **On** (D27). The same, and programming hears the signals: Somebody Up on
   the room's device, Door In Use and People Behind Door on a door zone's, each
-  signal with two events. The variable first, then the event, in
-  the step of the change and before the log (D14); a count has no event.
+  signal with two events. The variable first, then the event, as
+  the change is found and before the log (D14); a count has no event.
   Changing between Shadow and On restarts nothing. A
   signal is off whenever no engine in On speaks for its device (Off, Shadow,
   no door's role, an engine that started again or stopped on an error, a
