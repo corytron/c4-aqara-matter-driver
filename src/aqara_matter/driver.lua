@@ -111,6 +111,7 @@ local function make_server()
 		load = function(name) return C4:PersistGetValue(name) end,
 		save = function(name, value) C4:PersistSetValue(name, value) end,
 	})
+	devices:start() -- no engine runs yet: the devices hear that its signals are off (D27)
 	server = bridge.new({
 		net = {
 			connect = function() wire:connect() end,

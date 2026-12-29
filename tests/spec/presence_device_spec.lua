@@ -58,15 +58,32 @@ local function start(third)
 			ms = ms - step
 		end
 	end
-	fake.as(t.env, function()
-		t.env.OnDriverInit("DIT_STARTUP")
-		t.env.OnDriverLateInit("DIT_STARTUP")
-		t.env.OnConnectionStatusChanged(6001, 5580, "ONLINE")
-	end)
-	t.bytes(lab.UPGRADE .. lab.text(lab.INFO))
-	local calls = t.c4.calls_to("SendToNetwork")
-	local _, ask = lab.unmask(calls[#calls][3])
-	t.bytes(lab.text({ message_id = lab.decode(ask).message_id, result = { lab.node({ occupied = true }) } }))
+	-- The bridge driver starts; with `server`, the Matter server answers and lists the sensor.
+	function t.boot(how, server)
+		fake.as(t.env, function()
+			t.env.OnDriverInit(how)
+			t.env.OnDriverLateInit(how)
+			if server then
+				t.env.OnConnectionStatusChanged(6001, 5580, "ONLINE")
+			end
+		end)
+		t.pump()
+		if server then
+			t.bytes(lab.UPGRADE .. lab.text(lab.INFO))
+			local calls = t.c4.calls_to("SendToNetwork")
+			local _, ask = lab.unmask(calls[#calls][3])
+			t.bytes(lab.text({ message_id = lab.decode(ask).message_id, result = { lab.node({ occupied = true }) } }))
+		end
+	end
+	-- How often a device has said hello.
+	function t.hellos(id)
+		local n = 0
+		for _, call in ipairs(t.dev[id].C4.calls_to("SendToDevice")) do
+			n = n + (call[2] == "AQARA_HELLO" and 1 or 0)
+		end
+		return n
+	end
+	t.boot("DIT_STARTUP", true)
 	return t
 end
 
@@ -605,6 +622,35 @@ describe("the presence devices", function()
 		assert.equal(t.c4:GetTime() - 50000, kept.base)
 	end)
 
+	it("say their settings again to a bridge that has others, twice at most", function()
+		local t = added()
+		local room, zone = t.hellos(ROOM), t.hellos(ZONE)
+		t.env.C4:PersistSetValue("devices", (function()
+			local kept = t.c4:PersistGetValue("devices")
+			for _, d in ipairs(kept) do
+				d.settings = nil -- as a bridge from before D27 stored them
+			end
+			return kept
+		end)())
+		fake.as(t.env, t.env.OnDriverDestroyed)
+		t.boot("DIT_UPDATING", true)
+		assert.same({ room + 1, zone + 1 }, { t.hellos(ROOM), t.hellos(ZONE) }, "once, and the bridge has them")
+
+		-- A bridge that cannot keep them is not asked for ever.
+		local registry = require("aqara.registry") -- the bridge's own, loaded with it
+		local most = registry.SETTINGS
+		finally(function() registry.SETTINGS = most end)
+		registry.SETTINGS = 0
+		room = t.hellos(ROOM)
+		property(t.dev[ROOM], "Empty Delay (s)", "30")
+		t.pump()
+		assert.equal(room + 3, t.hellos(ROOM), "its own hello, and two more")
+		registry.SETTINGS = most
+		property(t.dev[ROOM], "Empty Delay (s)", "40")
+		t.pump()
+		assert.equal(room + 4, t.hellos(ROOM), "kept again: one hello is enough")
+	end)
+
 	it("keep somebody who only lies still in the people count, and ask for positions for it", function()
 		local t = added()
 		local function requests()
@@ -861,11 +907,11 @@ describe("the presence devices", function()
 			t.pass(1000)
 			assert.equal("The zone was deleted in the Aqara app", t.row(ZONE, "Status"))
 			assert.equal("Up: no", t.row(ROOM, "Engine State"), "a new zone 1: the device does not follow it yet")
-			t.dev[ZONE].Properties["Zone Role"] = nil -- a device that says nothing of a role: the bridge kept it
-			local asked = requests(t)
+			local asked, hellos = requests(t), t.hellos(ZONE)
 			t.click("Re-link Device", { Device = tostring(ZONE), Zone = "TEST-SERIAL-1/1" })
 			assert.equal("Connected", t.row(ZONE, "Status"))
 			assert.equal("Up: no. Zone 1: off", t.row(ROOM, "Engine State"))
+			assert.equal(hellos, t.hellos(ZONE), "the bridge kept the role: the device does not have to say it again")
 			assert.equal(asked + 1, requests(t), "a re-link asks for positions at once")
 		end)
 
@@ -1184,6 +1230,45 @@ describe("the presence devices", function()
 				play(t, i + 1, #scene.readings, at)
 				t.pass(60000)
 				assert.same({ "room 16 1 0 0", "zone 18 1 1 0", "zone 19 1 0 0", "room 17 0 0 0" }, seen)
+			end)
+
+			it("ends what was on when the Aqara Matter driver starts again, with the server away too", function()
+				local t = added()
+				local seen = watch(t)
+				on(t)
+				inside(t)
+				assert.equal("1 1 1", signals(t))
+				fake.as(t.env, t.env.OnDriverDestroyed)
+				t.boot("DIT_UPDATING", false) -- nothing answers at the server's address
+				assert.same({ "room 16 1 0 0", "zone 18 1 1 0", "room 17 0 1 1", "zone 19 0 0 0" }, seen,
+					"no engine runs: that needs no word from the server")
+				assert.equal("0 0 0", signals(t))
+				assert.equal("Waiting for the sensor", t.row(ROOM, "Engine State"))
+				for _ = 1, 360 do
+					for _, env in ipairs({ t.env, t.dev[ROOM], t.dev[ZONE] }) do
+						env.C4.advance(10000)
+					end
+				end
+				assert.equal(4, #seen)
+			end)
+
+			it("hears a setting that was changed while the Aqara Matter driver was not running", function()
+				local t = added()
+				local seen = watch(t)
+				on(t)
+				fake.as(t.env, t.env.OnDriverDestroyed)
+				property(t.dev[ROOM], "Presence Engine", "Shadow") -- nobody hears this hello
+				t.pump()
+				local room, zone = t.hellos(ROOM), t.hellos(ZONE)
+				t.boot("DIT_UPDATING", true) -- the bridge has kept On
+				zone_map(t, CLOSET)
+				assert.equal(room + 1, t.hellos(ROOM), "told the settings the bridge has kept, it says its own")
+				assert.equal(zone, t.hellos(ZONE), "the zone's are as the bridge has them: no hello")
+				inside(t)
+				assert.same({}, seen, "Shadow: programming hears nothing")
+				assert.equal("0 0 0", signals(t))
+				t.click("Log Diagnostics", {})
+				assert.equal(1, logged(t, "presence engine (shadow): " .. INSIDE))
 			end)
 
 			it("ends what was on for a device that is let go", function()

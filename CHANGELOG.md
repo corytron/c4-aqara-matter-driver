@@ -69,6 +69,11 @@ listed; what a prerelease brought is in the release that follows it.
   engine was given, when, and the sensor's time for it (#52).
 
 ### Fixed
+- A setting of a presence device that was changed while the Aqara Matter
+  driver was not running (during its update, for one) was not heard until the
+  device started again: Keep Still People, Zone Role and the Presence Engine's
+  two settings. The driver now tells each device the settings it has kept, and
+  a device with others says them again (#55).
 - A zone drawn in the Aqara app later could be left out by the Presence Engine
   ("its squares are not known") and had no type, because the Matter server went
   on holding an old list of zones. The driver now reads the list from the sensor

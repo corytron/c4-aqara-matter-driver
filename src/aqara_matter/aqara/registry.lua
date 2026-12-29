@@ -40,6 +40,7 @@ registry.__index = registry
 
 registry.ROOM = 0
 registry.LONGEST_DELAY = 3600
+registry.SETTINGS = 200 -- the longest text of a device's settings that is kept
 
 -- What the zone types of the Aqara app are called, as far as seen.
 registry.TYPES = { [54] = "Bed" }
@@ -87,7 +88,9 @@ local function key(d)
 	return d.serial .. "/" .. d.zone
 end
 
--- d: { id, serial, zone, delay (s), keep, engine, at, role, type, model, firmware, stored = {} }, all of it kept.
+-- d: { id, serial, zone, delay (s), keep, engine, at, role, settings, type, model, firmware, stored = {} }, all of
+-- it kept. settings: the device's settings as one text, as its last hello gave them: it is told them back, and
+-- says hello again when they are no longer its own.
 -- keep: Keep Still People is on. For the presence engine: engine (what the room's device says: "on", or
 -- "shadow"; true is the shadow of a build before D27), at (where the sensor sits on its grid, "x,y"), role (what
 -- the zone is). Not kept: signal, what the device was told of the engine's signals last.
@@ -131,7 +134,7 @@ function registry:_save()
 		out[#out + 1] = {
 			id = d.id, serial = d.serial, zone = d.zone, delay = d.delay, keep = d.keep, type = d.type, model = d.model,
 			firmware = d.firmware, since = d.since, why = d.why, stored = d.stored,
-			engine = d.engine, at = d.at, role = d.role,
+			engine = d.engine, at = d.at, role = d.role, settings = d.settings,
 		}
 	end
 	table.sort(out, function(a, b) return a.id < b.id end)
@@ -194,7 +197,7 @@ function registry:_configure(d, was)
 	self.o.send(d.id, "AQARA_CONFIGURE", {
 		key = key(d), was = was ~= key(d) and was or nil,
 		zone = tostring(d.zone), type = registry.TYPES[d.type], model = d.model, firmware = d.firmware,
-		delay = tostring(d.delay or 0),
+		delay = tostring(d.delay or 0), settings = d.settings or "?",
 	})
 end
 
@@ -363,6 +366,19 @@ function registry:_signals(serial)
 	end
 end
 
+-- The bridge has started (D27). No engine runs yet, so every signal is off,
+-- and the devices hear it now: while the server is away no look would tell
+-- them. A device that starts later hears it after its hello.
+function registry:start()
+	local serials = {}
+	for _, d in pairs(self.devices) do
+		serials[d.serial] = true
+	end
+	for serial in pairs(serials) do
+		self:_guard(serial, self._engine, self, serial, nil)
+	end
+end
+
 function registry:_guard(serial, fn, ...)
 	local ok, err = pcall(fn, ...)
 	if not ok then
@@ -427,6 +443,9 @@ function registry:_setup(serial, s)
 		return sh:setup(nil, "Sensor Position (cm) needs two numbers on the sensor's grid, such as -400, 0")
 	end
 	if not s then
+		if not sh:running() then
+			sh:setup(nil, "Waiting for the sensor")
+		end
 		return
 	end
 	local zones, unknown = {}, {}
@@ -596,6 +615,7 @@ function registry:relink(id, serial, zone)
 	old.rules:stop()
 	local d = self:_follow(id, {
 		serial = serial, zone = zone, delay = old.delay, keep = old.keep, engine = old.engine, at = old.at, role = old.role,
+		settings = old.settings,
 	})
 	d.configured = true
 	self:_configure(d, key(old))
@@ -654,6 +674,10 @@ function registry:hello(params)
 	end
 	if keep ~= d.keep or engine ~= d.engine or at ~= d.at or role ~= d.role then
 		d.keep, d.engine, d.at, d.role, self.dirty = keep, engine, at, role, true
+	end
+	local settings = type(params.settings) == "string" and #params.settings <= registry.SETTINGS and params.settings or nil
+	if settings ~= d.settings then
+		d.settings, self.dirty = settings, true
 	end
 	if d.zone == registry.ROOM and self.shadows[d.serial] then
 		self.shadows[d.serial]:again() -- it may have started anew: Engine State is said again

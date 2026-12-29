@@ -1,11 +1,8 @@
 # Design contract: the first version
 
-Status: **approved by the maintainer**, 2026-12-25
-([#5](https://github.com/corytron/c4-aqara-matter-driver/issues/5)); D19 to
-D25, the presence engine, on 2026-12-28 (#47), D26 with #52, D27 with #55. A
-change
-to a rule changes this page in the same pull request. The reasons are in the
-edge cases:
+Status: **approved by the maintainer**, 2026-12-25 (#5); D19 to D27, the
+presence engine, from 2026-12-28 (#47, #52, #55). A change to a rule changes
+this page in the same pull request. The reasons are in the edge cases:
 [server](edge-cases-matter-server.md) (M), [sensor](edge-cases-fp400.md) (F, Z,
 P, T) and [Control4](edge-cases-control4.md) (C). Where they disagree with this
 page, this page wins.
@@ -425,7 +422,7 @@ What it answers, its rules and their numbers, and what was measured:
   `presence-engine.md`), and how many people and unknown bodies are counted
   behind it.
 - **Time.** A reading is timed by the sensor, and every reading is looked at
-  (D26; the rules are `presence-engine.md` §4.8). The rules run in steps
+  (D26, `presence-engine.md` §4.8). The rules run in steps
   of 0.25 s, driven by a timer that runs only while a signal is on, somebody is
   counted or a reading has not been looked at; an idle engine costs nothing.
   The engine adds up to 0.25 s to what it reports and nothing to the sensor's
@@ -454,11 +451,11 @@ What it answers, its rules and their numbers, and what was measured:
 - **Failure.** Silence means nothing: a sensor with nobody moving sends nothing.
   While a sensor is out of reach the signals and counts stay (D12); once it
   counts as offline (D8) its dots are dropped without being counted anywhere.
-  After a restart of the driver the engine starts with nobody counted. An
+  After a restart of the bridge the engine starts with nobody counted, and
+  Engine State says "Waiting for the sensor" until it has one. An
   error inside the engine stops that sensor's engine, Engine State and the log
-  say so once, and the sensor's own signals go on: they are told first, and
-  the engine is looked after behind a barrier. A changed setting starts it
-  again.
+  say so once, and the sensor's own signals go on: they are told first, behind a
+  barrier. A changed setting starts it again.
 - **Limits:** [`presence-engine.md`](presence-engine.md) §3 and §8. Two people
   the sensor shows as one dot are one person to the engine.
 
@@ -468,13 +465,13 @@ Through `C4:SendToDevice` with text values. Every message carries `key`.
 
 | Message | Direction | Content |
 | --- | --- | --- |
-| `AQARA_HELLO` | device → bridge | device id, Empty Delay, Keep Still People, Presence Engine, Sensor Position, Zone Role, key if known. At each start, when bound, and when one of them is changed |
-| `AQARA_CONFIGURE` | bridge → device | after a re-link the key it had before; zone number and type, model, firmware, the Empty Delay the bridge knows |
+| `AQARA_HELLO` | device → bridge | device id, key if known, its settings (Empty Delay, Keep Still People, Presence Engine, Sensor Position, Zone Role). At each start, when bound, when one is changed, and when the bridge names others (twice at most) |
+| `AQARA_CONFIGURE` | bridge → device | after a re-link the key it had before; zone number and type, model, firmware, the settings the bridge has kept |
 | `AQARA_STATE` | bridge → device | the whole state: occupied, online; offline since when and why (server, sensor, or not on the server); or the deliberate end and why; people, lux, activity, absence time, mounting |
 | `AQARA_EVENT` | bridge → device | the number of one of the sensor's events (§5.4) |
 | `AQARA_TRACK` | device → bridge | once, for a time, always, or stop |
 | `AQARA_POSITIONS` | bridge → device | a reading |
-| `AQARA_ENGINE` | bridge → device | to the room's device: the text of Engine State and whether somebody is up; to a zone's: whether its door is in use and the people behind it; off unless the engine runs in On (§5.10). At each change and after a hello |
+| `AQARA_ENGINE` | bridge → device | the room's device: the text of Engine State, whether somebody is up; a zone's: whether its door is in use, the people behind it; off unless the engine runs in On (§5.10). At each change, after a hello and at the bridge's start |
 | `AQARA_FORGOTTEN` | bridge → device | the device has no room or zone |
 | `AQARA_GOODBYE` | device → bridge | removed from the project |
 | `AQARA_TOLD` | device → bridge | milliseconds from the server's message to Director's event (§5.7) |

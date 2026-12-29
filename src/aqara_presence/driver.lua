@@ -47,6 +47,7 @@ local WHY = {
 --   up, use, behind }   the presence engine's signals as Control4 was told them last
 local st = {}
 local late, fresh = false, true -- fresh: nothing was said since the start
+local nagged = 0 -- hellos in a row that the bridge's AQARA_CONFIGURE asked for
 local look_timer
 
 local function save()
@@ -253,6 +254,17 @@ local function keep()
 	return Properties["Keep Still People"] == "On" and "1" or "0"
 end
 
+-- Every setting the bridge takes from this device, as one text of plain
+-- letters. The bridge keeps it and says it back with AQARA_CONFIGURE: a
+-- setting changed while the bridge was not running shows there.
+local function settings()
+	local at = tostring(Properties["Sensor Position (cm)"] or ""):sub(1, 32):gsub("[^%w%.,%-]", function(c)
+		return string.format("%%%02X", c:byte())
+	end)
+	return table.concat({ delay(), keep(), ENGINE[Properties["Presence Engine"]] or "", at,
+		ROLES[Properties["Zone Role"]] or "" }, "|")
+end
+
 -- The presence engine's settings (design 5.10): the bridge takes the first two
 -- from the room's device and the role from a zone's.
 local function hello()
@@ -260,6 +272,7 @@ local function hello()
 		key = st.key, delay = tostring(delay()), keep = keep(),
 		engine = ENGINE[Properties["Presence Engine"]],
 		at = Properties["Sensor Position (cm)"], role = ROLES[Properties["Zone Role"]],
+		settings = settings(),
 	})
 	flush_log()
 end
@@ -325,8 +338,18 @@ told("AQARA_CONFIGURE", function(p)
 	save()
 	show()
 	hide()
-	if num.within(p.delay, 0) ~= delay() then
-		hello() -- changed while the bridge was not running
+	-- A setting changed while the bridge was not running: it hears it now. One
+	-- that still says other settings after two hellos is not asked for ever. A
+	-- bridge from before D27 names the delay alone.
+	if p.settings == nil then
+		if num.within(p.delay, 0) ~= delay() then
+			hello()
+		end
+	elseif p.settings == settings() then
+		nagged = 0
+	elseif nagged < 2 then
+		nagged = nagged + 1
+		hello()
 	end
 end)
 

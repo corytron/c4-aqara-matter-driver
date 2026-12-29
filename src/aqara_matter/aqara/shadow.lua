@@ -22,6 +22,7 @@
 --                          with log.enabled("debug") both are named in the log with the engine's time,
 --                          a reading with its stamp as well
 --   s:signals()            in On, while it runs: { up =, doors = { [zone] = { use =, people = } } }; nil otherwise
+--   s:running()            an engine runs
 --   s:again()              the room's device has started: it is told the text again
 --   s:lines()              for the diagnostics
 --   s:stop()
@@ -276,6 +277,10 @@ function shadow:live(on)
 				on and "its signals go to programming from now on" or "back in shadow mode, its signals are off in programming")
 		end
 	end
+end
+
+function shadow:running()
+	return self.engine ~= nil
 end
 
 -- What programming hears in On: who is up, and for each door's zone whether it
