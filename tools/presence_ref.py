@@ -27,7 +27,7 @@ FLOOR, REST, RING, NEAR = 0, 1, 2, 3  # what a square is to the engine; door i: 
 PATH, ROOM = "path", "room"  # the two kinds of door
 LONG_AGO = 1 << 30
 
-# The rules' numbers, in steps where they are times.
+# The rules' numbers, in steps where they are times. The first three are what a running engine starts with: set_wait().
 HOLD = 80  # no walker for this long and nobody counted behind it: a path door's signal ends (20 s)
 UP_HOLD = 180  # no walker for this long: the room signal ends (45 s)
 UP_HOLD_BEHIND = 720  # the same while somebody is counted behind a door (3 min)
@@ -182,6 +182,9 @@ class Engine:
                 if self.grid[r][c] == NEAR and rooms:
                     best = min((min(max(abs(c - a), abs(r - b)) for a, b in squares), -i) for i, squares in rooms)
                     self.pick[(c, r)] = -best[1]
+        self.waits = {}  # "up", "behind", "path" -> steps, see set_wait()
+        for name in ("up", "behind", "path"):
+            self.set_wait(name, None)
         self.up = False
         self.calm = LONG_AGO  # steps since the last walker
         self.stir = LONG_AGO  # steps since a dot out on the floor, not called small, moved or appeared
@@ -258,6 +261,12 @@ class Engine:
         """The owner has set another forget time for door i. What is counted stays, and so does the time that has
         passed since the last activity there: the next step goes by the new time."""
         self.doors[i].forget_after(minutes)
+
+    def set_wait(self, name, seconds):
+        """Another wait before a signal ends (D30): "up", "behind" (the same while somebody is counted behind a door)
+        or "path" (a path door's signal). None: what the rules say. Counts and clocks stay: the next step goes by it."""
+        steps = {"up": UP_HOLD, "behind": UP_HOLD_BEHIND, "path": HOLD}[name]
+        self.waits[name] = steps if seconds is None else seconds * 1000 // STEP
 
     def advance(self, t):
         """Run the steps that are due at time t."""
@@ -608,11 +617,11 @@ class Engine:
             forgotten = dr.lit and dr.quiet >= dr.forget
             if forgotten:
                 dr.people = 0
-            if dr.lit and ((dr.people == 0 and not walker and self.calm >= HOLD) or forgotten):
+            if dr.lit and ((dr.people == 0 and not walker and self.calm >= self.waits["path"]) or forgotten):
                 dr.lit = False
         behind = any(dr.people > 0 for dr in doors)
         # Not while somebody out on the floor stirs who may be a person coming back into view (E28).
-        hold = UP_HOLD_BEHIND if behind else UP_HOLD
+        hold = self.waits["behind" if behind else "up"]
         if self.up and not walker and self.calm >= hold and (self.stir >= STIR or self.calm >= hold + STIR_MOST):
             self.up = False
         for d in dots:
@@ -766,6 +775,11 @@ class Scene:
         """`ms` from now the owner sets another forget time for a door."""
         self.t += ms
         self.out.append([self.t, "forget", door, minutes])
+
+    def set_wait(self, ms, name, seconds):
+        """`ms` from now a wait is set to `seconds`, or with None back to what the rules say."""
+        self.t += ms
+        self.out.append([self.t, "wait", name, seconds])
 
     def skip(self, ms):
         self.t += ms
@@ -929,6 +943,39 @@ def scripted():
     s.walk({"a": bath_out + (120,)})
     into(s, "a", bath)
     s.wait(80000)
+
+    # The waits of a running engine (D30).
+    def leaves(s, x, y):  # somebody walks the floor and out of view
+        s.appear("a", (220, 200) if x > 0 else (-240, 200), "solid")
+        s.walk({"a": (x, y, 120)})
+        s.vanish("a")
+
+    s = scene('"up" is set to 90 s after the last walker, and back to its own wait after 80')
+    leaves(s, 330, 120)
+    s.set_wait(20000, "up", 90)
+    s.wait(60000)  # up all the while
+    s.set_wait(100, "up", None)  # its own 45 s are long over: it ends at the next step
+    s.wait(10000)
+    leaves(s, 330, 120)
+    s.set_wait(1000, "up", 15)
+    s.wait(20000)
+
+    s = scene("the wait behind a door is set to 60 s while somebody is counted there")
+    leaves(s, *bath)
+    s.set_wait(30000, "up", 5)  # not theirs
+    s.wait(20000)
+    s.set_wait(100, "behind", 60)
+    s.wait(30000)
+
+    s = scene("a path door's wait is set to 40 s and then to 5 while nobody is behind it")
+    s.appear("a", (-240, 200), "solid")
+    s.walk({"a": (-375, 225, 80)})
+    s.walk({"a": (-200, 200, 120)})
+    s.vanish("a")
+    s.set_wait(1000, "path", 40)
+    s.wait(29000)  # lit: its own 20 s would be over
+    s.set_wait(100, "path", 5)
+    s.wait(30000)
 
     s = scene("two people to the bathroom at night")
     s.appear("a", bed, "solid")
@@ -1678,6 +1725,9 @@ def run(room, readings, times=()):
         elif r[1] == "forget":
             e.advance(r[0] - 1)  # the steps before it went by the old time
             e.forget_after(r[2], r[3])
+        elif r[1] == "wait":
+            e.advance(r[0] - 1)
+            e.set_wait(r[2], r[3])
         else:
             e.reading(r[0], [tuple(v) for v in r[1]], r[2] if len(r) > 2 else None)
     e.advance(readings[-1][0])

@@ -1,7 +1,7 @@
 # Design contract: the first version
 
-Status: **approved by the maintainer**, 2026-12-25 (#5); D19 to D29, the
-presence engine, from 2026-12-28 (#47, #52, #55, #71, #76). A change to a rule changes
+Status: **approved by the maintainer**, 2026-12-25 (#5); D19 to D30, the
+presence engine, from 2026-12-28 (#47, #52, #55, #71, #76, #77). A change to a rule changes
 this page in the same pull request. The reasons are in the edge cases:
 [server](edge-cases-matter-server.md) (M), [sensor](edge-cases-fp400.md) (F, Z,
 P, T) and [Control4](edge-cases-control4.md) (C). Where they disagree with this
@@ -57,7 +57,8 @@ Q1 to Q3 of the draft became D12 to D14.
 | D26 | **A reading is timed by the sensor, and every reading is looked at.** A dot is timed by the difference of the sensor's own stamps; a reading's arrival decides only which step it counts for. The rules look at each reading when it arrives (#68). | Maintainer (#52): a busy controller must not change a verdict. P13; `presence-engine.md` E22, §6.3. |
 | D27 | **In On the engine's signals go to programming.** The room's device says whether somebody is up; the device of a door's zone, whether the door is in use and how many people are behind it (§5.3, §5.4). The engine, its log and Engine State are as in Shadow. A signal is off whenever no engine speaks for its device, and one that was on ends with its event. | Maintainer (#55), while the engine is still being measured (`presence-engine.md` §6). No signal is named for one house (D16). |
 | D28 | **How long a door keeps somebody nobody saw come out is the owner's setting,** for each door's zone: Forget After (minutes), 1 to 120, 30 by default. A change keeps what is counted. | Maintainer (#71). A walk-in closet is left within minutes, a bathroom is not, and no rule tried catches a missed walk out without a worse price. |
-| D29 | **"Somebody is up" ends 45 s after the last walker.** It was 60 s. The 3 min while somebody is counted behind a door and the minute that E28 can add stay. | Maintainer (#76): a light on this signal stayed on too long after its person lay down. The price: `presence-engine.md` §6.7. |
+| D29 | **"Somebody is up" ends 45 s after the last walker.** It was 60 s. The 3 min and E28 stay. | Maintainer (#76): a light on it stayed on too long. The price: `presence-engine.md` §6.7. |
+| D30 | **The engine's three waits can change while it runs,** 5 s to 30 min, and nothing counted is lost. Only a development command does it ([`dev-loop.md`](dev-loop.md)): a release has the defaults. | Maintainer (#77): tuning in a real room without a reload. |
 
 ## 4. The bridge: Aqara Matter
 

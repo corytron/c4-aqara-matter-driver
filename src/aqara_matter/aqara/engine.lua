@@ -16,6 +16,8 @@
 --   e:advance(t)        run the steps that are due at t
 --   e:skip(t)           the sensor was out of reach: its dots are dropped, counted nowhere
 --   e:forget_after(i, minutes)   door i forgets after another time; its counts stay
+--   e:set_wait(name, seconds)    another wait before a signal ends: "up", "behind" or "path" (engine.WAITS);
+--                                nil: its own; the counts stay (D30)
 --   e:idle()            nothing can change before the next reading
 --   e.up, e.doors[i].lit, .people, .unknown        the signals
 --   e.changed = function(e, step) end              after a look or a step that changed one of them
@@ -34,7 +36,7 @@ local FLOOR, REST, RING, NEAR = 0, 1, 2, 3 -- what a square is; door i: strip 2 
 local PATH, ROOM = "path", "room"
 local LONG_AGO = 1073741824
 
--- The rules' numbers, in steps where they are times.
+-- The rules' numbers, in steps where they are times. The first three are what a running engine starts with: set_wait().
 local HOLD = 80 -- a path door's signal ends
 local UP_HOLD = 180 -- "somebody is up" ends
 local UP_HOLD_BEHIND = 720 -- the same while somebody is counted behind a door
@@ -74,6 +76,8 @@ local USUAL_R0, USUAL_P0, USUAL_R1, USUAL_P1 = 290, 105, 350, 43
 engine.STEP, engine.PATH, engine.ROOM = STEP, PATH, ROOM
 engine.FLOOR, engine.REST, engine.RING, engine.NEAR = FLOOR, REST, RING, NEAR
 engine.FORGET = FORGET * STEP / 60000 -- minutes
+-- In seconds: what set_wait() can change.
+engine.WAITS = { up = UP_HOLD * STEP / 1000, behind = UP_HOLD_BEHIND * STEP / 1000, path = HOLD * STEP / 1000 }
 engine.COLS, engine.ROWS, engine.CELL, engine.X0 = COLS, ROWS, CELL, X0
 
 local function clamp(v, lo, hi)
@@ -214,6 +218,7 @@ function engine.new(o)
 			end
 		end
 	end
+	self.waits = { up = UP_HOLD, behind = UP_HOLD_BEHIND, path = HOLD } -- set_wait()
 	self.up = false
 	self.calm = LONG_AGO -- steps since the last walker
 	self.stir = LONG_AGO -- steps since a dot out on the floor, not called small, moved or appeared
@@ -726,7 +731,7 @@ local function signals(self, walker, tick)
 			if forgotten then
 				dr.people = 0
 			end
-			if dr.lit and ((dr.people == 0 and not walker and self.calm >= HOLD) or forgotten) then
+			if dr.lit and ((dr.people == 0 and not walker and self.calm >= self.waits.path) or forgotten) then
 				dr.lit = false
 			end
 		end
@@ -738,7 +743,7 @@ local function signals(self, walker, tick)
 	end
 	-- Not while somebody out on the floor stirs who may be a person coming back
 	-- into view (E28).
-	local hold = behind and UP_HOLD_BEHIND or UP_HOLD
+	local hold = behind and self.waits.behind or self.waits.up
 	if self.up and not walker and self.calm >= hold and (self.stir >= STIR or self.calm >= hold + STIR_MOST) then
 		self.up = false
 	end
@@ -900,6 +905,13 @@ end
 -- there: the next step goes by the new time.
 function E:forget_after(i, minutes)
 	self.doors[i].forget = forget_steps(minutes)
+end
+
+-- Another wait before a signal ends (D30): "up", "behind" (the same while
+-- somebody is counted behind a door) or "path" (a path door's signal). nil:
+-- what the rules say. Counts and clocks stay: the next step goes by it.
+function E:set_wait(name, seconds)
+	self.waits[name] = floor((seconds or engine.WAITS[name]) * 1000 / STEP)
 end
 
 -- Run the steps that are due at time t.

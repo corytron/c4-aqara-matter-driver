@@ -60,12 +60,13 @@ end
 
 -- live: in On from the start. heard: the signals at each change the owner was told of.
 local function start(h, live)
-	local t = { clock = lab.clock(), shown = {}, steps = {}, logged = {}, failed = {}, heard = {}, set = 0 }
+	local t = { clock = lab.clock(), shown = {}, steps = {}, logged = {}, failed = {}, heard = {}, set = 0, waits = {} }
 	t.shadow = shadow.new({
 		timer = t.clock.timer,
 		now = function() return t.clock.now + t.set end, -- set: what somebody set the controller's clock by
 		log = { always = function(...) t.logged[#t.logged + 1] = string.format(...) end },
 		failed = function(err) t.failed[#t.failed + 1] = tostring(err) end,
+		waits = t.waits,
 		signals = function() t.heard[#t.heard + 1] = t.shadow:signals() or false end,
 		show = function(text)
 			t.shown[#t.shown + 1] = text
@@ -95,6 +96,9 @@ local function start(h, live)
 			elseif r[2] == "forget" then
 				forget[r[3] + 1] = r[4]
 				t.shadow:setup(setup_of(h, forget))
+			elseif r[2] == "wait" then
+				t.waits[r[3]] = tonumber(r[4])
+				t.shadow:wait(r[3])
 			else
 				t.shadow:reading(dots_of(r[2]), nil, r[3]) -- r[3]: the sensor's stamp, where the scene's sensor gives one
 			end

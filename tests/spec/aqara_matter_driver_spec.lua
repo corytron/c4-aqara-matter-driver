@@ -71,7 +71,7 @@ end
 
 -- A stand-in dev loop recording the calls the driver makes, in order.
 local function stub_devloop()
-	local stub = { calls = {} }
+	local stub = { calls = {}, set_signed_commands = function() end }
 	function stub.start(host)
 		stub.calls[#stub.calls + 1] = { "start", host }
 		return true

@@ -2,7 +2,7 @@
 -- project's driver directory on the search path.
 return {
 	_all = {
-		lpath = "src/?.lua;src/aqara_matter/?.lua;tests/?.lua",
+		lpath = "src/?.lua;src/aqara_matter/?.lua;src/aqara_presence/?.lua;tests/?.lua",
 	},
 	default = {
 		ROOT = { "tests/spec" },

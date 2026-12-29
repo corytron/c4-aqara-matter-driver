@@ -97,6 +97,9 @@ def replay(case):
         elif r[1] == "forget":
             e.advance(r[0] - 1)
             e.forget_after(r[2], r[3])
+        elif r[1] == "wait":
+            e.advance(r[0] - 1)
+            e.set_wait(r[2], r[3])
         else:
             e.reading(r[0], [tuple(v) for v in r[1]], r[2] if len(r) > 2 else None)
     e.advance(case["readings"][-1][0])
@@ -620,6 +623,28 @@ class Stories(unittest.TestCase):
         self.assertEqual(out, -(-second // ref.STEP), "at the first step that goes by the new time")
         self.assertTrue(7 * 240 < out - first < 10 * 240)
         self.assertEqual(changes[-1][1][PATH_PEOPLE], 1, "the bathroom keeps its count")
+
+    def test_another_wait_applies_to_a_signal_that_is_waiting(self):
+        def sets(name):
+            return [r[0] for r in next(s for n, _, s in ref.scripted() if n == name).out if r[1] == "wait"]
+
+        name = '"up" is set to 90 s after the last walker, and back to its own wait after 80'
+        up = [(k, s[UP]) for k, s in changed(name)]
+        self.assertEqual([is_up for _, is_up in up], [True, False, True, False])
+        self.assertEqual(up[1][0], -(-sets(name)[1] // ref.STEP), "at the first step that goes by its own again")
+        self.assertTrue(up[1][0] > sets(name)[0] // ref.STEP + 200, "50 s after it was set to 90, over its own 45")
+        self.assertLessEqual(abs(up[3][0] - (sets(name)[2] - 1000) // ref.STEP - 60), 1, "15 s")
+
+        name = "the wait behind a door is set to 60 s while somebody is counted there"
+        states = changed(name)
+        self.assertEqual([k for k, s in states if not s[UP]][-1], states[-1][0])
+        self.assertTrue(sets(name)[1] // ref.STEP < states[-1][0] < sets(name)[1] // ref.STEP + 60)
+        self.assertEqual(states[-1][1][PATH_PEOPLE], 1, "the count stays, and so does the door")
+        self.assertTrue(states[-1][1][PATH_LIT])
+
+        name = "a path door's wait is set to 40 s and then to 5 while nobody is behind it"
+        dark = next(k for k, s in changed(name) if s[UP] and not s[PATH_LIT] and k > sets(name)[0] // ref.STEP)
+        self.assertEqual(dark, -(-sets(name)[1] // ref.STEP))
 
     def test_an_unknown_body_is_forgotten_after_the_doors_time_if_that_is_under_5_min(self):
         changes = changed("a closet that forgets after 3 min forgets what nobody saw walk in after 3 as well")

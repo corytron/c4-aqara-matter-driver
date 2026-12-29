@@ -527,6 +527,12 @@ if base.devloop then
 		return "device " .. C4:GetDeviceID()
 	end)
 	dispatch.commands["DEV_RELOAD"] = base.devloop.reload_handler(log, "aqara_presence")
+	local devcmds = base.dev_module("devcmds")
+	if devcmds then
+		devcmds.install({
+			told = told, log = log, changed = dispatch.property_changed, rows = function() return Properties end,
+		})
+	end
 end
 
 -- Variables are made in the same order for ever: their numbers follow it.

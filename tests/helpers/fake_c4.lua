@@ -1355,7 +1355,7 @@ end
 -- driver's own directory (src/aqara_matter/aqara/ loads as aqara.*, the
 -- layout of the owner's other drivers). Add a prefix when a driver gets
 -- another one.
-local DRIVER_MODULE_PREFIXES = { "common%.", "aqara%." }
+local DRIVER_MODULE_PREFIXES = { "common%.", "aqara%.", "devcmds" }
 
 -- Drop cached driver modules so each load starts clean. common.log is kept so
 -- a spec can silence or capture its sink before loading a driver.

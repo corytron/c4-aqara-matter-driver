@@ -1,7 +1,7 @@
 # The presence engine: who is up, who is behind a door
 
 Status: **approved by the maintainer**, 2026-12-28 (#47; design contract
-§5.10, D19 to D29). In **Shadow** the engine only writes to the log what it
+§5.10, D19 to D30). In **Shadow** the engine only writes to the log what it
 would report; in **On** programming hears it too (#55).
 
 ## 1. What it answers
@@ -227,6 +227,11 @@ machine that is never taken for a thing (§8) would hold it for as long as it
 runs. Such a dot never starts "up", nor does it start the 45 s again. A dot
 the engine had ended itself (§4.7) has not appeared when it wakes.
 
+**The waits are values of the engine** (design D30): the 45 s, the 3 min and a
+path door's 20 s are its defaults. Another one counts from the next step on,
+and nothing counted is lost. Only a development build sets one. An "up" under
+10 s can last 10 s, because of the stir above.
+
 ### 4.7 Dots the engine ends itself
 
 The engine ends three kinds of dot itself. Only a reading does it: while the
@@ -332,13 +337,8 @@ are new, four of them the visits of E25. Each difference was looked up in the
 raw readings:
 [`archive/presence-engine-measured.md`](archive/presence-engine-measured.md).
 
-In the 31 hours that the sensor's own AI detection had labelled, the path door
-was lit when a walker was lost at it 66 times of 66, and the room door within
-1 s of a dot reaching its strip 34 times of 35; the one was a weak dot first
-seen at the door.
-
-**The evening with the machine:** in the 40 minutes the humidifier of E21 ran
-alone, its dot is a thing after 91 s, and nothing starts (archive).
+In 31 hours the path door was lit when a walker was lost at it 66 times of 66,
+the room door within 1 s 34 times of 35 (archive).
 
 ### 6.2 The simulation
 
@@ -385,17 +385,13 @@ archive).
 
 ### 6.3 Late readings (D26)
 
-One controller got 11 of 464 readings 0.16 to 0.64 s late and lost none. With
-such stalls added by chance to 55 recorded hours, a run timed by arrival
-gained or lost 31 of 665 changes and had a signal or a count wrong for 36 min;
-with D26 it was no change and 8 s (archive).
+With stalls as measured added to 55 recorded hours, a run timed by arrival
+gained or lost 31 of 665 changes; with D26 none (archive).
 
 ### 6.4 Coming out small (E23)
 
-On 57 recorded hours the path door's signal is on for 422 min instead of 508:
-three counts that stood until they were forgotten end with the visit or
-nearly so. "Up" is on for 444 min instead of 458, and the room door is the
-same (archive).
+On 57 recorded hours three counts that stood until they were forgotten end with
+the visit or nearly so (archive).
 
 ### 6.5 First light off a bed (E24, E26, E27)
 
@@ -460,7 +456,7 @@ behind or walked off with, sleepers and first steps off a bed, a sensor out
 of reach or starting again, a machine beside a door and in a doorway, a
 controller that holds its readings for 2.6 s), one scene for each number
 that scenes nobody planned do not already pin down, and scenes nobody
-planned, twelve of them with readings that arrive late: 123 in all. A door of a
+planned, twelve of them with readings that arrive late: 126 in all. A door of a
 scene that names no forget time has 30 min.
 `src/aqara_matter/aqara/engine.lua` must give the same signals and counts on
 every step of every scene. A mistake put into any of the 51 numbers on
@@ -473,7 +469,7 @@ hold made-up rooms, never a recording.
 The Lua engine also gives the reference's result on every step of 92 recorded
 hours (1,330,827 steps, every reading with its stamp) and on 3,000 made-up
 scenes that crowd a bed and both doors, two in three of them with forget times
-of their own. Before E27 it did so too with stalls up
+of their own and most with waits that change on the way. Before E27 it did so too with stalls up
 to ten times as many and four times as long as measured, and in whatever order
 the dots of a reading are handed to it (archive).
 

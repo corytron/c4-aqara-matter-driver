@@ -602,3 +602,29 @@ The same scenes and recording for both, one person / two, apart / two, together:
 
 On 92 recorded hours 12 of the 199 spells became two or more, 14 starts in all;
 no start was lost, and 166 spells end exactly 15 s sooner.
+
+**From §6.1, the doors in the labelled hours.**
+
+In the 31 hours that the sensor's own AI detection had labelled, the path door
+was lit when a walker was lost at it 66 times of 66, and the room door within
+1 s of a dot reaching its strip 34 times of 35; the one was a weak dot first
+seen at the door.
+
+**From §6.4, coming out small (E23).**
+
+On 57 recorded hours the path door's signal is on for 422 min instead of 508:
+three counts that stood until they were forgotten end with the visit or
+nearly so. "Up" is on for 444 min instead of 458, and the room door is the
+same.
+
+**From §6.1, the evening with the machine.**
+
+In the 40 minutes the humidifier of E21 ran
+alone, its dot is a thing after 91 s, and nothing starts.
+
+**From §6.3, late readings (D26).**
+
+One controller got 11 of 464 readings 0.16 to 0.64 s late and lost none. With
+such stalls added by chance to 55 recorded hours, a run timed by arrival
+gained or lost 31 of 665 changes and had a signal or a count wrong for 36 min;
+with D26 it was no change and 8 s.

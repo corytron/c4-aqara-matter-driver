@@ -7,6 +7,7 @@
 --
 --   local base = require("common.driver").new("Aqara Matter")   the log prefix
 --   base.devloop                 common/devloop.lua, dev builds only, else nil
+--   base.dev_module(name)        a devcmds* module, dev builds only, else nil
 --   base.prop(name, value)       a property row
 --   base.version()
 --   base.init()                  from OnDriverInit
@@ -70,6 +71,12 @@ function driver.new(prefix)
 	local kind = read_kind()
 	if kind ~= "release" then
 		base.devloop = optional(prefix, "common.devloop")
+	end
+
+	-- A release build does not look for one, so a copy an earlier dev build
+	-- left behind is not loaded either.
+	function base.dev_module(name)
+		return base.devloop and optional(prefix, name) or nil
 	end
 
 	function base.prop(name, value)
