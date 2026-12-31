@@ -64,6 +64,11 @@ listed; what a prerelease brought is in the release that follows it.
   named in the log as a thing and ignored (#47). Somebody who comes out of a
   Path Door and looks small for the first steps is counted out once they look
   like a person, so the door does not stay in use for half an hour (#58).
+  Somebody who comes out of a Path Door or Room Door and returns little there is
+  now also counted out when they pass the side of a Rest zone and look like a
+  person there; before, the door stayed in use until **Forget After** ran out. A
+  pet that comes out and passes there can count a person out hardly more often
+  than before (#84).
   Somebody who steps off a bed is up about a quarter of a second sooner: their
   first steps beside the bed now count once they are 30 cm away from it (#60).
   Whoever keeps going is up another tenth of a second sooner: two strong steps

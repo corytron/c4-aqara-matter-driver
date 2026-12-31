@@ -604,13 +604,15 @@ local function came_out(self)
 		end
 		if d.pending ~= nil then
 			local dr = doors[d.pending]
+			-- Shown person-sized: by the main score, or by the bed-side score while
+			-- the dot is not shown small (E30).
 			if dr.kind == PATH then
 				-- The wait lasts as long as the dot: a person half hidden by the door frame looks small at first (E23).
-				if d.big and d.away then
+				if (d.big or (d.side_big and not d.small)) and d.away then
 					dr.came_out = dr.came_out + 1
 					d.pending = nil
 				end
-			elseif d.big and d.away then
+			elseif (d.big or (d.side_big and not d.small)) and d.away then
 				dr.came_out = dr.came_out + 1
 				d.pending, d.looked_out = nil, nil
 			elseif d.moved and not d.woken and dr.people0 == 0 and dr.unknown0 > 0 then

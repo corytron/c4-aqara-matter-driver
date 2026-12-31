@@ -35,3 +35,14 @@ It did when two zones were resized and one shortened (firmware 1.2.0.6, 2026-12-
   lit; it does not show whether somebody is there (see below).
 - Each size is drawn on its own, never scaled. The models are numbers in the
   tool; no picture is traced.
+
+## From §5.8: what Composer shows (moved with #84)
+
+- **A device made before its driver had an icon of its own keeps the stock one**
+  (seen in Composer). An update does not change that; only a
+  device added again gets the new icon.
+- **Occupied and empty have no picture of ours.** Composer's List View draws a
+  sensor's state from the stock file of the proxy (D2), a person or an empty
+  panel, and ignores the `<states>` of our `driver.xml`, also on a device
+  added afterwards (seen in Composer, #27, #29). They stay the stock ones. The
+  tree shows our icon whatever the state.

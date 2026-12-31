@@ -696,3 +696,26 @@ scenes that crowd a bed and both doors, two in three of them with forget times
 of their own and most with waits that change on the way. Before E27 it did so too with stalls up
 to ten times as many and four times as long as measured, and in whatever order
 the dots of a reading are handed to it (archive).
+
+## Moved here with the bed-side score at a door (E30; #84)
+
+**From §6.5, first light off a bed (E27).** The 30 recorded walks from the bed
+that begin with "up" off and leave the bedside, timed to the millisecond from
+when the dot last stood still to when "up" is told:
+
+| "Up" within | 0.5 s | 0.75 s | 1 s | 1.25 s | 1.5 s | 2 s | Median |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Without E27 | 20 % | 43 % | 67 % | 77 % | 90 % | 93 % | 0.89 s |
+| With it | 37 % | 50 % | 77 % | 87 % | 93 % | 93 % | 0.79 s |
+
+**The two steps beside the bed** started "up" 17 times in those 92 hours, and
+all 17 walked on.
+
+**From §6.1, the recording.** Of the 83 spells of a door's signal under the
+first rules, 82 start at the same step under the rules before E27; six are new,
+four of them the visits of E25.
+
+**What E30 changes.** On one house's recording the path door's spells are
+unchanged and three room-door spells end 1 to 3 s sooner: correct credits,
+given earlier. In simulated scenes a path door is free within a minute of the
+person being back at rest slightly more often.

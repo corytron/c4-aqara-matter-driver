@@ -1,7 +1,7 @@
 # The presence engine: who is up, who is behind a door
 
 Status: **approved by the maintainer**, 2026-12-28 (#47; design contract
-§5.10, D19 to D31). In **Shadow** the engine only writes to the log what it
+§5.10, D19 to D32). In **Shadow** the engine only writes to the log what it
 would report; in **On** programming hears it too (#55).
 
 ## 1. What it answers
@@ -78,6 +78,7 @@ those doors, and from simulated scenes built from those recordings (§6).
 | E27 | **Somebody who gets up keeps going further out,** sample after sample: 5 to 8 walking samples in a row at the median, each further than the one before; somebody who only stirs gives 2. Waiting for the 30 cm beside a rest zone (E24) or the 75 cm on its far side (E6) costs a reading or two, and a reading is 0.3 s | Two such samples of a person's strength settle it beside the zone (§4.2), three such samples and 45 cm on the far side (§4.4) |
 | E28 | **Somebody comes back into view far from the sensor just as "up" runs out,** where nothing tells who they are until they have come 75 cm (E3). The signal ended on them and was back a second or more later | "Up" does not end while a dot out on the floor stirs that nobody has called small, for a minute at most (§4.6) |
 | E29 | **Somebody comes in by a door far from the sensor** and stops there. Nothing tells who they are until they have come 75 cm (E3), and the room stays dark | Where the owner has marked that door as entry and exit, a dot first seen there raises "up" at its second live reading (§4.4) |
+| E30 | **Somebody comes out of a door and returns few points near it.** The main score never called them a person; a few seconds later the bed-side score did. Nobody was counted out, and the door stayed in use until its forget time | For coming out, the bed-side score counts too (§4.5) |
 
 ## 4. The rules
 
@@ -210,9 +211,15 @@ Two kinds, chosen by the owner for each door zone:
 | Meant for | a room people walk to at night | a small room whose light disturbs nobody |
 | Lit by | a dot that counts, in the strip | a dot that counts or has walked, in the strip; or somebody counted in |
 | Went in | a dot that counts and has come away is lost in strip or apron: people + 1 | the same; a dot that has walked and does not count, or counts and has not come away (E25), lost in the strip: unknown + 1 |
-| Came out | a dot first seen in strip or apron while somebody is counted behind, once it is big and has come away: people − 1 | the same, and first seen on the near floor; big: people − 1, or unknown − 1 when no person is counted; has walked, and only unknown bodies are behind: unknown − 1 |
+| Came out | a dot first seen in strip or apron while somebody is counted behind, once it is shown person-sized and has come away: people − 1 | the same, and first seen on the near floor; person-sized: people − 1, or unknown − 1 when no person is counted; has walked, and only unknown bodies are behind: unknown − 1 |
 | Ends | nobody behind and nobody up for 20 s | strip empty for 3 s and nobody behind |
 | Forgotten | people: the door's forget time after the last dot at the door | people: the door's forget time after the last activity; unknown: 5 min, or the door's time if that is shorter |
+
+**Shown person-sized** is, for coming out of either kind of door, big by the
+main score, or big by the bed-side score and not shown small (E30, design
+D32). *The price:* a pet that comes out and passes a rest zone's side can
+count a person out, as before E30 and hardly more often. *Not covered:*
+somebody who comes out weakly and does not pass a rest zone (E10).
 
 A dot waiting to be credited does not count as going in when it is lost at the
 door. At a path door it waits for as long as it lasts, whatever the size test
@@ -352,14 +359,9 @@ simulation at 0.25 s (#62).
 | Room door lit: spells, minutes, the longest | 30, 61, 37 min | 33, 39, 11 min |
 
 "Rules now" are those before E27, which moves starts by a sample or two and
-adds none (§6.5), before E28 (§6.6) and with a wait of 60 s (§6.7). Of the 83
-spells of a door's signal under the first rules, 82 start at the same step; six
-are new, four of them the visits of E25. Each difference was looked up in the
-raw readings:
+adds none (§6.5), before E28 (§6.6) and with a wait of 60 s (§6.7). Each
+difference was looked up in the raw readings:
 [`archive/presence-engine-measured.md`](archive/presence-engine-measured.md).
-
-In 31 hours the path door was lit when a walker was lost at it 66 times of 66,
-the room door within 1 s 34 times of 35 (archive).
 
 ### 6.2 The simulation
 
@@ -417,19 +419,10 @@ the visit or nearly so (archive).
 ### 6.5 First light off a bed (E24, E26, E27)
 
 **On the recording,** the 30 walks from the bed that begin with "up" off and
-leave the bedside, timed to the millisecond from when the dot last stood still
-to when "up" is told:
-
-| "Up" within | 0.5 s | 0.75 s | 1 s | 1.25 s | 1.5 s | 2 s | Median |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Without E27 | 20 % | 43 % | 67 % | 77 % | 90 % | 93 % | 0.89 s |
-| With it | 37 % | 50 % | 77 % | 87 % | 93 % | 93 % | 0.79 s |
-
-No walk is later. On 92 hours "up" has the same 199 spells, none new and none
-later. The numbers of E27 were chosen on these walks.
-
-**The two steps beside the bed** started "up" 17 times in those 92 hours, and
-all 17 walked on (archive).
+leave the bedside, timed from when the dot last stood still to when "up" is
+told: within 1 s for 77 % of them, 67 % without E27, and 0.79 s at the median
+instead of 0.89 s (table: archive). No walk is later. On 92 hours "up" has the
+same 199 spells, none new and none later. The numbers of E27 were chosen on these walks.
 
 **In the simulation** "up" came within 1 s 4 to 7 points more often (archive).
 Simulated sleepers never leave their zone: for what E27 lets through, the
@@ -442,10 +435,8 @@ At a wait of 60 s, in the simulation, "up" ended on somebody who walks 0 / 0 /
 
 ### 6.7 45 s instead of 60 s (D29)
 
-On 92 recorded hours "up" has 213 spells instead of 199 and 1,163 min instead
-of 1,207; it ended and came back within 30 s 25 times instead of 20. In the
-simulation it ends within 60 s of back in bed 8 to 9 points more often
-(archive).
+On 92 recorded hours "up" lasts 44 min less, and ended and came back within
+30 s 25 times instead of 20 (archive).
 
 ### 6.8 A marked entrance (E29)
 
@@ -469,7 +460,7 @@ of reach or starting again, a machine beside a door and in a doorway, a
 controller that holds its readings for 2.6 s), one scene for each number
 that scenes nobody planned do not already pin down, and scenes nobody
 planned, twelve of them with readings that arrive late and four with marked
-entrances: 142 in all. A door of a
+entrances: 148 in all. A door of a
 scene that names no forget time has 30 min.
 `src/aqara_matter/aqara/engine.lua` must give the same signals and counts on
 every step of every scene. A mistake put into any of the 54 numbers on

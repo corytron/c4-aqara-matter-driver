@@ -1,7 +1,7 @@
 # Design contract: the first version
 
-Status: **approved by the maintainer**, 2026-12-25 (#5); D19 to D31, the
-presence engine, from 2026-12-28 (#47, #52, #55, #71, #76, #77, #81). A change to a rule changes
+Status: **approved by the maintainer**, 2026-12-25 (#5); D19 to D32, the
+presence engine, from 2026-12-28 (#47, #52, #55, #71, #76, #77, #81, #84). A change to a rule changes
 this page in the same pull request. The reasons are in the edge cases:
 [server](edge-cases-matter-server.md) (M), [sensor](edge-cases-fp400.md) (F, Z,
 P, T) and [Control4](edge-cases-control4.md) (C). Where they disagree with this
@@ -60,6 +60,7 @@ Q1 to Q3 of the draft became D12 to D14.
 | D29 | **"Somebody is up" ends 45 s after the last walker.** It was 60 s. The 3 min and E28 stay. | Maintainer (#76): a light on it stayed on too long. The price: `presence-engine.md` §6.7. |
 | D30 | **The engine's three waits can change while it runs,** 5 s to 30 min, and nothing counted is lost. Only a development command does it ([`dev-loop.md`](dev-loop.md)): a release has the defaults. | Maintainer (#77): tuning in a real room without a reload. |
 | D31 | **A newcomer at a marked entrance is believed at once.** The driver reads the squares the owner marked as entry and exit in the Aqara app and never writes them (D3). A dot first seen there raises "somebody is up" once, at its second live reading. Marks that touch a door's zone are left out; with no marks nothing changes. The raise also holds a lit path door, as any walker does. | Maintainer (#81): the first light came late at a door far from the sensor, and a light for somebody who only stands at that door is acceptable. `presence-engine.md` E29, §4.4, §6.8. |
+| D32 | **Whoever comes out of a door may be shown a person by the bed-side score.** At both kinds of door it counts out like the main score, unless the dot is shown small. | Maintainer (#84): somebody who came out weakly kept a door in use until its forget time. The price: `presence-engine.md` E30, §4.5. |
 
 ## 4. The bridge: Aqara Matter
 
@@ -358,13 +359,8 @@ list. Both drivers bring a pair of their own under `www/images/`, drawn by
 - The sensor's pair is on the driver and on its proxy, so the device in the tree
   has it too. In Control4's apps the proxy decides: the stock motion sensor.
 - **A device made before its driver had an icon of its own keeps the stock one**
-  (seen in Composer). An update does not change that; only a
-  device added again gets the new icon.
-- **Occupied and empty have no picture of ours.** Composer's List View draws a
-  sensor's state from the stock file of the proxy (D2), a person or an empty
-  panel, and ignores the `<states>` of our `driver.xml`, also on a device
-  added afterwards (seen in Composer, #27, #29). They stay the stock ones. The
-  tree shows our icon whatever the state.
+  until it is added again. Occupied and empty have the stock pictures of the
+  proxy (D2; both seen in Composer, archive).
 - No name or lettering of Aqara is in the picture.
 
 ### 5.9 People who lie still
