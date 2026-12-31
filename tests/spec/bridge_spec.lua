@@ -76,7 +76,7 @@ describe("the bridge", function()
 					opcode, data = lab.unmask(call[3])
 				end
 				local m = opcode == 1 and lab.decode(data)
-				if m and m.command == "read_attribute" then
+				if m and m.command == "read_attribute" and m.args.attribute_path:find("/16$") then
 					out[#out + 1] = m
 				end
 			end
@@ -111,6 +111,40 @@ describe("the bridge", function()
 		t.bytes(lab.text({ message_id = reads()[3].message_id, result = {} }))
 		wait(bridge.ASK)
 		assert.equal(3, #reads(), "an answer without the list changes nothing: the last one still counts")
+		assert.equal("", t.is("Attention"))
+	end)
+
+	-- P14: the marks. The server reports a change of them; what it held before the driver came may be old.
+	it("reads the squares marked as entry and exit from the sensor, after a listing and a change of its parts", function()
+		local t = start()
+		local path = "1/291503114/18"
+		local function reads()
+			local out = {}
+			for _, call in ipairs(t.c4.calls_to("SendToNetwork")) do
+				local opcode, data
+				if call[3]:sub(1, 4) ~= "GET " then
+					opcode, data = lab.unmask(call[3])
+				end
+				local m = opcode == 1 and lab.decode(data)
+				assert.is_nil(m and m.command and m.command:find("write") or nil, "the driver never writes")
+				if m and m.command == "read_attribute" and m.args.attribute_path == path then
+					out[#out + 1] = m
+				end
+			end
+			return out
+		end
+		local function parts() t.bytes(lab.text({ event = "attribute_updated", data = { 1, "0/29/3", { 1, 2, 3 } } })) end
+		t.live(lab.node({}))
+		assert.equal(1, #reads(), "once after the listing")
+		assert.same({ node_id = 1, attribute_path = path }, reads()[1].args)
+		parts()
+		assert.equal(1, #reads(), "one read at a time")
+		t.bytes(lab.text({ message_id = reads()[1].message_id, error_code = 1, details = "no answer from the node" }))
+		t.bytes(lab.text({ event = "attribute_updated", data = { 1, path, lab.zone_map({ { 15, 2 } }) } }))
+		assert.equal(1, #reads(), "a map the sensor reports needs no read")
+		parts()
+		assert.equal(2, #reads(), "its endpoints changed: read again")
+		t.bytes(lab.text({ message_id = reads()[2].message_id, result = { [path] = lab.zone_map({ { 15, 2 } }) } }))
 		assert.equal("", t.is("Attention"))
 	end)
 

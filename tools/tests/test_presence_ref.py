@@ -37,6 +37,9 @@ MISTAKES = dict(
     FORGET_UNKNOWN=1201,
     RING_SQUARES=2,
     PICKUP_SQUARES=3,
+    ENTRY_DOOR=0,
+    ENTRY_SQUARES=2,
+    ENTRY_LIVE=3,
     SLIP=59000,
     JUMP2=190 * 190,
     BACK=650,
@@ -90,6 +93,7 @@ def replay(case):
         [tuple(q) for q in case["rest"]],
         [(kind, [tuple(q) for q in squares], *minutes) for kind, squares, *minutes in case["doors"]],
         tuple(case["sensor"]),
+        marks=case.get("marks", ()),
     )
     for r in case["readings"]:
         if r[1] == "skip":
@@ -100,6 +104,8 @@ def replay(case):
         elif r[1] == "wait":
             e.advance(r[0] - 1)
             e.set_wait(r[2], r[3])
+        elif r[1] == "marks":
+            e.set_marks(r[2])
         else:
             e.reading(r[0], [tuple(v) for v in r[1]], r[2] if len(r) > 2 else None)
     e.advance(case["readings"][-1][0])
@@ -110,7 +116,7 @@ def changed(name):
     """What a scene with a story changes: (step, state) in order."""
     for n, room, scene in ref.scripted() + ref.numbers():
         if n == name:
-            return ref.run(room, scene.out, scene.times).changes
+            return ref.run(room, scene.out, scene.times, scene.marks).changes
     raise KeyError(name)
 
 
@@ -118,7 +124,7 @@ def told(name):
     """The states a scene with a story goes through, in order."""
     for n, room, scene in ref.scripted() + ref.numbers():
         if n == name:
-            return [state for _, state in ref.run(room, scene.out, scene.times).changes]
+            return [state for _, state in ref.run(room, scene.out, scene.times, scene.marks).changes]
     raise KeyError(name)
 
 
@@ -168,7 +174,7 @@ class Vectors(unittest.TestCase):
             self.assertEqual(replay(case), (case["steps"], case["changes"]), case["name"])
 
     def test_they_stay_small_and_hold_no_recording(self):
-        self.assertLess(os.path.getsize(VECTORS), 560000)
+        self.assertLess(os.path.getsize(VECTORS), 600000)
         self.assertEqual({tuple(c["sensor"]) for c in stored()}, {(-400, 0), (0, 0)})
 
     def test_a_mistake_in_any_number_changes_a_scene(self):
@@ -585,8 +591,8 @@ class Stories(unittest.TestCase):
             if any(len(r) > 2 for r in scene.out):
                 continue
             readings = [r if isinstance(r[1], str) else [r[0], r[1], r[0] + 987654321] for r in scene.out]
-            again = ref.run(room, readings, scene.times)
-            self.assertEqual(again.changes, ref.run(room, scene.out, scene.times).changes, name)
+            again = ref.run(room, readings, scene.times, scene.marks)
+            self.assertEqual(again.changes, ref.run(room, scene.out, scene.times, scene.marks).changes, name)
 
     def test_a_reading_sent_twice_is_one_measurement(self):
         self.assertEqual(told("the sensor sends a reading twice"), [])
@@ -599,7 +605,7 @@ class Stories(unittest.TestCase):
         ):
             for n, room, scene in ref.scripted():
                 if n == name:
-                    changes = ref.run(room, scene.out, scene.times).changes
+                    changes = ref.run(room, scene.out, scene.times, scene.marks).changes
                     self.assertEqual(changes[-1][1], NOTHING, name)
                     self.assertTrue(least <= changes[-1][0] < least + 200, name)
 
@@ -645,6 +651,74 @@ class Stories(unittest.TestCase):
         name = "a path door's wait is set to 40 s and then to 5 while nobody is behind it"
         dark = next(k for k, s in changed(name) if s[UP] and not s[PATH_LIT] and k > sets(name)[0] // ref.STEP)
         self.assertEqual(dark, -(-sets(name)[1] // ref.STEP))
+
+    def test_a_newcomer_at_a_marked_entrance_is_up_at_the_second_live_reading(self):
+        def ups(name):
+            return [(k * ref.STEP, s[UP]) for k, s in changed(name)]
+
+        def arrivals(name):
+            return [r[0] for r in next(s for n, _, s in ref.scripted() if n == name).out]
+
+        def lasts(told):  # how long the first "up" lasts, ms
+            return told[1][0] - told[0][0]
+
+        name = "somebody stops at a marked entrance as they come in"
+        up = ups(name)
+        self.assertEqual([is_up for _, is_up in up], [True, False, True, False])
+        self.assertTrue(0 <= up[0][0] - arrivals(name)[1] < ref.STEP, "told with the second reading")
+        self.assertLessEqual(abs(lasts(up) - 45000), ref.STEP, "standing there does not hold it")
+
+        name = "a weak dot stays at a marked entrance for 10 min"
+        up = ups(name)
+        self.assertEqual([is_up for _, is_up in up], [True, False], "one raise in 10 min")
+        self.assertLessEqual(abs(lasts(up) - 45000), ref.STEP)
+        self.assertGreater(arrivals(name)[-1], 600000)
+
+        name = "faint and repeated readings at a marked entrance are no signs of life"
+        self.assertTrue(0 <= ups(name)[0][0] - arrivals(name)[4] < ref.STEP)
+
+    def test_who_gets_nothing_at_a_marked_entrance(self):
+        for name in (
+            "dots first seen two squares from a mark, or at a mark by a door zone, get nothing",
+            "a cat comes in by a marked entrance within range",
+            "a dot shown small that no longer leans small, at a marked entrance",
+            "a dot from a marked entrance that has lain in a rest zone has lost its chance",
+        ):
+            self.assertEqual(changed(name), [], name)
+        for name in (
+            "a mark two squares from a door zone counts, but not on the floor at the door",
+            "a dot the engine had ended at a marked entrance wakes there",
+            "somebody leaves a thing's spot at a marked entrance",
+            "the floor beside a rest zone is no entrance, whatever is marked there",
+            "the owner marks an entrance while the engine runs, and takes the mark away",
+        ):
+            self.assertEqual([s[UP] for _, s in changed(name)], [True, False], name + ": up once")
+
+    def test_a_raise_at_a_marked_entrance_counts_nobody(self):
+        e = ref.Engine([], [], marks=[(15, 2)])
+        for k in range(2):
+            e.reading(300 + 300 * k, [(0, 330, 170 + k, 30, 0)])
+        self.assertTrue(e.up)
+        self.assertFalse(e.live[0].counted)
+        e.reading(900, [(0, 330, 170, 30, 0)])
+        self.assertGreater(e.calm, 0, "no walker from then on")
+
+    def test_an_empty_map_or_one_with_marks_at_doors_only_changes_nothing(self):
+        for case in stored():
+            if case["name"].startswith("wandering") and "marks" not in case:
+                at_doors = [tuple(q) for _, squares, *_ in case["doors"] for q in squares]
+                for marks in ([], at_doors):
+                    self.assertEqual(replay({**case, "marks": marks}), (case["steps"], case["changes"]), case["name"])
+
+    def test_the_entrance_squares_follow_from_the_marks(self):
+        rest, doors = [(8, 8)], [(ref.PATH, [(0, 2)])]
+        squares = lambda *marks: ref.Engine(rest, doors, marks=marks).entrance  # noqa: E731
+        self.assertEqual(squares(), set())
+        self.assertEqual(squares((0, 2), (0, 3), (1, 1)), set(), "on a door's strip, beside it, at its corner")
+        self.assertEqual(squares((15, 19)), {(14, 18), (15, 18), (14, 19), (15, 19)}, "the grid's corner")
+        self.assertEqual(squares((2, 2)), {(c, r) for c in (1, 2, 3) for r in (1, 2, 3)} - {(1, 2)}, "less the apron")
+        self.assertEqual(squares((10, 8)), {(c, r) for c in (10, 11) for r in (7, 8, 9)}, "less the ring")
+        self.assertEqual(squares((8, 8)), set(), "a rest zone and its ring")
 
     def test_an_unknown_body_is_forgotten_after_the_doors_time_if_that_is_under_5_min(self):
         changes = changed("a closet that forgets after 3 min forgets what nobody saw walk in after 3 as well")

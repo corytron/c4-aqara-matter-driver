@@ -158,6 +158,30 @@ describe("the model", function()
 		assert.same({}, with(lab.node({})):sensor(S).squares, "a zone without a map has no squares")
 	end)
 
+	it("has the squares marked as entry and exit, a read before the server's copy until that changes", function()
+		local path = "1/291503114/18"
+		local node = lab.node({})
+		assert.is_nil(with(node):sensor(S).marks, "a firmware without the map")
+		node.attributes[path] = lab.zone_map({ { 15, 2 }, { 0, 3 } })
+		local m = with(node)
+		assert.same({ { 15, 2 }, { 0, 3 } }, m:sensor(S).marks)
+		assert.same({ 1, path }, { m:marks_map(S) })
+		assert.equal(S, m:marks_read(1, lab.zone_map({ { 4, 4 } })))
+		assert.same({ { 4, 4 } }, m:sensor(S).marks)
+		m:event("node_updated", node) -- the server's news still holds its old copy
+		assert.same({ { 4, 4 } }, m:sensor(S).marks)
+		assert.equal(S, (m:event("attribute_updated", { 1, path, lab.zone_map({}) })))
+		assert.same({}, m:sensor(S).marks, "nothing is marked")
+		for _, map in ipairs({ "", "AAEA", 7, {} }) do
+			assert.is_nil(m:marks_read(1, map), "not a map: " .. tostring(map))
+			m:event("attribute_updated", { 1, path, map })
+			assert.is_nil(m:sensor(S).marks)
+		end
+		assert.is_nil(m:marks_read(1, nil))
+		assert.is_nil(m:marks_read(9, lab.zone_map({})), "an unknown node")
+		assert.is_nil(m:marks_map("NOBODY"))
+	end)
+
 	it("takes the zone list read from the sensor over the server's copy, until the server reports a change", function()
 		-- Z9: a second zone is offered, but the server's copy of the list has the first only.
 		local node = lab.node({})

@@ -37,7 +37,9 @@ issues and in [`CHANGELOG.md`](../CHANGELOG.md).
   ([#55](https://github.com/corytron/c4-aqara-matter-driver/issues/55)). How
   long a door keeps somebody nobody saw come out is a setting of its zone, 30
   minutes by default
-  ([#71](https://github.com/corytron/c4-aqara-matter-driver/issues/71), not run
+  ([#71](https://github.com/corytron/c4-aqara-matter-driver/issues/71)). Whoever
+  appears at an entrance marked in the Aqara app is up at once
+  ([#81](https://github.com/corytron/c4-aqara-matter-driver/issues/81), not run
   on a controller yet). Its code gives
   the same result as its reference on every step of a two-day recording, and
   the first visit it logged on the controller matched the reference change for

@@ -1,7 +1,7 @@
 # The stages of the first version
 
 Moved out of [`../design.md`](../design.md) §8, which keeps the stages that are
-left, and one finding from its §10. Section numbers and decisions (D) are those of that page.
+left, one finding from its §10 and the look of the icons from its §5.8. Section numbers and decisions (D) are those of that page.
 
 Each is one issue and one pull request, tested before the next starts.
 
@@ -24,3 +24,14 @@ They come in later betas; until then the notes name what is missing.
 ## From §10: whether a zone keeps its number when it is resized (Z4)
 
 It did when two zones were resized and one shortened (firmware 1.2.0.6, 2026-12-25).
+
+## From §5.8: how the icons look (moved with #81)
+
+- **The hub's look** is that of the author's projector and receiver drivers: few
+  flat facets in one colour each, mirrored left and right, a soft light from the
+  upper left; no gradient, grain, gloss or shadow.
+- **The sensor's look** is smooth, not faceted (#35). Its light shines by itself: a nearly white core, cyan to
+  violet towards its edge, and a blue glow on the white around it. It is always
+  lit; it does not show whether somebody is there (see below).
+- Each size is drawn on its own, never scaled. The models are numbers in the
+  tool; no picture is traced.

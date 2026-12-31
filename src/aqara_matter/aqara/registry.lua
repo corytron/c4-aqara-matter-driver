@@ -416,7 +416,7 @@ end
 
 -- The presence engine of a sensor (section 5.10): it runs while the room's
 -- device says Shadow or On, with the roles of the zones' devices and the
--- squares the sensor reports for those zones. A sensor that is out of reach
+-- squares the sensor reports for those zones and as entry and exit. A sensor that is out of reach
 -- keeps what it had: its attributes are the last ones known. s: the sensor as
 -- the model has it, or nil when the server has nothing to say: then an engine
 -- can only stop, or change between Shadow and On. Whatever came of it, the
@@ -488,7 +488,7 @@ function registry:_setup(serial, s)
 		end
 	end
 	table.sort(unknown)
-	sh:setup({ at = at, zones = zones, unknown = unknown })
+	sh:setup({ at = at, zones = zones, unknown = unknown, marks = s.marks })
 end
 
 

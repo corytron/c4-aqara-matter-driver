@@ -5,7 +5,8 @@ The driver's Lua engine (src/aqara_matter/aqara/engine.lua) is held to this file
 
 What goes in: every positions reading of one sensor, as (time in ms, [(id, x, y, dynPnts, mmsPnts), ...], the sensor's
 own stamp for it), and the squares of the zones with a role: the rest zones (bed, sofa) and the door zones (the strip
-of floor in front of a door to a room the sensor cannot see). What comes out, four times a second: "somebody is up"
+of floor in front of a door to a room the sensor cannot see), and the squares the owner marked as entry and exit, if
+there are any. What comes out, four times a second: "somebody is up"
 for the room, and for every door "lit" (somebody is at or behind it) with how many people and how many unknown bodies
 are counted behind it.
 
@@ -39,6 +40,9 @@ FORGET = 7200  # after the last activity at a door, people counted behind it are
 FORGET_UNKNOWN = 1200  # unknown bodies behind a room door (5 min, or the door's own time if that is shorter)
 RING_SQUARES = 1  # the ring around a rest zone
 PICKUP_SQUARES = 4  # around a door: a dot first seen here can be somebody who came out of a room door
+ENTRY_DOOR = 1  # a mark this close to a door's strip, or on it, is left out
+ENTRY_SQUARES = 1  # around every other mark: a dot first seen here is a newcomer at an entrance
+ENTRY_LIVE = 2  # and raises "somebody is up" at this many live readings
 
 # The tracker's and the size test's numbers (cm, ms, radar points).
 SLIP = 60000  # the sensor's clock is believed while it differs by no more than this from the engine's about one gap
@@ -136,6 +140,7 @@ class Dot:
         self.last = None  # the sample of its previous reading: x, y, points
         self.t = None  # when it was last sampled
         self.life, self.ax, self.ay = None, x, y  # the last sign of life, and where the quiet since began
+        self.entry, self.alive = False, 0  # a newcomer at a marked entrance who has raised nothing yet; live readings
         self.back = []  # (t, x, y) of the last 0.6 s
         self.moved = False  # has walked 75 cm from where it was first seen
         self.far = False  # beyond 4.5 m from the sensor
@@ -165,9 +170,10 @@ class Dot:
 
 
 class Engine:
-    def __init__(self, rest, doors, sensor=(X0, 0), t0=0):
+    def __init__(self, rest, doors, sensor=(X0, 0), t0=0, marks=()):
         """rest: squares (column, row); doors: [(PATH or ROOM, squares) or (PATH or ROOM, squares, minutes), ...], with
-        the time after which that door forgets, 30 min if it names none; sensor: its place on its own grid, cm."""
+        the time after which that door forgets, 30 min if it names none; sensor: its place on its own grid, cm;
+        marks: the squares marked as entry and exit on the sensor, none by default."""
         times = [d[2] if len(d) > 2 else None for d in doors]
         doors = [d[:2] for d in doors]
         self.rest = [(X0 + CELL * c, CELL * r) for c, r in rest]
@@ -182,6 +188,8 @@ class Engine:
                 if self.grid[r][c] == NEAR and rooms:
                     best = min((min(max(abs(c - a), abs(r - b)) for a, b in squares), -i) for i, squares in rooms)
                     self.pick[(c, r)] = -best[1]
+        self.strips = [q for _, squares in doors for q in squares]
+        self.set_marks(marks)
         self.waits = {}  # "up", "behind", "path" -> steps, see set_wait()
         for name in ("up", "behind", "path"):
             self.set_wait(name, None)
@@ -233,6 +241,7 @@ class Engine:
             if d is None:
                 d = self.live[i] = Dot(x, y, woken, self._rest2(x, y) == 0)
                 d.spot = d.origin = spot
+                d.entry = not woken and spot is None and self._square(x, y) in self.entrance
             self._sample(d, t, x, y, dyn + mms)
         for i in [i for i in self.live if i not in ids]:
             self._end(i)
@@ -261,6 +270,23 @@ class Engine:
         """The owner has set another forget time for door i. What is counted stays, and so does the time that has
         passed since the last activity there: the next step goes by the new time."""
         self.doors[i].forget_after(minutes)
+
+    def set_marks(self, marks):
+        """The entrance squares (E29): the squares marked as entry and exit and those touching them, corners included,
+        that are neither a rest zone or its ring nor a door's strip or apron. A mark on a door's strip or touching one
+        is left out before that: who is behind a door is counted there. The owner can mark others while the engine
+        runs: a dot first seen from then on goes by them, and nothing else changes."""
+
+        def near(c, r, squares, n):
+            return any(max(abs(c - a), abs(r - b)) <= n for a, b in squares)
+
+        use = [(c, r) for c, r in marks if not near(c, r, self.strips, ENTRY_DOOR)]
+        self.entrance = {
+            (c, r)
+            for r in range(ROWS)
+            for c in range(COLS)
+            if self.grid[r][c] in (FLOOR, NEAR) and near(c, r, use, ENTRY_SQUARES)
+        }
 
     def set_wait(self, name, seconds):
         """Another wait before a signal ends (D30): "up", "behind" (the same while somebody is counted behind a door)
@@ -349,6 +375,8 @@ class Engine:
         d.last, d.t = (x, y, pts), t
         if d.life is None or (fresh and pts > LIFE) or (x - d.ax) ** 2 + (y - d.ay) ** 2 > LIFE2:
             d.life, d.ax, d.ay = t, x, y
+        if fresh and pts > LIFE:
+            d.alive += 1
         r2 = (x - self.sensor[0]) ** 2 + (y - self.sensor[1]) ** 2
         rest2 = self._rest2(x, y)
         inside, beside = rest2 == 0, rest2 < BESIDE2
@@ -579,6 +607,13 @@ class Engine:
             )
             if d.away and ((d.counted and open_floor) or (z == RING and (side or (quick_off and unknown)))):
                 walker = True
+            # A newcomer at a marked entrance (E29) raises "up" once, as a walker does, come away or not. They are not
+            # counted for it, and are no walker from then on: that takes what it takes everybody.
+            if resting:
+                d.entry = False
+            if d.entry and d.alive >= ENTRY_LIVE and not (d.small or d.lean) and open_floor:
+                d.entry = False
+                walker = True
         # 5. The signals.
         self.calm = 0 if walker else min(self.calm + tick, LONG_AGO)
         stirs = any(d.stir and d.zone not in (REST, RING) and not d.small for d in dots)
@@ -667,10 +702,11 @@ class Scene:
 
     Once `clock` is set, the sensor stamps its readings: with its own time, which is the scene's plus `clock`. And
     `stall` makes a controller of the scene: what the sensor takes during a stall reaches the engine when the stall
-    is over, in a bunch and in order. `times`: the forget time of each door in minutes, where the scene names one."""
+    is over, in a bunch and in order. `times`: the forget time of each door in minutes, where the scene names one.
+    `marks`: the squares marked as entry and exit."""
 
-    def __init__(self, room, seed, times=()):
-        self.room, self.rnd, self.times = room, random.Random(seed), times
+    def __init__(self, room, seed, times=(), marks=()):
+        self.room, self.rnd, self.times, self.marks = room, random.Random(seed), times, marks
         self.t = 1000
         self.actors = {}  # name -> [id, x, y, kind]
         self.out = []  # [when it reaches the engine, the dots] or [..., ..., the sensor's stamp]
@@ -747,6 +783,13 @@ class Scene:
         self.t += ms
         self.emit(exact=points)
 
+    def show(self, name, x, y, points, ms=250):
+        """One reading `ms` later in which this actor, new or not, is at x, y and returns exactly so many points."""
+        used = {a[0] for a in self.actors.values()}
+        i = self.actors[name][0] if name in self.actors else min(i for i in range(len(used) + 1) if i not in used)
+        self.actors[name] = [i, x, y, "dim"]
+        self.flash(ms, **{name: points})
+
     def hum(self, name, readings, points=None):
         """`readings` readings 0.25 s apart in which this actor stays on its spot, 12 cm to and fro as a machine's
         dot does: at 48 cm/s that passes for walking. With `points` it returns exactly so many each time."""
@@ -781,6 +824,11 @@ class Scene:
         self.t += ms
         self.out.append([self.t, "wait", name, seconds])
 
+    def mark(self, ms, marks):
+        """`ms` from now the owner has marked these squares as entry and exit, and no others."""
+        self.t += ms
+        self.out.append([self.t, "marks", marks])
+
     def skip(self, ms):
         self.t += ms
         self.send("skip")
@@ -794,8 +842,8 @@ def scripted():
     bath, bath_out = (-380, 225), (-300, 240)
     out = []
 
-    def scene(name, seed=1, times=()):
-        s = Scene("bedroom", seed, times)
+    def scene(name, seed=1, times=(), marks=()):
+        s = Scene("bedroom", seed, times, marks)
         out.append((name, "bedroom", s))
         return s
 
@@ -1424,6 +1472,113 @@ def scripted():
     night("to the bathroom and back, every reading stamped by the sensor")
     night("the controller is held up as somebody gets up, goes into the bathroom and comes out", busy=2600)
     night("the sensor starts again before somebody walks to the bathroom", restart=True)
+
+    # E29: marked entrances. `far_door`: 7 m from the sensor, where nothing tells who a dot is before 75 cm.
+    far_door, by_room_door = [(15, 2)], [(5, 1)]  # by_room_door: two squares from its strip, and within range
+
+    s = scene("somebody stops at a marked entrance as they come in", marks=far_door)
+    s.show("a", 330, 170, 30)
+    s.show("a", 327, 172, 32, 300)  # up, 4 cm from where they were first seen
+    s.wait(90000)  # they stand there, and "up" ends 45 s later
+    s.show("a", 320, 170, 30)  # one raise and no more
+    s.wait(30000)
+    s.walk({"a": (200, 150, 110)})  # 75 cm on they are trusted as anybody is
+    s.vanish("a")
+    s.wait(60000)
+
+    s = scene("a weak dot stays at a marked entrance for 10 min", marks=far_door)
+    for k in range(61):
+        s.show("a", 330, 170, 20 + k % 2, 10000 if k else 250)
+
+    s = scene("faint and repeated readings at a marked entrance are no signs of life", marks=far_door)
+    s.show("a", 330, 170, 5)
+    s.show("a", 330, 171, 5)
+    s.show("a", 330, 172, 6)
+    s.repeat(250)
+    s.show("a", 330, 172, 7)  # the second one
+    s.wait(60000)
+
+    s = scene(
+        "dots first seen two squares from a mark, or at a mark by a door zone, get nothing", marks=[(15, 2), (1, 6)]
+    )
+    for x, y in ((275, 125), (-325, 325), (-275, 325), (-325, 375)):  # the mark at 1, 6 touches a path door's corner
+        s.show("a", x, y, 90)
+        s.show("a", x + 2, y, 91)
+        s.show("a", x, y, 90)
+        s.vanish("a")
+    s.wait(5000)
+
+    s = scene("a mark two squares from a door zone counts, but not on the floor at the door", marks=by_room_door)
+    s.show("a", -175, 25, 90)  # touches the mark, and is the door's apron
+    s.show("a", -173, 25, 91)
+    s.vanish("a")
+    s.wait(5000)
+    s.show("a", -125, 75, 90)
+    s.show("a", -123, 75, 91)
+    s.wait(60000)
+
+    s = scene("a dot the engine had ended at a marked entrance wakes there", marks=far_door)
+    s.show("a", 330, 170, 30)
+    s.show("a", 328, 170, 32)
+    s.wait(150000)  # ended after 2 min
+    s.show("a", 330, 170, 33)  # a new dot, and not new to the engine
+    s.show("a", 328, 170, 34)
+    s.wait(10000)
+
+    s = scene("somebody leaves a thing's spot at a marked entrance", marks=far_door)
+    s.appear("m", (375, 75), "machine")
+    s.hum("m", 310)  # it raises "up" once as it starts, and is a thing after 300 samples
+    s.wait(40000)
+    s.show("m", 330, 125, 40)  # 67 cm from its spot: a new dot, on an entrance square
+    s.show("m", 328, 125, 41)
+    s.vanish("m")
+    s.wait(5000)
+
+    s = scene("a cat comes in by a marked entrance within range", marks=by_room_door)
+    s.appear("cat", (-125, 60), "cat")
+    s.walk({"cat": (-100, 200, 90)})  # leans small from its second reading on, and is small a little later
+    s.vanish("cat")
+    s.wait(5000)
+
+    s = scene("a dot shown small that no longer leans small, at a marked entrance", marks=[(7, 1)])
+    for k, points in enumerate((2, 2, 2, 2, 36, 37, 36, 37)):  # 3.5 m out 36 points are what a person returns
+        s.show("a", -50, 50 + 12 * k, points)
+    s.vanish("a")
+    s.wait(5000)
+
+    s = scene("a dot from a marked entrance that has lain in a rest zone has lost its chance", marks=[(3, 7)])
+    s.show("a", -175, 375, 2)
+    s.show("a", -95, 375, 2)
+    s.show("a", -175, 375, 2)
+    s.show("a", -175, 375, 30)
+    s.show("a", -175, 375, 31)
+    s.vanish("a")
+    s.wait(5000)
+
+    s = scene("the floor beside a rest zone is no entrance, whatever is marked there", marks=[(4, 6)])
+    s.show("a", -125, 325, 30)
+    s.show("a", -160, 325, 31)  # first seen in the ring, and then on an entrance square
+    s.show("a", -160, 325, 30)
+    s.vanish("a")
+    s.show("a", -160, 325, 30)  # first seen on the entrance square, and waiting in the ring
+    s.show("a", -140, 325, 31)
+    s.show("a", -160, 325, 30)  # up
+    s.vanish("a")
+    s.wait(60000)
+
+    s = scene("the owner marks an entrance while the engine runs, and takes the mark away")
+    s.show("a", 330, 170, 30)
+    s.show("a", 328, 170, 31)
+    s.mark(100, far_door)
+    s.show("a", 330, 170, 30)  # they were there before the mark: nothing
+    s.show("b", 380, 170, 30)
+    s.show("b", 378, 170, 31)  # up
+    s.vanish("b")
+    s.wait(60000)
+    s.mark(100, [])
+    s.show("b", 380, 170, 30)
+    s.show("b", 378, 170, 31)
+    s.wait(5000)
     return out
 
 
@@ -1648,7 +1803,7 @@ def numbers():
     return out
 
 
-def fuzz(room, seed, arrivals=14, late=False):
+def fuzz(room, seed, arrivals=14, late=False, marked=False):
     """A scene nobody planned: a few actors of every kind wander between the places that matter to the rules."""
     cfg = ROOMS[room]
     s = Scene(room, seed)
@@ -1656,6 +1811,9 @@ def fuzz(room, seed, arrivals=14, late=False):
     if late:  # a sensor that stamps its readings, and a controller that is held up before one move in three
         s.clock = 1000000 * seed
         busy = random.Random(seed + 5)
+    if marked:  # five squares anywhere, and five others half way through
+        owner = random.Random(seed + 9)
+        s.marks = [(owner.randrange(COLS), owner.randrange(ROWS)) for _ in range(5)]
     grid = derive(cfg["rest"], cfg["doors"])
     kinds = {}
     for r in range(ROWS):
@@ -1670,7 +1828,9 @@ def fuzz(room, seed, arrivals=14, late=False):
     names = ["a", "b", "c"][: rnd.randrange(1, 4)]
     kind = {n: rnd.choice(["person", "person", "small", "carrying", "solid"]) for n in names}
     hidden = {}  # name -> where it went in
-    for _ in range(arrivals):
+    for k in range(arrivals):
+        if marked and k == arrivals // 2:
+            s.mark(100, [(owner.randrange(COLS), owner.randrange(ROWS)) for _ in range(5)])
         n = rnd.choice(names)
         if n in hidden or n not in s.actors:
             at = hidden.pop(n, None)
@@ -1708,6 +1868,9 @@ def cases():
         ("wandering in the studio, the readings late %d" % i, "studio", fuzz("studio", 400 + i, late=True))
         for i in range(4)
     ]
+    out += [
+        ("wandering, entrances marked %d" % i, "bedroom", fuzz("bedroom", 500 + i, 8, marked=True)) for i in range(4)
+    ]
     return out
 
 
@@ -1716,9 +1879,9 @@ def timed(room, times):
     return [d + (m,) if m else d for d, m in itertools.zip_longest(ROOMS[room]["doors"], times)]
 
 
-def run(room, readings, times=()):
+def run(room, readings, times=(), marks=()):
     cfg = ROOMS[room]
-    e = Engine(cfg["rest"], timed(room, times), cfg["sensor"], t0=0)
+    e = Engine(cfg["rest"], timed(room, times), cfg["sensor"], t0=0, marks=marks)
     for r in readings:
         if r[1] == "skip":
             e.skip(r[0])
@@ -1728,6 +1891,8 @@ def run(room, readings, times=()):
         elif r[1] == "wait":
             e.advance(r[0] - 1)
             e.set_wait(r[2], r[3])
+        elif r[1] == "marks":
+            e.set_marks(r[2])
         else:
             e.reading(r[0], [tuple(v) for v in r[1]], r[2] if len(r) > 2 else None)
     e.advance(readings[-1][0])
@@ -1739,7 +1904,7 @@ def vectors():
 
     lines = []
     for name, room, s in cases():
-        e = run(room, s.out, s.times)
+        e = run(room, s.out, s.times, s.marks)
         cfg = ROOMS[room]
         lines.append(
             json.dumps(
@@ -1748,6 +1913,7 @@ def vectors():
                     rest=cfg["rest"],
                     doors=timed(room, s.times),
                     sensor=cfg["sensor"],
+                    **(dict(marks=s.marks) if s.marks else {}),
                     readings=s.out,
                     steps=e.steps,
                     changes=[[k, [int(v) for v in st]] for k, st in e.changes],

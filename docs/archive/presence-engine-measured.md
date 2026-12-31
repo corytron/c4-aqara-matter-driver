@@ -628,3 +628,71 @@ One controller got 11 of 464 readings 0.16 to 0.64 s late and lost none. With
 such stalls added by chance to 55 recorded hours, a run timed by arrival
 gained or lost 31 of 665 changes and had a signal or a count wrong for 36 min;
 with D26 it was no change and 8 s.
+
+## Moved here with the marked entrance (E29; #81)
+
+**From §6.6, back into view (E28).**
+
+Without the rule and with it, at a wait of 60 s, on the same 4,096 scenes of
+each set (one person / two, apart / two, together):
+
+| | Without E28 | With it |
+| --- | --- | --- |
+| "Up" ends on somebody who walks (100 cm within 5 s), per 1,000 walks | 3.2 / 9.0 / 3.4 | 0 / 0 / 1.5 |
+| on a person in view, walking or not | 24 / 38 / 30 | 19 / 25 / 26 |
+| "Up" ends within 60 s of back in bed | 85.1 / 78.4 / 79.6 % | 84.8 / 77.8 / 79.2 % |
+
+Both doors and the nights asleep are the same at every tick. On 92 hours of
+recording the doors are the same and "up" has the same 199 spells, four of
+them 0.25 to 13 s longer, 22 s in all. What counts as walking was chosen on
+these scenes. Whether a dot that stands far out is a person is not known.
+
+**From §6.7, 45 s instead of 60 s (D29).**
+
+| | 60 s | 45 s |
+| --- | --- | --- |
+| 92 recorded hours: spells of "up", minutes | 199, 1,207 | 213, 1,163 |
+| ended and came back within 30 s | 20 times | 25 times |
+| "Up" ends on somebody who walks, per 1,000 walks | 0 / 0 / 1.5 | 0 / 0.9 / 1.0 |
+| "Up" ends within 60 s of back in bed | 84.8 / 77.8 / 79.2 % | 92.9 / 86.1 / 89.0 % |
+
+The walker rates rest on 3 walks at 60 s and 4 at 45 s, of 5,721: too few
+to rank the waits. The doors are the same at every tick, and so are the starts
+with everybody asleep (archive).
+
+**From §8, open.**
+
+- **Late readings** (§6.3). Why a controller holds readings is not known: the
+  network lost nothing. What a late reading shows is told as late, and a hold
+  that runs out meanwhile ends early or goes on (5 of the 12,288 simulated
+  scenes with people up): holds count steps from when the engine saw a
+  walker, not from the sensor's time.
+- **A sensor that starts again** and has by its next reading run longer than
+  before is believed, up to a minute's difference between the clocks (§4.8):
+  a dot's times can be off by that much, once. The readings of its first
+  minute or two arrive in one burst and are taken as they come.
+- **A controller that stands still for over a minute** is timed by arrival
+  like before (§4.8): a dot then looks still for as long. One that was
+  crossing a room door's strip is ended there and counted in, in the
+  reference with a stall of 61 s and not with one of 59 s. Not seen on a
+  running sensor.
+- **At a room door a small verdict still ends the wait** (E23). Waiting on
+  would end "up" in time in 0.2 to 0.8 % more of the simulated walks and
+  change nothing else there, but no scene has a pet at a room door while
+  somebody is behind it. The cats at the path door are 11 recorded tracks:
+  how often a pet that came out small returns like a person, the shadow run
+  and On will show.
+
+**From §6.5, a rest zone drawn too small.**
+
+**A rest zone drawn too small** makes starts of its own: with E27, 0 / 1 / 1 /
+3 new ones on the recording with 12 / 10 / 8 / 6 squares instead of 16.
+
+**From §7, the Lua engine against the reference before E29.**
+
+The Lua engine also gives the reference's result on every step of 92 recorded
+hours (1,330,827 steps, every reading with its stamp) and on 3,000 made-up
+scenes that crowd a bed and both doors, two in three of them with forget times
+of their own and most with waits that change on the way. Before E27 it did so too with stalls up
+to ten times as many and four times as long as measured, and in whatever order
+the dots of a reading are handed to it (archive).
