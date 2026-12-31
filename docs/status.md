@@ -39,7 +39,9 @@ issues and in [`CHANGELOG.md`](../CHANGELOG.md).
   minutes by default
   ([#71](https://github.com/corytron/c4-aqara-matter-driver/issues/71)). Whoever
   appears at an entrance marked in the Aqara app is up at once
-  ([#81](https://github.com/corytron/c4-aqara-matter-driver/issues/81), not run
+  ([#81](https://github.com/corytron/c4-aqara-matter-driver/issues/81)), and
+  whoever comes out of a door weakly is counted out beside a rest zone
+  ([#84](https://github.com/corytron/c4-aqara-matter-driver/issues/84), not run
   on a controller yet). Its code gives
   the same result as its reference on every step of a two-day recording, and
   the first visit it logged on the controller matched the reference change for

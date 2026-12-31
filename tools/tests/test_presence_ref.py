@@ -174,7 +174,7 @@ class Vectors(unittest.TestCase):
             self.assertEqual(replay(case), (case["steps"], case["changes"]), case["name"])
 
     def test_they_stay_small_and_hold_no_recording(self):
-        self.assertLess(os.path.getsize(VECTORS), 600000)
+        self.assertLess(os.path.getsize(VECTORS), 640000)
         self.assertEqual({tuple(c["sensor"]) for c in stored()}, {(-400, 0), (0, 0)})
 
     def test_a_mistake_in_any_number_changes_a_scene(self):
@@ -362,6 +362,39 @@ class Stories(unittest.TestCase):
         self.assertEqual(later[0], (208250, (True, True, 0)), "counted out at the first sample of 150 points")
         self.assertEqual(later[1:], [(230250, (True, False, 0)), (255250, (False, False, 0))], "and the door is free")
 
+    def test_who_comes_out_weakly_is_counted_out_by_the_bed_side_score(self):
+        # E30: 60 points a sample say nothing; 100 beside the rest zone say a person, to the bed-side score alone.
+        for kind, people in (("path", PATH_PEOPLE), ("room", ROOM_PEOPLE)):
+            name = "somebody comes out of a %s door weakly and passes a rest zone's side" % kind
+            room, scene = next((room, s) for n, room, s in ref.scripted() if n == name)
+            cfg = ref.ROOMS[room]
+            e = ref.Engine(cfg["rest"], cfg["doors"], cfg["sensor"], t0=0)
+            waited, credited = False, []
+            for r in scene.out:
+                e.reading(r[0], [tuple(v) for v in r[1]])
+                for d in e.live.values():
+                    waited = waited or d.pending is not None
+                    if waited and d.pending is None and not credited:
+                        credited = [d.side_big, d.was_big, d.small]
+            e.advance(scene.out[-1][0])
+            self.assertEqual(credited, [True, False, False], name)
+            self.assertEqual(max(s[people] for _, s in e.changes), 1, name)
+            self.assertEqual(e.changes[-1][1], NOTHING, name + ": nobody is left behind the door")
+
+    def test_who_is_not_counted_out_by_the_bed_side_score(self):
+        for name, lit, people in (
+            ("a dot shown small comes out of a path door and passes a rest zone's side", PATH_LIT, PATH_PEOPLE),
+            (
+                "a dot shown small comes out of a room door with two behind it and passes a rest zone's side",
+                ROOM_LIT,
+                ROOM_PEOPLE,
+            ),
+            ("somebody comes out of a path door weakly and passes no rest zone", PATH_LIT, PATH_PEOPLE),
+            ("somebody comes out of a room door weakly and passes no rest zone", ROOM_LIT, ROOM_PEOPLE),
+        ):
+            last = told(name)[-1]
+            self.assertEqual((last[lit], last[people]), (True, 1), name)
+
     def test_who_steps_off_a_bed_and_keeps_going_is_up_at_their_second_sample(self):
         # Out of the rest zone at 31.5 s; samples of 150 points at 0, 16 and 33 cm, 0.25 s apart.
         name = "somebody steps off the bed"
@@ -542,8 +575,13 @@ class Stories(unittest.TestCase):
         states = [s for _, s in retold(HELD_UP, NoLook)]
         self.assertEqual(max(s[PATH_PEOPLE] for s in states), 0, "passed over in a bunch, they were never counted in")
         self.assertFalse(any(s[PATH_LIT] for s in states), "and the door never lit")
-        last = retold(HELD_UP, stamps=False)[-1][1]
-        self.assertEqual((last[PATH_LIT], last[PATH_PEOPLE]), (True, 1), "timed by arrival, they never come out")
+        # Timed by arrival, the main score never shows them a person as they come out: only the bed-side score counts
+        # them out, half a second later (E30).
+        out = [
+            next(k for k, s in story if k * ref.STEP > 70000 and s[PATH_PEOPLE] == 0)
+            for story in (changed(HELD_UP), retold(HELD_UP, stamps=False))
+        ]
+        self.assertEqual(out[1] - out[0], 2)
 
     def test_what_a_reading_changes_is_told_when_it_arrives(self):
         # #68: the rules look at a reading as it arrives. Every start of a signal in the story is there once its

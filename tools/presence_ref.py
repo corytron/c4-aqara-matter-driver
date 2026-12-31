@@ -558,12 +558,13 @@ class Engine:
             if d.pending is None:
                 continue
             dr = doors[d.pending]
+            # Shown person-sized: by the main score, or by the bed-side score while the dot is not shown small (E30).
             if dr.kind == PATH:
                 # The wait lasts as long as the dot: a person half hidden by the door frame looks small at first (E23).
-                if d.big and d.away:
+                if (d.big or (d.side_big and not d.small)) and d.away:
                     dr.came_out += 1
                     d.pending = None
-            elif d.big and d.away:
+            elif (d.big or (d.side_big and not d.small)) and d.away:
                 dr.came_out += 1
                 d.pending = d.looked_out = None
             elif d.moved and not d.woken and dr.people0 == 0 and dr.unknown0 > 0:
@@ -1579,6 +1580,54 @@ def scripted():
     s.show("b", 380, 170, 30)
     s.show("b", 378, 170, 31)
     s.wait(5000)
+
+    # E30: somebody comes out weakly, and only the bed-side score shows a person. 60 points a sample tell nothing, and
+    # past the rest zone's side only the bed-side score counts.
+    at_path_door = (-330, 235)  # in its apron
+
+    def passes_the_side(s, start, points, beside):  # to the zone, along its side at 64 cm/s, and into it
+        x, y = start
+        for k in range(8):
+            s.show("a", x + (-170 - x) * k // 7, y + (275 - y) * k // 7, points)
+        for k in range(7):
+            s.show("a", -150 + 16 * k, 275 + k % 2, beside)
+        s.walk({"a": bed + (100,)})
+        s.wait(90000)
+
+    def one_behind(s, out_at, door):
+        s.appear("a", out_at, "solid")
+        s.walk({"a": (out_at[0] + 60, out_at[1] + 30, 110)})
+        s.walk({"a": out_at + (110,)})
+        into(s, "a", door)
+        s.wait(20000)
+
+    s = scene("somebody comes out of a path door weakly and passes a rest zone's side")
+    one_behind(s, at_path_door, bath)
+    passes_the_side(s, at_path_door, 60, 100)
+
+    s = scene("somebody comes out of a room door weakly and passes a rest zone's side")
+    one_behind(s, closet_out, closet)
+    passes_the_side(s, closet_out, 60, 100)
+
+    s = scene("a dot shown small comes out of a path door and passes a rest zone's side")
+    one_behind(s, at_path_door, bath)
+    passes_the_side(s, at_path_door, 20, 125)
+
+    s = scene("a dot shown small comes out of a room door with two behind it and passes a rest zone's side")
+    one_behind(s, closet_out, closet)
+    s.appear("cat", (60, 150), "cat")
+    s.walk({"cat": closet_out + (90,)})
+    into(s, "cat", closet, 80)  # an unknown body is behind as well, so a small verdict does not end the wait
+    s.wait(5000)
+    passes_the_side(s, closet_out, 20, 125)
+
+    for kind, out_at, door in (("path", at_path_door, bath), ("room", closet_out, closet)):
+        s = scene("somebody comes out of a %s door weakly and passes no rest zone" % kind)
+        one_behind(s, out_at, door)
+        for k in range(12):
+            s.show("a", out_at[0] + 30 * k, out_at[1] - k, 60)
+        s.vanish("a")
+        s.wait(90000)
     return out
 
 
