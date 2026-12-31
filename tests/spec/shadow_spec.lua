@@ -13,13 +13,14 @@ for line in io.lines("tests/fixtures/presence_vectors.jsonl") do
 end
 
 -- The scene's room as the owner would set it up: the rest zone is zone 1, the
--- doors are zones 2, 3 and so on. forget: forget times set since, by door.
-local function setup_of(h, forget)
+-- doors are zones 2, 3 and so on. forget: forget times set since, by door; marks: the squares
+-- marked as entry and exit since.
+local function setup_of(h, forget, marks)
 	local zones = { { role = "rest", squares = h.rest } }
 	for i, d in ipairs(h.doors) do
 		zones[i + 1] = { role = d[1], squares = d[2], forget = forget and forget[i] or d[3] }
 	end
-	return { at = h.sensor, zones = zones }
+	return { at = h.sensor, zones = zones, marks = marks or h.marks }
 end
 
 -- A state of the scene, { up, lit, people, unknown, lit, ... }, as Engine State says it.
@@ -86,7 +87,7 @@ local function start(h, live)
 		end
 	end
 	-- The readings from one place of the scene to another, at their times (later by: ms).
-	local forget = {}
+	local forget, marks = {}, nil
 	function t.play(from, to, later)
 		for i = from or 1, to or #h.readings do
 			local r = h.readings[i]
@@ -95,7 +96,10 @@ local function start(h, live)
 				t.shadow:offline()
 			elseif r[2] == "forget" then
 				forget[r[3] + 1] = r[4]
-				t.shadow:setup(setup_of(h, forget))
+				t.shadow:setup(setup_of(h, forget, marks))
+			elseif r[2] == "marks" then
+				marks = r[3]
+				t.shadow:setup(setup_of(h, forget, marks))
 			elseif r[2] == "wait" then
 				t.waits[r[3]] = tonumber(r[4])
 				t.shadow:wait(r[3])
@@ -207,7 +211,7 @@ describe("the presence engine in shadow mode", function()
 		t.play()
 		t.finish()
 		assert.equal("presence engine: started in shadow mode, sensor at -400, 0; "
-			.. "zone 1 rest (20 squares), zone 2 path (3 squares), zone 3 room (3 squares)", t.logged[1])
+			.. "zone 1 rest (20 squares), zone 2 path (3 squares), zone 3 room (3 squares), no entrance squares", t.logged[1])
 		assert.equal(1, t.log("^presence engine: Up: yes%. Zone 2: off%. Zone 3: off "
 			.. "%[walking: dot 0 at %-?%d+, %-?%d+ %(floor%), person%-sized%]$"))
 		assert.equal(1, t.log("^presence engine: Up: yes%. Zone 2: off%. Zone 3: in use, 1 person %[zone 3: 1 person in"))
@@ -219,6 +223,31 @@ describe("the presence engine in shadow mode", function()
 		t.finish()
 		assert.is_true(t.log("zone 3: 1 unknown in") >= 1)
 
+	end)
+
+	-- E29, D31: other marks are no other setup.
+	it("says how many entrance squares it uses, why somebody there is up, and goes on when others are marked", function()
+		local h = named["somebody stops at a marked entrance as they come in"]
+		local t = start(h)
+		assert.equal(1, t.log("^presence engine: started .*, 6 entrance squares$"))
+		t.play(1, 2)
+		assert.equal(1, t.log("^presence engine: Up: yes%. Zone 2: off%. Zone 3: off "
+			.. "%[walking: dot 0 at 327, 172 %(floor%), first seen at a marked entrance%]$"))
+		local running, logged = t.shadow.engine, #t.logged
+		t.shadow:setup(setup_of(h, nil, { { 15, 2 } }))
+		assert.equal(logged, #t.logged, "the same marks in another table")
+		t.shadow:setup(setup_of(h, nil, { { 15, 19 }, { 0, 3 } }))
+		assert.equal(1, t.log("^presence engine: 4 entrance squares from now on$"))
+		t.shadow:setup(setup_of(h, nil, { { 0, 3 } }))
+		assert.equal(1, t.log("^presence engine: no entrance squares from now on$"), "only at a door's zone")
+		assert.equal(running, t.shadow.engine, "the same engine")
+		assert.equal("Up: yes. Zone 2: off. Zone 3: off", t.shown[#t.shown])
+		assert.equal(1, t.log("started "))
+
+		h = named["one person: closet and back"]
+		t = start(h)
+		t.shadow:setup(setup_of(h, nil, {}))
+		assert.equal(0, t.log("from now on"), "an empty map is no map")
 	end)
 
 	it("says when it takes a dot for a thing", function()
@@ -479,7 +508,8 @@ describe("the presence engine in shadow mode", function()
 		local t = start()
 		t.shadow:setup({ at = { 0, 0 }, zones = {}, unknown = { 2, 5 } })
 		assert.same({ "Up: no. Zone 2: its squares are not known. Zone 5: its squares are not known" }, t.shown)
-		assert.equal("presence engine: started in shadow mode, sensor at 0, 0; no zone has a role", t.logged[1])
+		assert.equal("presence engine: started in shadow mode, sensor at 0, 0; no zone has a role, no entrance squares",
+			t.logged[1])
 		for i = 0, 20 do -- somebody walks across the room, two metres in front of the sensor
 			t.clock.to(i * 250)
 			t.shadow:reading({ { id = 7, x = -200 + 20 * i, y = 200, dyn = 110, mms = 40 } })

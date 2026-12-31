@@ -29,7 +29,8 @@ bridge.PATIENCE = 60000
 bridge.POSITIONS, bridge.ASK = 120, 60000
 
 function bridge.new(o)
-	return setmetatable({ o = o, model = model.new(), shown = {}, issues = {}, back = {}, reading = {} }, bridge)
+	return setmetatable({ o = o, model = model.new(), shown = {}, issues = {}, back = {}, reading = {},
+		marking = {} }, bridge)
 end
 
 -- "10.0.2.180", "server.example:5581" and a pasted "ws://10.0.2.180:5580/ws"
@@ -139,6 +140,7 @@ function bridge:_snapshot(nodes, info)
 	self:_sensors()
 	for _, serial in ipairs(self.model:sensors()) do
 		self:_zones(serial)
+		self:_marks(serial)
 	end
 	self:_ask()
 end
@@ -162,6 +164,25 @@ function bridge:_zones(serial)
 		local now = self.model:zones_read(node, list)
 		if now then
 			self.o.registry:look(self.model, now)
+		end
+	end)
+end
+
+-- The squares marked as entry and exit (P14) are read from the sensor as well:
+-- it reports a change of them, but whether each one is not known.
+function bridge:_marks(serial)
+	local node, path = self.model:marks_map(serial)
+	if not node or self.marking[serial] or not self.model:sensor(serial).available then
+		return
+	end
+	self.marking[serial] = true
+	self.client:request("read_attribute", { node_id = node, attribute_path = path }, function(result, reason)
+		self.marking[serial] = nil
+		local now = self.model:marks_read(node, type(result) == "table" and result[path])
+		if now then
+			self.o.registry:look(self.model, now)
+		else
+			self.o.log.info("no map of the entrances from the sensor: %s", reason or "the answer has none")
 		end
 	end)
 end
@@ -221,6 +242,7 @@ function bridge:_event(name, data)
 	if serial and all then
 		self:_sensors()
 		self:_zones(serial) -- its endpoints or its zone list changed: the list is read again
+		self:_marks(serial)
 	end
 end
 

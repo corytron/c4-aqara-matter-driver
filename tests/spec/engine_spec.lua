@@ -15,7 +15,7 @@ local function setup(h)
 	for i, d in ipairs(h.doors) do
 		doors[i] = { kind = d[1], squares = d[2], forget = d[3] } -- d[3]: the door's forget time, where it names one
 	end
-	return engine.new({ rest = h.rest, doors = doors, sensor = h.sensor, t0 = 0 })
+	return engine.new({ rest = h.rest, doors = doors, sensor = h.sensor, t0 = 0, marks = h.marks })
 end
 
 local function state(e)
@@ -53,6 +53,8 @@ local function play(h, e)
 		elseif r[2] == "wait" then
 			e:advance(last - 1)
 			e:set_wait(r[3], tonumber(r[4])) -- null: back to its own
+		elseif r[2] == "marks" then
+			e:set_marks(r[3])
 		else
 			e:reading(last, dots_of(r[2]), r[3]) -- r[3]: the sensor's stamp, where the scene's sensor gives one
 		end
@@ -240,5 +242,45 @@ describe("the end of \"somebody is up\"", function()
 			stirs[2 * i] = { 9000 * i, i % 2 == 0 and 304 or 300, 30 }
 		end
 		assert.equal(105000, ends_after(stirs))
+	end)
+end)
+
+-- E29: what the marks come to, and what a newcomer there is and is not.
+describe("a marked entrance", function()
+	local function at(marks, rest, doors)
+		return engine.new({ rest = rest or {}, doors = doors or {}, sensor = { -400, 0 }, t0 = 0, marks = marks })
+	end
+
+	it("is the marks and the squares that touch them, less rest zones, doors and their margins", function()
+		local rest, doors = { { 8, 8 } }, { { kind = engine.PATH, squares = { { 0, 2 } } } }
+		local function count(...) return at({ ... }, rest, doors).entrances end
+		assert.equal(0, at(nil).entrances)
+		assert.equal(0, count())
+		assert.equal(0, count({ 0, 2 }, { 0, 3 }, { 1, 1 }), "on a door's strip, beside it, at its corner")
+		assert.equal(4, count({ 15, 19 }), "the grid's corner")
+		assert.equal(8, count({ 2, 2 }), "less the apron")
+		assert.equal(6, count({ 10, 8 }), "less the ring")
+		assert.equal(0, count({ 8, 8 }), "a rest zone and its ring")
+		assert.equal(4, count({ 15, 19 }, { 0, 2 }), "a mark at a door takes nothing from another")
+	end)
+
+	it("raises \"up\" at the second live reading and counts nobody", function()
+		local function up_at(marks, points)
+			local e = at(marks)
+			for i, p in ipairs(points) do
+				e:reading(300 * i, dots_of({ { 0, 330, 170 + i, p, 0 } }))
+				if e.up then
+					assert.is_false(e.live[0].counted)
+					e:reading(300 * i + 300, dots_of({ { 0, 330, 170 + i, p, 0 } }))
+					assert.is_nil(e.walker, "no walker from then on")
+					return i
+				end
+			end
+			return false
+		end
+		assert.equal(2, up_at({ { 15, 2 } }, { 30, 30, 30 }))
+		assert.equal(4, up_at({ { 15, 2 } }, { 5, 6, 5, 6 }), "5 points are no sign of life")
+		assert.is_false(up_at({}, { 30, 30, 30 }))
+		assert.is_false(up_at(nil, { 30, 30, 30 }))
 	end)
 end)

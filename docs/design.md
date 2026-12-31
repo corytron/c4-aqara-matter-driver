@@ -1,7 +1,7 @@
 # Design contract: the first version
 
-Status: **approved by the maintainer**, 2026-12-25 (#5); D19 to D30, the
-presence engine, from 2026-12-28 (#47, #52, #55, #71, #76, #77). A change to a rule changes
+Status: **approved by the maintainer**, 2026-12-25 (#5); D19 to D31, the
+presence engine, from 2026-12-28 (#47, #52, #55, #71, #76, #77, #81). A change to a rule changes
 this page in the same pull request. The reasons are in the edge cases:
 [server](edge-cases-matter-server.md) (M), [sensor](edge-cases-fp400.md) (F, Z,
 P, T) and [Control4](edge-cases-control4.md) (C). Where they disagree with this
@@ -59,6 +59,7 @@ Q1 to Q3 of the draft became D12 to D14.
 | D28 | **How long a door keeps somebody nobody saw come out is the owner's setting,** for each door's zone: Forget After (minutes), 1 to 120, 30 by default. A change keeps what is counted. | Maintainer (#71). A walk-in closet is left within minutes, a bathroom is not, and no rule tried catches a missed walk out without a worse price. |
 | D29 | **"Somebody is up" ends 45 s after the last walker.** It was 60 s. The 3 min and E28 stay. | Maintainer (#76): a light on it stayed on too long. The price: `presence-engine.md` §6.7. |
 | D30 | **The engine's three waits can change while it runs,** 5 s to 30 min, and nothing counted is lost. Only a development command does it ([`dev-loop.md`](dev-loop.md)): a release has the defaults. | Maintainer (#77): tuning in a real room without a reload. |
+| D31 | **A newcomer at a marked entrance is believed at once.** The driver reads the squares the owner marked as entry and exit in the Aqara app and never writes them (D3). A dot first seen there raises "somebody is up" once, at its second live reading. Marks that touch a door's zone are left out; with no marks nothing changes. The raise also holds a lit path door, as any walker does. | Maintainer (#81): the first light came late at a door far from the sensor, and a light for somebody who only stands at that door is acceptable. `presence-engine.md` E29, §4.4, §6.8. |
 
 ## 4. The bridge: Aqara Matter
 
@@ -122,6 +123,7 @@ reconnecting and monitoring switched off (C20, C21).
 | Status shows an outage | after 60 s |
 | Devices go offline | after 300 s without a complete answer to `start_listening`; being connected is not enough (D8) |
 | A sensor's zone list (P9) | read from the sensor itself (`read_attribute`) after every complete answer to `start_listening` and whenever the sensor's endpoints or the list change; again with the next round of §5.6 while a zone that is offered is missing from it. The server's copy can be days old (Z9, M24). The answer counts until the server reports a change of the list. Nothing is written (D3) |
+| The squares marked as entry and exit (P14) | read with the zone list, but not again with the round of §5.6; the answer counts until the server reports another map |
 
 A frame is put together from any split. Frames in several parts are accepted
 although the server sends none today. 64-bit numbers are never used (C26).
@@ -351,14 +353,8 @@ list. Both drivers bring a pair of their own under `www/images/`, drawn by
 | Aqara Matter | a square hub with round corners, seen from the front and above: dark top, glossy black band, warm grey base. The Matter mark lies on its top, large and light (D15) |
 | Aqara Presence Sensor | the FP400 as it hangs on a wall: a round white puck turned a little to the side, the small badge on the front, the darker base behind it, and at the top the window of its light, lit |
 
-- **The hub's look** is that of the author's projector and receiver drivers: few
-  flat facets in one colour each, mirrored left and right, a soft light from the
-  upper left; no gradient, grain, gloss or shadow.
-- **The sensor's look** is smooth, not faceted (#35). Its light shines by itself: a nearly white core, cyan to
-  violet towards its edge, and a blue glow on the white around it. It is always
-  lit; it does not show whether somebody is there (see below).
-- Each size is drawn on its own, never scaled. The models are numbers in the
-  tool; no picture is traced.
+- Each size is drawn on its own. How the two look and why:
+  [`archive/design-stages.md`](archive/design-stages.md).
 - The sensor's pair is on the driver and on its proxy, so the device in the tree
   has it too. In Control4's apps the proxy decides: the stock motion sensor.
 - **A device made before its driver had an icon of its own keeps the stock one**
@@ -422,7 +418,9 @@ What it answers, its rules and their numbers, and what was measured:
   State and left out. When a role,
   the squares of a zone with a role or the sensor's place change, it starts
   again with nobody counted. Another Forget After applies from the next step
-  on, and nothing is lost. A role belongs to the device: it follows a
+  on, and nothing is lost. Nor is it when other squares are marked as entry and
+  exit (D31): a dot first seen from then on goes by them. The log
+  says how many squares that makes. A role belongs to the device: it follows a
   re-link, and the role of a device whose zone was deleted counts for nothing.
 - **Signals:** somebody is up, for the room; for each door, in use (lit, in
   `presence-engine.md`), and how many people and unknown bodies are counted

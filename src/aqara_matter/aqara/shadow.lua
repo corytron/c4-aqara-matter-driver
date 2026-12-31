@@ -17,9 +17,11 @@
 --   s:setup({ at = { x, y },
 --             zones = { [zone] = { role = "rest" or "path" or "room", squares = { { column, row }, ... } } },
 --                          a door's zone may name its forget time as well: forget = minutes, 30 if it does not (D28)
+--             marks = { { column, row }, ... } or nil,     the squares marked as entry and exit on the sensor (D31)
 --             unknown = { zone, ... } })     zones with a role whose squares the sensor does not tell
 --                          the same setup again changes nothing; another one starts with nobody counted. Where only
---                          a door's forget time is another, the engine goes on with it and keeps what it counted
+--                          a door's forget time or the marks are others, the engine goes on with them and keeps
+--                          what it counted
 --   s:wait(name)           one of the waits is another now: the engine goes on with it and keeps what it counted
 --   shadow.says(name, seconds)   that wait in words
 --   s:reading(list, n, stamp)   model.positions(): { { id =, x =, y =, dyn =, mms = }, ... }; n: the event's
@@ -123,7 +125,8 @@ function shadow:_why()
 	local w = e.walker
 	if w then
 		local where = self:_where(w.zone)
-		local how = w.big and "person-sized" or w.side_big and "person-sized at the bedside"
+		local how = w.entered and "first seen at a marked entrance"
+			or w.big and "person-sized" or w.side_big and "person-sized at the bedside"
 			or w.far_trust and "came from far out" or w.quick_off and "off the far side" or "person-sized at a door"
 		out[#out + 1] = string.format("walking: dot %s at %d, %d (%s), %s", tostring(w.id), w.x, w.y, where, how)
 	end
@@ -179,6 +182,14 @@ function shadow:_arm()
 	self.timer = mine
 end
 
+local function listed(squares)
+	local out = {}
+	for i, q in ipairs(squares) do
+		out[i] = q[1] .. "." .. q[2]
+	end
+	return table.concat(out, " ")
+end
+
 local function describe(cfg)
 	local zones, out = {}, { cfg.at[1] .. "," .. cfg.at[2] }
 	for zone in pairs(cfg.zones) do
@@ -186,11 +197,8 @@ local function describe(cfg)
 	end
 	table.sort(zones)
 	for _, zone in ipairs(zones) do
-		local z, squares = cfg.zones[zone], {}
-		for i, q in ipairs(z.squares) do
-			squares[i] = q[1] .. "." .. q[2]
-		end
-		out[#out + 1] = zone .. ":" .. z.role .. ":" .. table.concat(squares, " ")
+		local z = cfg.zones[zone]
+		out[#out + 1] = zone .. ":" .. z.role .. ":" .. listed(z.squares)
 	end
 	return table.concat(out, "|") .. "|" .. table.concat(cfg.unknown or {}, " "), zones
 end
@@ -205,6 +213,22 @@ function shadow:_times(cfg)
 			self.engine:forget_after(i, forget)
 			self.o.log.always("presence engine: zone %d forgets after %d min from now on", d.zone, forget)
 		end
+	end
+end
+
+-- "7 entrance squares"
+function shadow:_entrances()
+	local n = self.engine.entrances
+	return n == 0 and "no entrance squares" or many(n, "entrance square", "entrance squares")
+end
+
+-- Nor are other marks: they count for a dot first seen from now on (D31).
+function shadow:_marks(cfg)
+	local marks = listed(cfg.marks or {})
+	if marks ~= self.marks then
+		self.marks = marks
+		self.engine:set_marks(cfg.marks)
+		self.o.log.always("presence engine: %s from now on", self:_entrances())
 	end
 end
 
@@ -228,7 +252,8 @@ end
 -- The quick answer for a setup that is the one before, table for table (the
 -- model hands out the same squares for the same map).
 local function same(a, b)
-	if not a or a.at[1] ~= b.at[1] or a.at[2] ~= b.at[2] or #(a.unknown or {}) ~= #(b.unknown or {}) then
+	if not a or a.at[1] ~= b.at[1] or a.at[2] ~= b.at[2] or a.marks ~= b.marks
+		or #(a.unknown or {}) ~= #(b.unknown or {}) then
 		return false
 	end
 	for i, zone in ipairs(b.unknown or {}) do
@@ -268,6 +293,7 @@ function shadow:setup(cfg, why)
 	self.cfg = cfg
 	if sig == self.sig then
 		self:_times(cfg)
+		self:_marks(cfg)
 		return self:_show(self:_text())
 	end
 	self:_quiet()
@@ -287,10 +313,10 @@ function shadow:setup(cfg, why)
 	if #said == 0 then
 		said[1] = "no zone has a role"
 	end
-	self.sig, self.doors, self.unknown = sig, doors, cfg.unknown or {}
+	self.sig, self.doors, self.unknown, self.marks = sig, doors, cfg.unknown or {}, listed(cfg.marks or {})
 	self.changes, self.readings, self.pointless = 0, 0, 0
 	self.t0 = self:_now()
-	self.engine = engine.new({ rest = rest, doors = doors, sensor = cfg.at, t0 = self.t0 })
+	self.engine = engine.new({ rest = rest, doors = doors, sensor = cfg.at, t0 = self.t0, marks = cfg.marks })
 	for _, name in ipairs(shadow.WAITS) do
 		self:wait(name)
 		local seconds = (self.o.waits or {})[name]
@@ -298,6 +324,7 @@ function shadow:setup(cfg, why)
 			said[#said + 1] = shadow.says(name, seconds)
 		end
 	end
+	said[#said + 1] = self:_entrances()
 	self.engine.changed = function() self:_changed() end
 	self.engine.quieted = function(_, d, still, thing)
 		if thing then -- E21: a machine. Its spot is where its steady count began.

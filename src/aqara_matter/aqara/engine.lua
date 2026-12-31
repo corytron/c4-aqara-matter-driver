@@ -9,7 +9,8 @@
 --   e = engine.new({ rest = { { column, row }, ... },
 --                    doors = { { kind = engine.PATH or engine.ROOM, squares = { { column, row }, ... },
 --                                forget = minutes or nil }, ... },     nil: 30
---                    sensor = { x, y }, t0 = ms })
+--                    sensor = { x, y }, t0 = ms,
+--                    marks = { { column, row }, ... } or nil })     the squares marked as entry and exit (E29)
 --   e:reading(t, { { id =, x =, y =, dyn =, mms = }, ... }, stamp)   every dot the sensor has right now;
 --                       t: when it arrived; stamp: the sensor's own time for it (ms), or nil.
 --                       The rules look at it at once: what it changes is told before this returns
@@ -18,7 +19,9 @@
 --   e:forget_after(i, minutes)   door i forgets after another time; its counts stay
 --   e:set_wait(name, seconds)    another wait before a signal ends: "up", "behind" or "path" (engine.WAITS);
 --                                nil: its own; the counts stay (D30)
+--   e:set_marks(squares)         other squares are marked: a dot first seen from now on goes by them
 --   e:idle()            nothing can change before the next reading
+--   e.entrances         how many entrance squares the marks come to
 --   e.up, e.doors[i].lit, .people, .unknown        the signals
 --   e.changed = function(e, step) end              after a look or a step that changed one of them
 --   e.quieted = function(e, dot, still, thing) end when the engine ends a dot itself; still: at a room door;
@@ -48,6 +51,9 @@ local FORGET = 7200 -- a door that names no time of its own
 local FORGET_UNKNOWN = 1200 -- or the door's own time if that is shorter
 local RING_SQUARES = 1
 local PICKUP_SQUARES = 4
+local ENTRY_DOOR = 1 -- a mark this close to a door's strip, or on it, is left out
+local ENTRY_SQUARES = 1 -- around every other mark: a dot first seen here is a newcomer at an entrance
+local ENTRY_LIVE = 2 -- and raises "somebody is up" at this many live readings
 
 -- The tracker's and the size test's numbers (cm, ms, radar points).
 local SLIP = 60000 -- about one gap, the sensor's clock is believed while the two clocks differ by no more than this
@@ -218,6 +224,13 @@ function engine.new(o)
 			end
 		end
 	end
+	self.strips = {}
+	for _, d in ipairs(o.doors) do
+		for _, q in ipairs(d.squares) do
+			self.strips[#self.strips + 1] = q
+		end
+	end
+	self:set_marks(o.marks)
 	self.waits = { up = UP_HOLD, behind = UP_HOLD_BEHIND, path = HOLD } -- set_wait()
 	self.up = false
 	self.calm = LONG_AGO -- steps since the last walker
@@ -245,6 +258,8 @@ local function dot(id, x, y, woken, away)
 		px = nil, py = nil, pp = nil, -- the sample of its previous reading: x, y, points
 		t = nil, -- when it was last sampled
 		life = nil, ax = x, ay = y, -- the last sign of life, and where the quiet since began
+		entry = false, alive = 0, -- a newcomer at a marked entrance who has raised nothing yet; its live readings
+		entered = false, -- it raises "up" as that newcomer, at this very look: for the log
 		back = {}, -- { t, x, y } of the last 0.6 s
 		moved = false, -- has walked 75 cm from where it was first seen
 		far = false, -- beyond 4.5 m from the sensor
@@ -324,6 +339,9 @@ local function sample(self, d, t, x, y, pts)
 	d.px, d.py, d.pp, d.t = x, y, pts, t
 	if d.life == nil or (fresh and pts > LIFE) or (x - d.ax) * (x - d.ax) + (y - d.ay) * (y - d.ay) > LIFE2 then
 		d.life, d.ax, d.ay = t, x, y
+	end
+	if fresh and pts > LIFE then
+		d.alive = d.alive + 1
 	end
 	local r2 = (x - self.sx) * (x - self.sx) + (y - self.sy) * (y - self.sy)
 	local near = rest2(self, x, y)
@@ -649,7 +667,19 @@ local function walkers(self)
 		local out_of = z >= 4 and d.pending == door_of(z)
 		d.counted = (quick and own_strip)
 			or (d.away and (big or (unknown and (d.far_trust or quick_off)) or (quick and out_of)))
-		if d.away and ((d.counted and open_floor) or (z == RING and (side or (quick_off and unknown)))) then
+		local walks = d.away and ((d.counted and open_floor) or (z == RING and (side or (quick_off and unknown))))
+		-- A newcomer at a marked entrance (E29) raises "up" once, as a walker
+		-- does, come away or not. They are not counted for it, and are no walker
+		-- from then on: that takes what it takes everybody.
+		if resting then
+			d.entry = false
+		end
+		d.entered = false
+		if d.entry and d.alive >= ENTRY_LIVE and not (d.small or d.lean) and open_floor then
+			d.entry = false
+			d.entered = not walks
+		end
+		if walks or d.entered then
 			if walker == nil or d.id < walker.id then
 				walker = d
 			end
@@ -870,6 +900,8 @@ local function target(self, t, id, x, y, pts)
 	if d == nil then
 		d = dot(id, x, y, woken, rest2(self, x, y) == 0)
 		d.spot, d.origin = spot, spot
+		local c, r = square(x, y)
+		d.entry = not woken and spot == nil and self.entrance[r * COLS + c + 1] ~= nil
 		self.live[id] = d
 	end
 	sample(self, d, t, x, y, pts)
@@ -905,6 +937,40 @@ end
 -- there: the next step goes by the new time.
 function E:forget_after(i, minutes)
 	self.doors[i].forget = forget_steps(minutes)
+end
+
+local function near(c, r, squares, n)
+	for _, q in ipairs(squares) do
+		if abs(c - q[1]) <= n and abs(r - q[2]) <= n then
+			return true
+		end
+	end
+	return false
+end
+
+-- The entrance squares (E29): the squares marked as entry and exit and those
+-- touching them, corners included, that are neither a rest zone or its ring
+-- nor a door's strip or apron. A mark on a door's strip or touching one is
+-- left out before that: who is behind a door is counted there. The owner can
+-- mark others while the engine runs: a dot first seen from then on goes by
+-- them, and nothing else changes.
+function E:set_marks(marks)
+	local use = {}
+	for _, q in ipairs(marks or {}) do
+		if not near(q[1], q[2], self.strips, ENTRY_DOOR) then
+			use[#use + 1] = q
+		end
+	end
+	self.entrance, self.entrances = {}, 0
+	for r = 0, ROWS - 1 do
+		for c = 0, COLS - 1 do
+			local at = r * COLS + c + 1
+			local z = self.grid[at]
+			if (z == FLOOR or z == NEAR) and near(c, r, use, ENTRY_SQUARES) then
+				self.entrance[at], self.entrances = true, self.entrances + 1
+			end
+		end
+	end
 end
 
 -- Another wait before a signal ends (D30): "up", "behind" (the same while

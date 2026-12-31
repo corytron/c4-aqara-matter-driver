@@ -10,7 +10,8 @@
 --   m:sensor(serial)              { serial, node, available, starts, product, firmware,
 --                                   room = {}, zones = { [n] = {} },
 --                                 drawn = {}, endpoints = {},
---                                   squares = { [n] = { { column, row }, ... } } }   of the zone's map (P9)
+--                                   squares = { [n] = { { column, row }, ... } },   of the zone's map (P9)
+--                                   marks = { { column, row }, ... } or nil }       marked as entry and exit (P14)
 --   model.motion(data)            serial's event: endpoint, name, stamp; nil when it is another
 --   model.uptime(data)            an attribute_updated: the seconds the sensor has been running, else nil
 --   model.positions(data)         { { x =, y =, zone =, id =, person =, reason =, dyn =, mms = }, ... }, nearest
@@ -148,10 +149,11 @@ function model:_node(n)
 		return nil
 	end
 	-- The server's news holds its own copy of the zone list, which can be old:
-	-- the one read from the sensor stays (Z9).
+	-- the one read from the sensor stays (Z9). So does the map of the marks.
 	self.nodes[id] = {
 		serial = serial, available = n.available == true, a = a,
 		zones = before and before.serial == serial and before.zones or nil,
+		marks = before and before.serial == serial and before.marks or nil,
 	}
 	self:_choose(serial)
 	return serial
@@ -202,6 +204,8 @@ function model:event(name, data)
 		n.a[path] = data[3]
 		if path:find("^%d+/" .. SETTINGS .. "/16$") then
 			n.zones = nil -- newer than what a read gave (Z9)
+		elseif path:find("^%d+/" .. SETTINGS .. "/18$") then
+			n.marks = nil
 		end
 		return n.serial, path == "0/29/3" or path == "1/" .. SETTINGS .. "/16"
 	elseif name == "node_updated" or name == "node_added" then
@@ -329,6 +333,7 @@ function model:sensor(serial)
 				out.squares[number_of] = squares(z["2"])
 			end
 		end
+		out.marks = squares(n.marks or a[at .. SETTINGS .. "/18"])
 		out.room = room
 	end
 	for zone, v in pairs(out.zones) do
@@ -359,6 +364,25 @@ function model:zones_read(node_id, list)
 		return nil
 	end
 	n.zones = list
+	return self:serial(node_id)
+end
+
+-- The same for the squares marked as entry and exit (P14): where their map is
+-- read, and what the sensor answered.
+function model:marks_map(serial)
+	local s = self:sensor(serial)
+	if not s or not s.room then
+		return nil
+	end
+	return s.node, string.format("%d/%d/18", s.room.endpoint, SETTINGS)
+end
+
+function model:marks_read(node_id, map)
+	local n = whole(node_id) and self.nodes[node_id]
+	if not n or not squares(map) then
+		return nil
+	end
+	n.marks = map
 	return self:serial(node_id)
 end
 

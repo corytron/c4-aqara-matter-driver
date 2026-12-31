@@ -85,6 +85,12 @@ listed; what a prerelease brought is in the release that follows it.
   most instead of half an hour, and whatever walks out ends it (#64). What a reading of the
   sensor changes is told the moment it arrives, a tenth of a second sooner on
   average than before (#68).
+  Somebody who comes in by a door far from the sensor no longer waits in the
+  dark until they have walked 75 cm: mark the squares at that door as entry and
+  exit in the Aqara app, and Somebody Is Up comes with the second reading that
+  shows them there. It comes for somebody who only stands at that door as well.
+  Marks at the zone of a Path Door or Room Door do nothing here, and with
+  nothing marked everything is as before (#81).
   The engine times each
   reading by the sensor's own clock and looks at every reading, so who it
   takes for a person and whom it counts no longer depends on how promptly a
